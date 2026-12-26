@@ -240,6 +240,20 @@ describe("gradient control", () => {
   });
 });
 
+test("the rider's weight is sent on every connection, and at once when it changes", async () => {
+  const t = setUp([TACX]);
+  const weights = () => t.characteristics.get(TACX_COMMANDS)!.writeValueWithResponse.mock.calls
+    .map(([bytes]) => bytes).filter((bytes) => bytes[4] === 0x37).map((bytes) => (bytes[5]! | (bytes[6]! << 8)) / 100);
+  await t.trainer.setRider(60, 7); // before connecting
+  await t.trainer.connect();
+  expect(weights()).toEqual([60]);
+  await t.trainer.setRider(90, 10);
+  expect(weights()).toEqual([60, 90]);
+  await t.trainer.disconnect();
+  await t.trainer.connect();
+  expect(weights()).toEqual([90]);
+});
+
 describe("losing the connection", () => {
   let t: ReturnType<typeof setUp>;
   const lastWrites = () => t.characteristics.get(TACX_COMMANDS)?.writeValueWithResponse.mock.calls.map(([b]) => b[4]);

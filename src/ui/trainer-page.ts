@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { DISPLAY_NAME } from "../core/name.ts";
+import type { RiderProfile } from "../core/profile.ts";
 import type { LoadControl, LoadEvent } from "../core/load-control.ts";
 import { clamp, LIMITS, type CommandStatus, type HeartRateSensor, type Trainer } from "../core/trainer.ts";
 import { keepScreenOn } from "./keep-screen-on.ts";
 import { LatestValue } from "./latest-value.ts";
+import { showProfileForm } from "./profile-form.ts";
 
 const MAX_LOG_LINES = 100_000; // more than 2 hours
 const SHOWN_LOG_LINES = 200;
@@ -17,6 +19,11 @@ type ShownTrainer = Pick<Trainer, "name" | "state" | "capabilities" | "connect" 
 };
 
 type ShownStrap = HeartRateSensor & { onLog(cb: (line: string) => void): () => void };
+
+interface ShownRider {
+  get(): RiderProfile & { isSaved: boolean };
+  change(profile: RiderProfile): Promise<void>;
+}
 
 const MODES = {
   gradient: { needs: "simulation", unit: "%", step: 0.5, limits: LIMITS.gradientPercent },
@@ -45,7 +52,7 @@ function describe(event: LoadEvent): string {
 
 /** Builds the page. Without a trainer, it explains that this browser has no Bluetooth. */
 export function showTrainerPage(
-  root: HTMLElement, connection: { trainer: ShownTrainer; load: LoadControl; strap: ShownStrap } | undefined,
+  root: HTMLElement, connection: { trainer: ShownTrainer; load: LoadControl; strap: ShownStrap; rider: ShownRider } | undefined,
 ): void {
   document.title = DISPLAY_NAME;
   root.innerHTML = `
@@ -65,6 +72,7 @@ export function showTrainerPage(
       <p>Trainer confirms: <span id="confirmed">–</span></p>
       <p id="message" role="alert"></p>
     </div>
+    <div id="rider"></div>
     <p>
       <button id="connect">Connect trainer</button>
       <button id="disconnect" disabled>Disconnect</button>
@@ -108,7 +116,24 @@ export function showTrainerPage(
     message.textContent = "This browser cannot use Bluetooth. Open this page in Chrome or Edge on a computer.";
     return;
   }
-  const { trainer, load, strap } = connection;
+  const { trainer, load, strap, rider } = connection;
+
+  const showRider = () => {
+    const { riderKg, bikeKg, isSaved } = rider.get();
+    const line = document.createElement("p");
+    line.textContent = `Rider ${riderKg} kg, bike ${bikeKg} kg${isSaved ? "" : " (this browser did not allow saving it, so you will be asked again)"} `;
+    const change = document.createElement("button");
+    change.textContent = "Change";
+    change.addEventListener("click", () => showProfileForm(find("#rider"), rider.get(), (profile) => {
+      rider.change(profile).catch((error: unknown) => {
+        message.textContent = `The trainer was not told the new weight: ${reasonOf(error)}`;
+      });
+      showRider();
+    }));
+    line.append(change);
+    find("#rider").replaceChildren(line);
+  };
+  showRider();
 
   const power = new LatestValue();
   const cadence = new LatestValue();

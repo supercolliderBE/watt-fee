@@ -51,6 +51,7 @@ export class BluetoothTrainer implements Trainer {
   /** Absent while there is no connection. */
   private protocol: TrainerProtocol | undefined;
   private commands = new CommandQueue();
+  private rider = DEFAULT_WEIGHT;
   /** Counts attempts to open the connection, so that an abandoned one can notice and stop. */
   private attempt = 0;
   /** Counts recoveries in the same way. */
@@ -166,7 +167,7 @@ export class BluetoothTrainer implements Trainer {
     await this.listenForCadence(listen, server, CADENCE_SERVICE, 0x2a5b, "cadence-service", crankFromCadenceService);
     check();
     this.log(`Using: ${this.protocolName}${this.hasControl ? "" : " (data only, no control)"}`);
-    if (protocol.rider) await this.setRider(DEFAULT_WEIGHT.riderKg, DEFAULT_WEIGHT.bikeKg);
+    await this.sendRider();
     if (this.hasControl) await this.release(); // always start at an easy load
     check();
   }
@@ -220,9 +221,15 @@ export class BluetoothTrainer implements Trainer {
     if (this.state !== "disconnected") this.setState("disconnected");
   }
 
+  /** Can be called before connecting: the trainer is told on every connection. */
   async setRider(riderKg: number, bikeKg: number): Promise<void> {
-    if (!this.protocol?.rider) return; // this trainer has no use for it
-    await this.send("rider", this.protocol.rider(riderKg, bikeKg));
+    this.rider = { riderKg, bikeKg };
+    await this.sendRider();
+  }
+
+  private async sendRider(): Promise<void> {
+    if (!this.protocol?.rider) return; // not connected, or this trainer has no use for it
+    await this.send("rider", this.protocol.rider(this.rider.riderKg, this.rider.bikeKg));
   }
 
   // All kinds of load share the type "load", so a newer one always replaces a waiting one.

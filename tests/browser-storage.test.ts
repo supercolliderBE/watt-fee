@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { expect, test } from "vitest";
+import { BrowserStorage } from "../src/adapters/storage/browser-storage.ts";
+
+const KEY = "watt-fee.data";
+/** Like a browser's storage, which survives closing the page. */
+function fakeStorage(saved?: string) {
+  const items = new Map<string, string>(saved === undefined ? [] : [[KEY, saved]]);
+  return { items, getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => void items.set(key, value) };
+}
+
+test("nothing is known on the first visit, and the weight is remembered after that", () => {
+  const storage = fakeStorage();
+  expect(new BrowserStorage(storage).load()).toBeUndefined();
+  new BrowserStorage(storage).save({ riderKg: 68.5, bikeKg: 9 });
+  expect(new BrowserStorage(storage).load()).toEqual({ riderKg: 68.5, bikeKg: 9 });
+});
+
+test("version 1 of the format can always be read", () => {
+  expect(new BrowserStorage(fakeStorage('{"version":1,"profile":{"riderKg":70,"bikeKg":8}}')).load()).toEqual({ riderKg: 70, bikeKg: 8 });
+});
+
+test("saving keeps the version and everything it does not know", () => {
+  const storage = fakeStorage('{"version":2,"theme":"dark","profile":{"riderKg":70,"bikeKg":8,"ftpW":210}}');
+  new BrowserStorage(storage).save({ riderKg: 71, bikeKg: 8 });
+  expect(JSON.parse(storage.items.get(KEY)!)).toEqual({ version: 2, theme: "dark", profile: { riderKg: 71, bikeKg: 8, ftpW: 210 } });
+});
+
+test("damaged or impossible data means asking again, and can be replaced", () => {
+  for (const bad of ["", "{", "null", "[]", '{"profile":null}', '{"profile":{"riderKg":"70","bikeKg":8}}', '{"profile":{"riderKg":0,"bikeKg":8}}']) {
+    const storage = fakeStorage(bad);
+    expect(new BrowserStorage(storage).load(), bad).toBeUndefined();
+    new BrowserStorage(storage).save({ riderKg: 70, bikeKg: 8 });
+    expect(new BrowserStorage(storage).load(), bad).toEqual({ riderKg: 70, bikeKg: 8 });
+  }
+});

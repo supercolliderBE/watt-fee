@@ -218,13 +218,13 @@ The uploader picks the season, because timestamps are removed. Do not guess the 
 
 ### 1.7 Rider profile
 
-Stored on the rider's device and in their data folder. Everything is optional except weight, which has a default.
+Stored on the rider's device and in their data folder. Everything is optional except the two weights. Ask for those once, on the first visit, and remember them.
 
 | Field | Used for | If missing |
 |---|---|---|
 | Username | Shown on screen and to others in group rides. Local only until reserved (1.11) | "Rider" |
-| Weight | Speed on climbs, watts per kg | 75 kg, with a clear note |
-| Bike weight | Total mass | 8 kg |
+| Weight | Speed on climbs, watts per kg | Ask before the first ride |
+| Bike weight | Total mass | Ask, with 8 kg filled in |
 | Height | Better air resistance estimate | Standard value |
 | FTP | Workout targets and power zones | Offer a test, a manual entry, or fixed-watt workouts |
 | Maximum heart rate | Heart rate zones | Show heart rate without zones |
