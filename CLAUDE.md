@@ -1,0 +1,46 @@
+# Watt Fee?
+
+A free, original indoor cycling game. The full specification is in [SPEC.md](SPEC.md). Read the relevant section before working on a step.
+
+**Current step: Milestone 1, step 1 (Setup).** Do not start step 2 until the owner says so. Update this line when a new step starts.
+
+## Working rules
+
+These are the rules from SPEC.md, which wins if the two differ.
+
+**Small steps**
+
+- Build one numbered step at a time (SPEC.md 3.0). Each ends with something the owner can see working.
+- At the end of a step: run the tests, commit, push, then **stop**. Say what was built, the exact command to run, and what the owner should see. Wait for the owner's go-ahead.
+- If a step fails on the real trainer, fix it before adding anything new.
+- Write the simplest code that passes the step. No features, options, abstractions or libraries for later steps. SPEC.md section 1 is the destination, not a list of things to build now.
+- If the spec seems to require something too complex for the current step, say so and suggest something simpler.
+- Function before beauty: simplest visuals and plain UI until Milestone 9.
+
+**Tools on the computer**
+
+- Before using a tool, check whether it is already installed and recent enough. Use what is there.
+- If a tool is missing, say what it is and why it is needed, then install it once the owner agrees. Use Homebrew, which is already installed.
+- Project libraries (through npm) may be installed without asking. Keep them few, and explain each in one line.
+- Never remove or upgrade the owner's existing tools without asking.
+
+**Terminal**
+
+- Everything is installed, started, tested and stopped with terminal commands. No editor or other app is needed.
+- Steps 1 to 3 run entirely in the terminal. From step 4, a terminal command starts a plain local page in Chrome.
+- Keep the commands few, and list them in the README: `npm test`, `npm run sim` (from step 3), `npm run dev` (from step 4).
+
+**GitHub**
+
+- Use the GitHub connection already set up on the computer (`gh`). Check that it works first; never ask for a password or token in chat.
+- The repository is `watt-fee` and **private**. Ask the owner before making it public or turning on GitHub Pages.
+- Make small commits with clear messages, push after every working step, and tag it, for example `step-3`.
+- Never commit secrets, trainer unit or serial numbers, or personal ride data.
+
+## Code rules
+
+- The display name `Watt Fee?` lives in one constant in the code. Never use it in file formats, stored data keys or message formats; use `watt-fee` for package and folder names.
+- Start each source file with `// SPDX-License-Identifier: AGPL-3.0-or-later`.
+- Follow the folders and dependency rules in SPEC.md section 2 (Architecture). Create a folder only when a step needs it.
+- If a change needs edits far outside the expected folders, stop and tell the owner first.
+- Never access the trainer's firmware update service or proprietary services, and never read its serial number (SPEC.md 3.2a).

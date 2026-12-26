@@ -1,0 +1,15 @@
+{
+  "name": "watt-fee",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A free, original indoor cycling game",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "test": "tsc && vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

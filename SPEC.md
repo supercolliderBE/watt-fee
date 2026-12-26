@@ -1,0 +1,753 @@
+# Watt Fee? - specification
+
+Status: draft 19.
+
+**Working name: Watt Fee?** An original, free indoor cycling game. The name may change, so:
+
+- Display name `Watt Fee?`; repository, package and folder name `watt-fee`.
+- Keep the display name in one constant in the code, and never use it in file formats, stored data keys or message formats.
+
+## How to use this file
+
+- Build one milestone at a time, in order, following the working rules below. Do not start the next until the current acceptance checks pass. The only exception is the KICKR check, which may follow later.
+- Split each later milestone into similar small steps, agreed with the owner, before starting it.
+- Milestone 1 is specified in full. Later milestones are outlines and will be detailed before work starts.
+- Items marked **OPEN** need an answer from the owner. Items marked **ASSUMED** are defaults the owner has not confirmed.
+- **Function before beauty.** Until Milestone 9, choose the simplest visuals that let a feature be used and tested:
+  - Low-polygon blocks, cones and boxes in flat colours, or very basic textures. A tree can be a cone on a cylinder; the rider can be a few boxes.
+  - One light and a plain sky. No detailed models, realistic materials, visual effects or complex animation.
+  - Plain, readable UI. No custom styling.
+  - Do not spend time polishing visuals or add art libraries unless the owner asks.
+  - Still required: a smooth frame rate, readable ride data, and hills that are clearly visible as hills.
+- Keep rendering separate from physics, trainer control and route data, so better art can replace the blocks later without changing how anything works.
+
+## Working rules
+
+**Small steps**
+
+- Build one numbered step at a time (3.0). Each ends with something the owner can see working.
+- At the end of a step: run the tests, commit, push, then **stop**. Say what was built, the exact command to run, and what the owner should see. Wait for the owner's go-ahead.
+- If a step fails on the real trainer, fix it before adding anything new.
+- Write the simplest code that passes the step. No features, options, abstractions or libraries for later steps. Section 1 describes the destination; it is not a list of things to build now.
+- If this spec seems to require something too complex for the current step, say so and suggest something simpler.
+
+**Tools on the computer**
+
+- Before using a tool, check whether it is already installed and recent enough. Use what is there.
+- If a tool is missing, say what it is and why it is needed, then install it once the owner agrees. Use the computer's existing package manager if it has one.
+- Project libraries (through npm) may be installed without asking. Keep them few, and explain each in one line.
+- Never remove or upgrade the owner's existing tools without asking.
+
+**Terminal**
+
+- Everything is installed, started, tested and stopped with terminal commands. No editor or other app is needed.
+- Steps 1 to 3 run entirely in the terminal. From step 4, a terminal command starts a plain local page in Chrome, because the browser provides the Bluetooth connection.
+- Keep the commands few, and list them in the README: `npm test`, `npm run sim`, `npm run dev`.
+
+**GitHub**
+
+- Use the GitHub connection already set up on the computer. Check that it works first; never ask for a password or token in chat.
+- Create a **private** repository called `watt-fee`. If that name is already used in the account, ask. Ask the owner before making it public or turning on GitHub Pages.
+- Make small commits with clear messages, push after every working step, and tag it, for example `step-3`.
+- Never commit secrets, trainer unit or serial numbers, or personal ride data.
+
+**First action:** create a short `CLAUDE.md` containing these working rules and a pointer to this spec, so they apply in every session. Keep the current step in it.
+
+## 1. End goal
+
+An indoor cycling game: ride a real smart trainer through a 3D world, where the rider's power moves the avatar and the terrain changes the trainer's resistance.
+
+This is an original game. Its name, world, routes, characters, art, interface and music must be its own, not copied from any existing product.
+
+### What it should become
+
+- Free for anyone to use, with no paid tier.
+- Community driven: people contribute to the code, routes and training plans.
+- Riders upload rides they have done. The app turns them into virtual routes that they and others can ride.
+- Riders create, share and use training plans.
+- A workout can be ridden on any route. The active mode decides what controls the trainer (see 1.2).
+- Heart rate, power and cadence are shown live and recorded.
+- Graphics and features eventually reach the standard of the leading commercial apps, using original art.
+- No email address or conventional account. Riders control their own data (see 1.1).
+
+### 1.1 Identity and data
+
+Principle: everything works locally first. The server only holds what a rider chooses to publish.
+
+- **No sign-up to ride.** Rides, workouts, settings and heart rate stay on the device.
+- **Publishing uses an anonymous profile.** The app creates a key pair on the device. The public key is the identity. A username can be reserved for it (1.11). No email, phone number or real name is requested.
+- **Recovery.** The rider can save a recovery file or code and use it to move to another device. If it is lost, nobody can restore the profile. Say this clearly in the UI.
+- **Control.** Riders can export everything in open formats (FIT, GPX, JSON), and delete published items or their whole profile.
+- **Honest limits.** A server still sees IP addresses, and copies others have downloaded cannot be recalled. Keep server logs short-lived and tell riders both facts.
+
+Before a ride is published as a route:
+
+- Keep only the road's shape and elevation (see 1.6 for coordinates). Remove heart rate, power, cadence, timestamps and device identifiers.
+- Remove the first and last 500 m by default (ASSUMED), adjustable, because they often reveal a home address.
+- Show the rider exactly what will be public and require confirmation.
+
+Publishing needs reporting, removal, rate limits and a moderator role from its first release. Uploaders confirm they have the right to share a plan or route, since plans from paid services usually may not be republished.
+
+Location and heart rate are sensitive personal data. Get GDPR advice before opening the server to the public.
+
+### 1.2 What controls the trainer
+
+| Mode | Trainer load follows | Route is |
+|---|---|---|
+| Free ride | Route gradient | The challenge |
+| Workout | Target power from the plan | Scenery; speed still follows the physics |
+| Route workout | Route gradient, with target power shown as guidance | Part of the session |
+
+### 1.3 Files
+
+- Import rides: GPX first, as the most widely exported format, then FIT and TCX; ZWO for workouts, if the format proves practical to support.
+- Own route and plan formats: versioned, documented JSON.
+- On import, read only position and elevation into the route. Fitness data, timestamps and device details are dropped on the device, before anything is saved as a route or published.
+- If a file has no elevation, say so and offer a flat route. Do not invent hills. An elevation lookup service can come later.
+- Elevation from GPS is noisy. Smooth it, resample by distance and limit extreme gradients before sending any to a trainer.
+- Treat every uploaded file as untrusted: limit its size, validate it, and never execute its contents.
+
+### 1.4 Licence
+
+**Decided: GNU AGPL, version 3 or later (`AGPL-3.0-or-later`).**
+
+- Anyone may use, change and share the code, including commercially. Distributed versions must stay under the AGPL with source available, and so must modified versions offered to users over a network.
+- Add the full, unmodified licence text as `LICENSE`, and an SPDX identifier at the top of each source file.
+- Show a "Source code" link in the app, pointing to the source of the running version.
+- The licence does not protect the project's name and logo by itself. Add a `TRADEMARKS.md` saying modified versions need a different name, and consider registering the name.
+- Contributions (ASSUMED): accepted under the same licence, with a Developer Certificate of Origin sign-off on each commit. Contributors keep their copyright, so changing the licence later would need their agreement.
+- Original art and sound (ASSUMED): CC BY-SA 4.0, listed separately from the code.
+- Use only libraries and assets whose licences are compatible. Record each asset's source and licence.
+- **OPEN, before Milestone 6:** the licence riders give to routes and plans they publish.
+
+### 1.5 Strava
+
+Optional and off by default. The app must work fully without it. Rules below were checked in December 2026; check them again before building.
+
+**Stage A, Milestone 4: file export.** Save a ride as a FIT file that the rider uploads on Strava's website. It needs no API access, server or approval, and it remains the fallback if direct upload is unavailable.
+
+**Stage B, Milestone 6: direct upload.**
+
+Rider experience:
+
+- Connect and Disconnect buttons in settings.
+- After each ride: upload, or keep private. "Always upload" is a separate setting, off by default.
+- Before the first upload, show what is sent: route, time, power, cadence and heart rate. Heart rate can be left out.
+- Show uploading, done (with a link to the activity) or failed (with retry and file export).
+
+Technical:
+
+- Use OAuth with the `activity:write` scope only. Strava's scope also permits editing activities; the app must never do so. Do not request permission to read activities.
+- Token exchange and refresh need the app's client secret. It must never be in the public code, browser bundle or desktop app.
+- Run a small relay that adds the secret for token exchange, refresh and revocation. It keeps no tokens, ride data or rider records. Tokens stay on the rider's device.
+- If the browser cannot call Strava's upload endpoint directly because of cross-origin rules (**to be tested**), the relay forwards the file without storing it.
+- Upload with `POST /uploads`, `data_type=fit`, `sport_type=VirtualRide` and a unique `external_id` per ride, so retries do not create duplicates.
+- Processing is asynchronous. Poll at most once per second until there is an activity ID or an error. Treat a duplicate error as already uploaded.
+- Access tokens last six hours. Each refresh can replace the refresh token, so save the new one immediately.
+- Disconnect revokes access at Strava and deletes the local tokens.
+- Keep the API base URL in configuration; a change is reported for 2027.
+- Never publish a ride to the community library because it was sent to Strava, or the reverse. These are separate choices.
+
+Access limits:
+
+- The project owner needs a paid Strava subscription to run the API app. Riders do not need one for this reason.
+- A new API app serves one athlete and can be raised to 10 without review. More needs Strava's approval, which is not guaranteed.
+- Apply for review once uploads work reliably, and before announcing the feature.
+- Forks must register their own API app. Document how.
+
+### 1.6 Building the world from a ride
+
+Every imported ride becomes a rideable 3D world automatically. The design is original: the ride sets the road's shape and height, and the app invents the landscape around it.
+
+**Principle: the road is the truth.** A ride file only describes the line that was ridden, not what lay beside it. The road follows the recorded path and smoothed elevation. The surroundings are plausible, not a reconstruction, and the UI should say so.
+
+**Steps:**
+
+1. Convert coordinates to local metres, resample evenly by distance, and smooth position and elevation.
+2. If the ride is a loop, spread any start and finish height difference along the route so it closes.
+3. Split it into sections: flat, rolling, climb, descent and summit, using gradient, length and total height gained.
+4. Shape the land to meet the road exactly, then blend outwards according to the section.
+5. Add scenery with simple reusable models, keeping the road and camera view clear.
+
+**First rules (ASSUMED, tune by eye):**
+
+| Section | Landscape |
+|---|---|
+| Flat | Open plain, fields, scattered trees |
+| Rolling | Low hills on both sides |
+| Long or steep climb | Mountainside: ground rises on one side and falls away on the other, with a peak above |
+| Summit | Open view, lower land around |
+| Descent | Same mountain, seen from the other side |
+
+A short, steep ramp is a hill, not a mountain: consider total height gained as well as gradient.
+
+**Cases to handle:**
+
+- Out-and-back rides and repeated laps share one road
+- Hairpins close together at different heights
+- A route crossing itself at different heights becomes a bridge
+- GPS gaps and sudden jumps are repaired, or the file is rejected with a clear reason
+- Bridges and tunnels in the real ride can appear as false spikes or dips
+
+**Repeatable:** the same route, settings, seed and generator version always produce the same world, so riders sharing a route see the same thing. Publish the route and settings, not the generated world. Store the generator version with each route.
+
+**Performance:** generate in sections around the rider, in a background worker, and discard what is behind. A 100 km ride must not need the whole world in memory.
+
+**Later: setting chosen by the uploader.** Optional region, terrain and season, such as "North America, mountains, autumn". These select ground colours, plants, rocks, buildings, light and weather. They change appearance only, never the road or gradient. Keep them in the route format from the start, with a neutral default:
+
+```ts
+interface RouteSetting {
+  region?: string;    // from a fixed list
+  terrain?: "plains" | "hills" | "mountains" | "coast" | "forest" | "desert" | "urban";
+  season?: "spring" | "summer" | "autumn" | "winter";
+}
+```
+
+The uploader picks the season, because timestamps are removed. Do not guess the region without asking.
+
+**Privacy:** published routes use local metres, not real coordinates, unless the uploader chooses to show the real location. A distinctive route shape may still be recognisable, so say this before publishing.
+
+**Acceptance checks for the basic version:**
+
+- [ ] A flat ride, a rolling ride and a mountain ride produce visibly different worlds
+- [ ] The road's height matches the smoothed route within 0.5 m, and land never covers it
+- [ ] The trainer gradient matches the visible road
+- [ ] The same input generates the same world twice
+- [ ] Hairpins, a self-crossing and an out-and-back ride display without broken ground
+- [ ] An imported file containing heart rate and power produces a route file containing neither
+
+### 1.7 Rider profile
+
+Stored on the rider's device and in their data folder. Everything is optional except weight, which has a default.
+
+| Field | Used for | If missing |
+|---|---|---|
+| Username | Shown on screen and to others in group rides. Local only until reserved (1.11) | "Rider" |
+| Weight | Speed on climbs, watts per kg | 75 kg, with a clear note |
+| Bike weight | Total mass | 8 kg |
+| Height | Better air resistance estimate | Standard value |
+| FTP | Workout targets and power zones | Offer a test, a manual entry, or fixed-watt workouts |
+| Maximum heart rate | Heart rate zones | Show heart rate without zones |
+| Units | Display only | Metric |
+
+- **Do not ask for age or date of birth.** Its main use would be estimating maximum heart rate, which is unreliable for individuals. Let riders enter the maximum directly.
+- Do not ask for sex; nothing here needs it.
+- Keep dated history for weight and FTP, so past rides keep the values that applied then.
+- Include a guided FTP test, with a warning that it is a maximal effort and a clear way to stop.
+- Weight, FTP and heart rate are never published without a separate choice.
+
+### 1.8 Ride screen
+
+An original layout, readable from about 2 metres while pedalling hard.
+
+**Always visible:** power (3 second average), heart rate, cadence, speed, elapsed time, distance ridden and remaining, current gradient.
+
+**Route:** elevation profile with the rider's position, height gained and remaining, and distance to the top of the current climb.
+
+**During a workout:** current step, target against actual power, time left in the step, the next step, a bar showing progress through the whole plan, and controls to pause, skip, or raise and lower intensity.
+
+**In a group:** nearby riders with name, gap and, if they share it, watts per kg.
+
+Rules:
+
+- Show a dash for missing data, never a stale number or zero.
+- Do not rely on colour alone for zones or targets.
+- Riders can hide panels. Few large numbers are better than many small ones.
+- Pause and Release are always reachable. Keep the screen awake during a ride.
+- Panels read ride state only, so new ones can be added without changing the engine.
+
+**After the ride:** summary with averages, maximums, time in zones, height gained and personal bests, then save, export or upload.
+
+### 1.9 Progress and social features
+
+- **Local, from Milestone 4:** ride history, best power for 5 seconds and 1, 5 and 20 minutes, weekly totals, and personal bests on routes and climbs.
+- **Local, later:** training load over time, and timed sections raced against your own ghost.
+- **Needs the server, later:** likes and ratings on routes, route leaderboards, group events and challenges.
+- **Not planned:** a social feed, followers or direct messages. Strava already does this, and each adds moderation work.
+- Use generic names for calculated metrics; some familiar training terms are trademarks.
+
+### 1.10 Group rides: known difficulties
+
+| Difficulty | Approach |
+|---|---|
+| Network delay makes riders jump | Send small updates a few times a second, and smooth and predict movement between them |
+| Drafting depends on positions that are slightly out of date | Use generous, gradual drafting zones, calculated by each rider's own app |
+| Who decides a rider's speed? | Each app calculates its own and the server checks it is plausible. Good enough for social rides, not for serious racing |
+| False weight or power | Accepted by the owner. No anti-cheat; label results as unverified |
+| Different strengths split the group | Optional "keep together" mode that evens out speed without changing real power data |
+| Trainer difficulty differs between riders | It changes feel, not speed. Show it in any race |
+| Riders have different worlds or app versions | Fix the route, generator and message versions when a ride is created; ask riders to update before joining |
+| Dropouts and late arrivals | Keep a rider's place briefly, then allow rejoining near the group |
+| Hidden browser tabs are slowed down | Use elapsed time, and keep device and network work in a background worker where possible |
+| Few riders online at first | Invite links and scheduled rides first, with bots and ghosts to fill the road. No empty open world |
+| Names can be copied or abusive | Usernames are reserved (1.11). Add report, block and removal |
+| Banned riders can make a new anonymous profile | Accepted by the owner. Hosts can still remove riders from a ride |
+| Chat needs constant moderation | Start with a fixed set of reactions, no free text or voice |
+| Children may join public features | Age confirmation (1.11), checked by a lawyer before launch |
+| Live servers cost money continuously | Limit group size, close empty rides, and allow others to host their own server |
+
+**Shared by default in a group ride:** display name, position and speed. Watts per kg and heart rate are off until the rider turns them on. Weight is never sent; tell riders that power and speed on a climb can allow it to be estimated.
+
+**Order:** private invite rides, then scheduled public rides, then casual races with unverified results.
+
+### 1.11 Usernames and age confirmation
+
+Both apply only to online features, from Milestone 6. Local riding needs neither.
+
+**Reserving a username**
+
+- Names are unique. The server links each one to the rider's public profile key, so only the device holding the private key can use or change it. No email or password is involved.
+- Riders can change their name. The old one is held for 30 days (ASSUMED), so nobody can take it at once and pose as them.
+- A name is released after 12 months without going online (ASSUMED). The app shows this rule when the name is reserved. The server stores only the month last seen.
+- Deleting the profile releases the name after the same 30 days.
+- A rider who loses both device and recovery file cannot reclaim the name; it is released when the 12 months pass.
+- Ignore capitals, and block lookalike characters, when checking whether a name is taken. Keep a list of blocked names, and limit how often names can be reserved.
+- Rides, routes and plans refer to the profile key, never the name, so a change or release does not break or reassign them.
+
+**Age confirmation**
+
+- Before using online features, the rider ticks "I am 16 or older". The box is never ticked in advance.
+- Store the confirmation, its date and the wording version against the profile key. **Do not store the IP address with it:** it does not show who ticked the box or their age, it is often shared or changes, and it is personal data that would undermine the project's privacy promise.
+- Without confirmation, local riding still works in full.
+- A tick box is self-declaration, not proof. Have a lawyer confirm it is sufficient before online features launch.
+
+## 2. Technical choices (ASSUMED)
+
+| Area | Choice | Reason |
+|---|---|---|
+| Platform | Browser first (desktop Chrome or Edge), then the same code packaged as a desktop app | Nothing to install for testers; Web Bluetooth is not available in Safari or on iOS |
+| Desktop packaging | Electron, after Milestone 3 | It includes Chromium, so the Bluetooth code can be reused |
+| Local storage | A folder the rider owns, with IndexedDB as the working copy | Data survives cleared browsers and can be moved |
+| Language | TypeScript, strict mode | Catches errors in binary parsing |
+| Build | Vite | Local dev server; localhost counts as a secure context |
+| Tests | Vitest | Protocol and physics can be tested without hardware |
+| 3D | Three.js, from Milestone 3 | Not needed earlier |
+| Backend | None until multiplayer | Keeps the proof of concept simple |
+
+### Hosting (ASSUMED)
+
+**The proof of concept has no running costs.** Milestones 1 to 5 need no server if the GitHub repository is public. Costs begin only if the owner decides to go on to Milestone 6.
+
+The app is a set of static files. A web host only delivers them; the game, Bluetooth, physics, world building and ride storage all run on the rider's computer.
+
+| Stage | Where it runs | Server needed |
+|---|---|---|
+| Development | The developer's computer, at `localhost` | No |
+| Milestones 1 to 4 | Static hosting, starting with GitHub Pages, deployed from GitHub after tests pass | No |
+| Milestone 5 | Installed on the rider's computer; downloads from GitHub Releases | No |
+| Milestone 6 | Static hosting, plus a small server and database for shared routes and plans, and the Strava relay | Yes, preferably in the EU |
+| Milestone 8 | The same, plus a live server for group rides | Yes |
+
+- Serve over HTTPS, which Web Bluetooth requires outside `localhost`.
+- Use a custom domain before inviting riders. Browser storage belongs to the web address. The data folder (below) lets riders move if it changes, but those who never chose a folder or made a backup would have to export from the old address, so keep that running for a while.
+- After the first load, cache the app so that riding works offline.
+- If the community server is down, local riding, workouts and file import must still work.
+- Keep the build independent of any one host, so it can be moved.
+
+### Rider data folder
+
+The rider's data lives in an ordinary folder that they choose and own. It is the main copy; browser storage is only a working copy.
+
+```
+watt-fee/
+  data.json       Format version, settings and rider profile
+  rides/          One FIT file per ride
+  routes/         One file per route
+  plans/          One file per training plan
+```
+
+- On first use, offer to choose a folder using the File System Access API (Chrome and Edge). Riding without one must still work, with a clear note that rides are only in this browser.
+- The browser may ask for permission again on later visits. If access is missing, keep working from browser storage and show a "Reconnect folder" button.
+- During a ride, save to browser storage every few seconds, so a crash loses little. Write the finished ride to the folder afterwards.
+- Never delete a ride from browser storage until the folder copy is confirmed.
+- **Moving:** on a new computer, browser or web address, the rider selects the same folder and everything is loaded from it.
+- **One-file backup:** "Export everything" creates a single ZIP, and "Import" restores it. Importing merges and never overwrites silently.
+- The desktop app uses the same folder and format.
+- One file per item means a synced folder (cloud drive or NAS) works with few conflicts. Do not edit the same data on two computers at once.
+- Include a format version and upgrade older folders safely, keeping a backup.
+- **Keep secrets out.** Strava tokens never go in the folder or ZIP; the rider reconnects Strava after moving. The anonymous profile key has its own recovery file (1.1), because anyone holding it can act as that rider.
+- The folder is not encrypted and contains heart rate and location data. Tell riders this before they share or sync it.
+
+Build ZIP export and import with ride recording in Milestone 4, and the folder in the same milestone if browser testing goes well.
+
+### Architecture
+
+Goal: add or replace a feature by changing one part, not the whole app. Build the boundaries now and the features later.
+
+```
+src/
+  core/         Ride engine and shared types. No browser, Bluetooth or 3D code
+    physics/    Power and gradient to speed
+    ride/       Ride state, modes, recording
+    route/      Route model, smoothing, section detection
+    workout/    Plans and targets
+  protocol/     Bytes in, typed values out, and the reverse
+  adapters/     Everything that touches the outside world
+    devices/    Web Bluetooth trainer and sensors, simulated trainer
+    storage/    Browser storage, rider folder
+    files/      GPX, FIT, TCX, plan formats
+    services/   Strava, community library (later)
+  world/        Generator: route in, plain world description out
+  render/       Draws the world and riders with Three.js
+  ui/           Screens and controls
+  app/          The only place where the parts are connected
+tests/
+```
+
+**Dependency rules** (follow them from the start; add one simple automatic check in Milestone 2, when there is enough code for it to matter):
+
+- `core/` and `protocol/` import nothing from the other folders. They must run in tests without a browser.
+- `world/` may import only from `core/`, and must not use Three.js.
+- `adapters/` implement interfaces defined in `core/`. They never import `ui/` or `render/`.
+- `render/` and `ui/` read ride state and send commands. They contain no ride rules.
+- UI and game code use the `Trainer` interface, never Bluetooth directly. The simulated trainer implements the same interface.
+
+**Decisions to get right from the start, because they are expensive to change:**
+
+| Decision | Keeps possible |
+|---|---|
+| Ride state holds a list of riders, even when there is one | Bots, ghosts, group rides |
+| Position is a road segment, distance along it and sideways offset, not a single distance | Junctions, route choice, overtaking |
+| The ride engine advances in fixed time steps, separate from the frame rate | Fair results, replays, multiplayer |
+| The engine takes inputs and emits events, such as "ride started" or "segment entered" | New features listen without changing the engine |
+| Ride modes share one interface that returns the trainer target | New modes, games and races |
+| The generator outputs a plain description, and the renderer draws it | Better graphics, or a different 3D engine |
+| Every saved file has a format version and an upgrade path, and unknown fields are kept | Changing formats without losing data |
+| Rides, routes and plans have globally unique IDs | Sharing and syncing without clashes |
+| Metric units internally, converted only for display | Miles, and other local formats |
+| UI text lives in one place | Translation |
+
+**Expected changes, and where each belongs:**
+
+| Change | Should only touch |
+|---|---|
+| New trainer protocol or sensor | `adapters/devices/`, `protocol/` |
+| New upload service | `adapters/services/` |
+| New ride file format | `adapters/files/` |
+| New ride mode | `core/ride/` and its screen |
+| New landscape type | `world/`, `render/` |
+| New art style or 3D engine | `render/` |
+| Desktop app | `app/`, `adapters/` |
+
+If a change needs edits far outside its row, stop and tell the owner before continuing.
+
+**Avoid over-building.** Add an interface only where this spec names one, or where a second implementation exists. No plugin system, no general-purpose engine and no unused options. Small, well-tested parts are easier to change than clever ones.
+
+**Protecting later changes:**
+
+- Core logic is tested without hardware. Recorded trainer logs are replayed as tests.
+- Sample files of every released format stay in the tests, so old data always opens.
+- Record each significant decision in `docs/decisions/`: what was chosen, why, and what would cause a rethink.
+- At the end of each milestone, review the boundaries and fix problems before starting the next.
+
+**Build only what the milestone needs.** Milestone 1 needs `protocol/`, `adapters/devices/`, a small `ui/`, `app/`, and the types in `core/`. Do not create empty folders for the rest.
+
+**Trainer interface:**
+
+```ts
+interface TrainerReading {
+  timestamp: number;        // ms
+  powerW?: number;
+  cadenceRpm?: number;
+  speedKmh?: number;        // trainer's own figure, for display only
+  heartRateBpm?: number;
+}
+
+interface TrainerCapabilities {
+  targetPower: boolean;
+  resistance: boolean;
+  simulation: boolean;
+  powerRange?: { min: number; max: number; step: number };
+  resistanceRange?: { min: number; max: number; step: number };
+}
+
+type ConnectionState =
+  | "disconnected" | "connecting" | "connected" | "reconnecting";
+
+interface Trainer {
+  readonly name: string;
+  readonly state: ConnectionState;
+  readonly capabilities: TrainerCapabilities;
+  connect(): Promise<void>;
+  disconnect(): Promise<void>;
+  setTargetPower(watts: number): Promise<void>;
+  setResistance(level: number): Promise<void>;
+  setGradient(percent: number): Promise<void>;
+  setRider?(riderKg: number, bikeKg: number): Promise<void>;
+  release(): Promise<void>;  // return to an easy, safe load
+  onReading(cb: (r: TrainerReading) => void): () => void;
+  onStateChange(cb: (s: ConnectionState) => void): () => void;
+}
+```
+
+## 3. Milestone 1: connect to and control the trainer
+
+Goal: a single page that connects to Bluetooth devices, shows live data, and controls the trainer's load.
+
+### 3.0 Build steps
+
+| Step | Build | The owner checks |
+|---|---|---|
+| 1. Setup | Check tools, create the private repository, minimal TypeScript project with one test, README, licence, `CLAUDE.md` | `npm test` passes, and the project is on GitHub |
+| 2. Tacx messages | Encode and decode FE-C messages, with tests | `npm test` shows the examples in 3.2a passing |
+| 3. Simulated trainer | A terminal program that prints power and cadence, and accepts a gradient or target power | `npm run sim`: type a gradient and see the numbers respond |
+| 4. Connect and read | Plain page: Connect button, live power and cadence, firmware version, raw log. **Sends no resistance commands** | Pedal the Neo 2T and see believable numbers |
+| 5. Gradient | Gradient control and Release, with limits and the safety rules that apply | 1 %, then 2 %, feels harder; Release feels easy |
+| 6. Target power and resistance | The other two modes, gradual changes, low-cadence release | 100 W, then 150 W, settles near the target; slowing down releases the load |
+| 7. Reliability | Reconnecting, short data gaps, cadence source choice, log export | Turn the trainer off and on, and it recovers |
+| 8. Heart rate | Standard Bluetooth heart rate strap | Heart rate appears beside power |
+| 9. FTMS | FTMS messages with tests, then the same page using them | The friend's KICKR v5 connects and responds |
+| 10. Full check | Fix what the earlier steps revealed; no new features | A 20 minute ride passes the list in 3.9 |
+
+Steps 8 and 9 may swap or wait if the strap or the KICKR is not available. Waiting for the KICKR does not block Milestone 2.
+
+### 3.1 Devices
+
+| Device | Service | Characteristic |
+|---|---|---|
+| Smart trainer (FTMS) | `0x1826` | See 3.2 |
+| Heart rate strap | `0x180D` | `0x2A37` measurement, notify |
+| Power meter, or trainer fallback | `0x1818` | `0x2A63` measurement, notify |
+| Tacx FE-C over Bluetooth | `6E40FEC1-B5A3-F393-E0A9-E50E24DCCA9E` | See 3.2a |
+| Speed and cadence sensor | `0x1816` | `0x2A5B` measurement, notify |
+
+**First test trainer: Tacx Neo 2T, firmware 2.7.0** (shown as 2.70; Garmin's website wrongly showed 0.70, so log the version the trainer itself reports). The app must also work with any common trainer or sensor that uses a supported protocol, whatever its brand.
+
+**Choosing a protocol.** Detect what the device offers after connecting. Never decide by brand or name alone.
+
+1. FTMS, if present and it accepts control
+2. Tacx FE-C over Bluetooth
+3. Cycling power only: show data, and say clearly that control is unavailable
+
+Let the rider override the choice in the device screen, and remember it for that device.
+
+**Support levels:**
+
+| Level | Devices | When |
+|---|---|---|
+| Milestone 1 | FTMS trainers and bikes; Tacx FE-C over Bluetooth; standard heart rate, power, and speed and cadence sensors | Now |
+| Later, if riders need it | Older trainers with a manufacturer's own protocol, such as early Wahoo models | One adapter each |
+| Not supported in a browser | ANT+ only devices | Reconsider with the desktop app |
+
+- The device picker must list every optional service in advance, or the browser blocks access to it.
+- Not all trainers advertise their control service, so offer "Show all Bluetooth devices" when a trainer is not found.
+- Allow separate sources: for example, power from pedals and control from the trainer. The rider chooses the source for each reading.
+- Only one app can usually control a trainer. If control fails, suggest closing other cycling apps, including on phones.
+- Keep a tested-devices list in the repository, with model, firmware, protocol and tester. Only call a model supported once someone has tested it.
+
+### 3.2 FTMS characteristics
+
+| UUID | Name | Use |
+|---|---|---|
+| `0x2ACC` | Fitness Machine Feature | Read: what the trainer supports |
+| `0x2AD2` | Indoor Bike Data | Notify: live data |
+| `0x2AD6` | Supported Resistance Level Range | Read, if present |
+| `0x2AD8` | Supported Power Range | Read, if present |
+| `0x2AD9` | Fitness Machine Control Point | Write and indicate: commands |
+| `0x2ADA` | Fitness Machine Status | Notify: changes made on the trainer |
+
+All multi-byte values are little-endian.
+
+**Feature (`0x2ACC`)** is two uint32 values. In the second, bit 2 is resistance target, bit 3 is power target, and bit 13 is indoor bike simulation.
+
+**Indoor Bike Data (`0x2AD2`)** starts with uint16 flags, followed by only the fields that are present, in this order:
+
+| Flag bit | Field | Format |
+|---|---|---|
+| 0 (present when the bit is **0**) | Instantaneous speed | uint16, 0.01 km/h |
+| 1 | Average speed | uint16, 0.01 km/h |
+| 2 | Instantaneous cadence | uint16, 0.5 rpm |
+| 3 | Average cadence | uint16, 0.5 rpm |
+| 4 | Total distance | uint24, m |
+| 5 | Resistance level | sint16 |
+| 6 | Instantaneous power | sint16, W |
+| 7 | Average power | sint16, W |
+| 8 | Energy: total, per hour, per minute | uint16, uint16, uint8 |
+| 9 | Heart rate | uint8, bpm |
+| 10 | Metabolic equivalent | uint8, 0.1 |
+| 11 | Elapsed time | uint16, s |
+| 12 | Remaining time | uint16, s |
+
+Data may be split across several notifications, so merge fields instead of clearing missing ones.
+
+**Control Point (`0x2AD9`) commands:**
+
+| Opcode | Command | Parameters |
+|---|---|---|
+| `0x00` | Request control | None |
+| `0x01` | Reset | None |
+| `0x04` | Set target resistance | Level, 0.1 steps. Trainers differ between uint8 and sint16: verify on the real unit |
+| `0x05` | Set target power | sint16, W |
+| `0x07` | Start or resume | None |
+| `0x08` | Stop or pause | uint8: 1 stop, 2 pause |
+| `0x11` | Set simulation parameters | Wind sint16 0.001 m/s; gradient sint16 0.01 %; rolling resistance uint8 0.0001; wind resistance uint8 0.01 kg/m |
+
+Responses arrive as indications: `0x80`, the request opcode, then a result. Results: 1 success, 2 not supported, 3 invalid parameter, 4 failed, 5 control not permitted.
+
+### 3.2a Tacx FE-C over Bluetooth
+
+Many Neo 2T units offer this instead of FTMS, and newer firmware may offer both. It carries ANT+ FE-C messages over Bluetooth. Details below are from general knowledge: check them against the published "How-to FE-C over BLE" document and the real trainer. If code from an open source project is reused, follow its licence.
+
+| Characteristic | Direction |
+|---|---|
+| `6E40FEC2-...` (same ending as the service) | Trainer to app, notify |
+| `6E40FEC3-...` | App to trainer, write |
+
+**Message:** `A4 09 4F 05`, then 8 data bytes, then a checksum (all previous bytes combined with XOR). The first data byte is the page number. Incoming messages may use a different message type byte.
+
+| Page | Direction | Content |
+|---|---|---|
+| `0x10` | In | General data: speed, elapsed time, sometimes heart rate |
+| `0x19` | In | Trainer data: cadence in byte 2; power is 12 bits, from byte 5 and the low half of byte 6 |
+| `0x30` | Out | Resistance, byte 7, 0.5 % steps |
+| `0x31` | Out | Target power, bytes 6 and 7, 0.25 W steps |
+| `0x33` | Out | Gradient, bytes 5 and 6, 0.01 % steps, offset by +200 %; rolling resistance in byte 7, 0.00005 steps |
+| `0x37` | Out | Rider and bike weight |
+
+Bytes are numbered from 0, values are little-endian, and unused bytes are `FF`.
+
+- 200 W target: `A4 09 4F 05 31 FF FF FF FF FF 20 03 0A`
+- +5 % gradient, rolling resistance 0.004: `A4 09 4F 05 33 FF FF FF FF 14 50 50 C0`
+
+There is no FTMS-style reply to each command. Use a write acknowledgement where available, and confirm the effect from measured power. Send rider weight (page `0x37`) after connecting, because the Neo uses it to simulate a flywheel.
+
+**Neo 2T notes:** riders report slow or unstable target power control on some firmware, so test gradient control first and record the firmware version. Ignore the trainer's own speed, which is reported to be unreliable; the game calculates speed itself.
+
+**Confirmed on the owner's trainer (scan, 26 December 2026):**
+
+- Broadcast name starts with `Tacx Neo 2T`, followed by a unit number. Match the start only, and keep the number out of public files and logs.
+- Broadcasts: Cycling Power (`0x1818`), Device Information (`0x180A`), Tacx FE-C (`6E40FEC1-...`) and `0xFC82`.
+- **FTMS (`0x1826`) is absent**, both in the broadcast and after connecting. Tacx FE-C is the control method for this trainer.
+- **Build and test Tacx FE-C first.** FTMS is still required for other trainers, but it cannot be tested on this one. Rely on automated tests, and mark FTMS as untested on real hardware until someone with an FTMS trainer confirms it.
+- After connecting, these are available:
+
+| Service | Characteristics | Use |
+|---|---|---|
+| `6E40FEC1-...` | `FEC2` notify; `FEC3` write, and write without response | Control and trainer data |
+| `0x1818` Cycling Power | `2A63` notify; `2A65` and `2A5D` read; `2A64` notify; `2A66` write, indicate | Power, possibly cadence |
+| `0x1816` Speed and Cadence | `2A5B` notify; `2A5C` and `2A5D` read; `2A55` write, indicate | Cadence |
+| `0x180A` Device Information | `2A29`, `2A24`, `2A27`, `2A26`, `2A25` read | Maker, model, hardware, firmware. Do not read `2A25`, the serial number |
+| `FE59` | - | Firmware update. Never access |
+| `FC82`, `CF285001-...`, `FE03A000-...`, `FA1C030E-...` | - | Proprietary or unknown. Never access |
+
+- Use write with response on `FEC3` first, so failed writes are detected.
+- Cadence has up to three sources here: FE-C page `0x19`, `0x1816` and possibly `0x1818`. Log all of them on the first ride and compare.
+- `0xFC82` is believed to be Zwift's own service. Do not use it: it is proprietary and not needed.
+- The trainer supports firmware updates over Bluetooth (DFU). The app must never access or write to any firmware update service.
+- Device picker filters: name starting with "Tacx", or any of `0x1826`, `0x1818`, `6E40FEC1-...`. List `0x180A`, `0x1816` and all control services as optional services.
+
+**Second test trainer: Wahoo KICKR v5 (2020), owned by a friend.** Use it to test FTMS on real hardware.
+
+- Wahoo's release notes list Bluetooth FTMS from firmware 4.2.3 (June 2021). Ask for the latest firmware before testing. Without FTMS, show power only and suggest an update.
+- It accepts up to three Bluetooth connections, so another device may also be controlling it. Warn the rider if the load does not follow commands.
+- **Bike computers** such as the ELEMNT BOLT 2 are not sensors for the app. They can control a KICKR themselves, so ask the rider to set them to passive mode or disconnect them. Their FIT files are a good import test for Milestone 4.
+
+**Firmware 2.7.0, problems reported by other riders (December 2026). Test for each:**
+
+- **Missing from the device picker** when an app filters only by the FTMS service. Also filter by names starting with "Tacx", and offer "Show all Bluetooth devices".
+- **Cadence missing, wrong or spiking.** Compare cadence from FTMS, FE-C and the cycling power service, and let the rider choose the source or use a separate cadence sensor. Ignore impossible jumps.
+- **Data or resistance dropping out for a few seconds.** Show a dash and hold the last safe target during short gaps. Do not treat a gap as the rider stopping, and do not reconnect while Bluetooth is still connected.
+- Returning to older firmware may not be possible, so the app must cope with these.
+
+### 3.3 Connection sequence
+
+For FTMS. For Tacx FE-C: subscribe, send rider weight, then enable controls once data arrives.
+
+1. The user clicks Connect. Web Bluetooth requires a user action to open the device picker.
+2. Connect, then read features and supported ranges.
+3. Subscribe to Indoor Bike Data, Status and Control Point indications.
+4. Send Request Control and wait for success.
+5. Send Start, then enable the controls the trainer supports.
+
+### 3.4 Command handling
+
+- Send commands through a queue: one at a time, each waiting for its response, with a 3 second timeout.
+- If several updates of the same type are waiting, keep only the newest.
+- Send gradient updates at most once per second, and only when the value has changed.
+- On result 5, request control again and retry once.
+- Show failures in the UI. Never swallow them.
+
+### 3.5 Screen
+
+- Connect and disconnect buttons for trainer and heart rate strap, with connection state
+- Live power, cadence, trainer speed and heart rate; show a dash when a value is missing or older than 3 seconds
+- Mode selector: target power, resistance or gradient. Disable modes the trainer does not support
+- A slider and number input for the active mode
+- A large Release button that is always visible
+- A log of raw bytes in hex, decoded values, commands and responses, with an export button
+- A switch to use the simulated trainer
+
+### 3.6 Safety
+
+- Clamp every command to the trainer's reported range, and to these app limits (ASSUMED): 0 to 400 W, and -10 % to +15 %.
+- Start at an easy load. Never restore a previous high setting on connect.
+- Ramp target power changes over about 3 seconds.
+- In target power mode, if cadence stays below 40 rpm for 3 seconds, release the load. Missing or implausible cadence does not count as low cadence: in that case, release if power stays below half the target for 5 seconds (ASSUMED), or if all data stops for 5 seconds. Otherwise the resistance climbs as the rider slows and pedalling can become impossible.
+- Release: in target power mode, set the lowest supported power; otherwise set gradient to 0 % or resistance to minimum.
+- Attempt a release before disconnecting and when the page closes. The page-close attempt may not complete, so do not rely on it.
+
+### 3.7 Disconnects
+
+- Detect the disconnect event and show it immediately.
+- Retry with increasing delays (1, 2, 4, 8 seconds), then offer a manual reconnect button.
+- After reconnecting, repeat the full sequence in 3.3 and start at an easy load.
+
+### 3.8 Simulated trainer
+
+- Up and down keys change power; left and right keys change cadence.
+- Adds slight random variation and responds gradually to commands.
+- Can simulate a disconnect, a rejected command and missing fields.
+
+### 3.9 Acceptance checks
+
+Automated:
+
+- [ ] Indoor Bike Data parsing covers each field alone, all fields together, bit 0 set and unset, negative power, and truncated data without crashing
+- [ ] Every command encodes to the expected bytes. Example: 200 W is `05 C8 00`; +5 % gradient with zero wind starts `11 00 00 F4 01`
+- [ ] FE-C messages encode to the examples in 3.2a, and incoming messages with a bad checksum are ignored
+- [ ] Protocol choice is tested for FTMS only, FE-C only, both, and neither
+- [ ] Short data gaps and cadence spikes do not trigger a release; genuine slowing and a full loss of data do
+- [ ] Queue tests cover ordering, timeouts, replacing stale updates, and result 5
+- [ ] Clamping, ramping and the low-cadence release are tested
+
+On the real trainer, done by the owner:
+
+- [ ] Neo 2T connects, shows live power and cadence, and the log records its services and firmware
+- [ ] On the KICKR v5: FTMS connects, shows data, and gradient, target power and Release all work
+- [ ] Control is tested over Tacx FE-C, and cadence is compared across all available sources
+- [ ] Setting 100 W, then 150 W, changes the load, and measured power settles near the target
+- [ ] Changing gradient from 0 % to 5 % feels clearly harder
+- [ ] Release makes pedalling easy
+- [ ] Switching the trainer off and on again leads to a recovered connection
+- [ ] A 20 minute ride completes with no unrecovered drop
+- [ ] The log is exported and saved as a test fixture
+
+## 4. Later milestones (outline)
+
+**Milestone 2: physics.** Compute speed from power, mass, gradient, air resistance and rolling resistance, using real elapsed time so a slow frame does not change the result. The game's speed comes from this model, not from the trainer. Reference check at steady state with 83 kg total, CdA 0.32, Crr 0.004, air density 1.225 and 97 % drivetrain efficiency: 200 W gives about 34 km/h on the flat and about 10 km/h at 8 %.
+
+**Milestone 3: first ride.** One built-in looped route with hills, stored in the route format and drawn by the first version of the generator (1.6), with simple shapes, a rider, a following camera, a rider profile with name and weight, and the always-visible part of the ride screen (1.8). Gradient drives the trainer, with an adjustable trainer difficulty setting.
+
+**Milestone 4: training and own routes, all local.** Ride recording with heart rate, FIT export, structured workouts and plans, FTP and zones, the workout panel, ride summary and history, the rider data folder and ZIP backup, and importing a ride file as a route with an automatically built basic world (1.6). Check that an exported FIT file uploads correctly on Strava's website. Sharing works by sending someone a file, so no server is needed.
+
+**Milestone 5: desktop app.** Package the same code for macOS and Windows.
+
+**Milestone 6: community library.** Anonymous profiles, reserved usernames, age confirmation, publishing and browsing routes and plans, privacy trimming, reporting and moderation. Direct Strava upload (1.5). This is the first milestone with a server.
+
+**Milestone 7: company.** Pace bots and ghosts of past rides, then drafting.
+
+**Milestone 8: multiplayer.** Private rides by invite link, through a server. Read 1.10 first.
+
+**Milestone 9: appearance.** Original art, scenery, sound, more routes, and region, terrain and season settings for generated worlds. Do not start until the earlier features work reliably. It then continues with no fixed end.
+
+## 5. Out of scope for now
+
+Any server, profiles, sharing or direct Strava upload (until Milestone 6), payments, phone apps, ANT+, steering devices, virtual shifting, anti-cheat and polished graphics.
+
+## 6. Open questions
+
+1. Which heart rate strap will be used for testing?
+2. Which computer will run it, and does it have Bluetooth near the trainer?
+3. Who pays for and moderates the server? Needed before Milestone 6.
+4. Is "Watt Fee?" the final name? Check trademark registers, web addresses and app stores before the code is public.
+5. Who holds the Strava API app and its paid subscription? Needed before Milestone 6.
