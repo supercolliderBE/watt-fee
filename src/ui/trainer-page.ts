@@ -177,7 +177,7 @@ export function showTrainerPage(
   let previousState = trainer.state;
   trainer.onStateChange((state) => {
     if (state === "reconnecting") {
-      message.textContent = "The connection was lost. Waiting up to 2 minutes for the trainer to come back.";
+      message.textContent = "The connection was lost. Click Connect trainer and choose it again. The page also keeps trying by itself for 2 minutes.";
     } else if (previousState === "reconnecting" && state === "connected") {
       message.textContent = "Reconnected at an easy load. Set the load again when you are ready.";
     } else if (previousState === "reconnecting" && state === "disconnected") {
@@ -186,7 +186,7 @@ export function showTrainerPage(
     previousState = state;
     find("#state").textContent = state === "disconnected" ? state : `${state}: ${trainer.name}`;
     find("#firmware").textContent = trainer.firmware ?? "–";
-    connect.disabled = state !== "disconnected";
+    connect.disabled = state === "connecting" || state === "connected";
     source.disabled = state !== "connected";
     disconnect.disabled = state === "disconnected";
     releaseButton.disabled = state !== "connected";

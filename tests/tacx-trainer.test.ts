@@ -290,6 +290,18 @@ describe("losing the connection", () => {
     expect(lastWrites()).toEqual([0x37, 0x33]);
   });
 
+  test("the rider can choose the trainer again without waiting, and that ends the automatic attempts", async () => {
+    t.device.gatt.switchedOff = "fails"; // Chrome has forgotten the trainer
+    t.device.gatt.disconnect();
+    await vi.advanceTimersByTimeAsync(5000);
+    t.device.gatt.switchedOff = false; // choosing it brings it back
+    await t.trainer.connect();
+    expect(t.states).toEqual(["reconnecting", "connecting", "connected"]);
+    await vi.advanceTimersByTimeAsync(200_000);
+    expect(t.states).toHaveLength(3);
+    expect(lastWrites()).toEqual([0x37, 0x33]);
+  });
+
   test("if the trainer comes back after giving up, it is left free for other apps", async () => {
     t.device.gatt.switchedOff = "hangs";
     t.device.gatt.disconnect();

@@ -335,7 +335,13 @@ export class TacxTrainer implements Trainer {
     if (this.state === "connected" && !this.closing) void this.recover();
   };
 
-  /** After an unexpected loss: waits for the trainer to come back, for 2 minutes. */
+  /**
+   * After an unexpected loss: waits for the trainer to come back, for 2 minutes.
+   *
+   * On a Mac this often cannot work: when a device disconnects, Chrome forgets it if its last
+   * scan was over 3 minutes ago. Then only the picker finds it again, so the rider can also
+   * call connect() at any moment, which ends this.
+   */
   private async recover(): Promise<void> {
     const recovery = ++this.recovery;
     const end = performance.now() + RECOVER_FOR_MS;
