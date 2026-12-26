@@ -13,6 +13,7 @@ You need [Node.js](https://nodejs.org) 22.18 or newer (even-numbered versions). 
 | `npm install` | Installs the project's libraries. Needed once |
 | `npm test` | Checks the types and runs the tests |
 | `npm run sim` | Starts the simulated trainer in the terminal. Type `q` to stop |
+| `npm run dev` | Starts the trainer page. Open http://localhost:5173 in Chrome. Press Ctrl+C to stop |
 
 ## Libraries
 
@@ -21,6 +22,8 @@ Used for development only:
 - `typescript`: checks the code for type errors.
 - `vitest`: runs the tests.
 - `@types/node`: tells TypeScript about Node.js, for the terminal program.
+- `vite`: serves the page on your own computer.
+- `@types/web-bluetooth`: tells TypeScript about the browser's Bluetooth functions.
 
 ## Licence
 

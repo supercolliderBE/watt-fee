@@ -7,11 +7,14 @@
   "type": "module",
   "scripts": {
     "test": "tsc && vitest run --reporter=verbose",
-    "sim": "node src/app/sim.ts"
+    "sim": "node src/app/sim.ts",
+    "dev": "vite --strictPort"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/web-bluetooth": "^0.0.22",
     "typescript": "^7.1.2",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }
