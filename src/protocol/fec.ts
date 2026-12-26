@@ -16,6 +16,7 @@ const PAGE_RESISTANCE = 0x30;
 const PAGE_TARGET_POWER = 0x31;
 const PAGE_GRADIENT = 0x33;
 const PAGE_RIDER = 0x37;
+const PAGE_COMMAND_STATUS = 0x47;
 
 const UNUSED = 0xff;
 
@@ -26,6 +27,8 @@ export interface FecMessage {
   cadenceRpm?: number;
   speedKmh?: number;
   heartRateBpm?: number;
+  /** The trainer's answer to the last command it received. */
+  command?: { page: number; status: number; gradientPercent?: number };
 }
 
 /** Combines all bytes with XOR. */
@@ -109,6 +112,12 @@ export function decode(bytes: Uint8Array): FecMessage | undefined {
     const power = data.getUint16(5, true) & 0x0fff; // the top 4 bits are trainer status
     if (cadence !== 0xff) message.cadenceRpm = cadence;
     if (power !== 0x0fff) message.powerW = power;
+  } else if (message.page === PAGE_COMMAND_STATUS) {
+    // Status: 0 accepted, 1 failed, 2 not supported, 3 rejected, 4 pending, 255 no command yet.
+    message.command = { page: data.getUint8(1), status: data.getUint8(3) };
+    if (message.command.page === PAGE_GRADIENT) {
+      message.command.gradientPercent = (data.getUint16(5, true) - 20000) / 100;
+    }
   }
   return message;
 }

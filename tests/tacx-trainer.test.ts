@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { TacxTrainer } from "../src/adapters/devices/tacx-trainer.ts";
-import type { TrainerReading } from "../src/core/trainer.ts";
+import type { CommandStatus, TrainerReading } from "../src/core/trainer.ts";
 import { LatestValue } from "../src/ui/latest-value.ts";
 
 const TACX = "6e40fec1-b5a3-f393-e0a9-e50e24dcca9e";
 const TACX_DATA = "6e40fec2-b5a3-f393-e0a9-e50e24dcca9e";
+const TACX_COMMANDS = "6e40fec3-b5a3-f393-e0a9-e50e24dcca9e";
 const fromHex = (hex: string) => Uint8Array.from(hex.split(" "), (b) => parseInt(b, 16));
 
 class FakeCharacteristic extends EventTarget {
   value: DataView | undefined;
   startNotifications = vi.fn(async () => this);
-  writeValueWithResponse = vi.fn();
+  writeValueWithResponse = vi.fn(async (_: Uint8Array) => {});
   writeValueWithoutResponse = vi.fn();
   readValue = async () => new DataView(new TextEncoder().encode("2.70\0").buffer);
   send(hex: string) {
@@ -94,12 +95,12 @@ describe("Tacx trainer over (pretend) Bluetooth", () => {
     expect(t.readings).toEqual([]);
   });
 
-  test("never writes to the trainer", () => {
-    for (const c of t.characteristics.values()) {
-      expect(c.writeValueWithResponse).not.toHaveBeenCalled();
+  test("uses only the expected characteristics, and writes only to the command one", () => {
+    expect([...t.characteristics.keys()]).toEqual([0x2a26, TACX_DATA, 0x2a63, 0x2a5b, TACX_COMMANDS]);
+    for (const [id, c] of t.characteristics) {
+      if (id !== TACX_COMMANDS) expect(c.writeValueWithResponse).not.toHaveBeenCalled();
       expect(c.writeValueWithoutResponse).not.toHaveBeenCalled();
     }
-    expect([...t.characteristics.keys()]).toEqual([0x2a26, TACX_DATA, 0x2a63, 0x2a5b]);
   });
 
   test("keeps the unit number and serial number out of the name and log", () => {
@@ -112,6 +113,95 @@ describe("Tacx trainer over (pretend) Bluetooth", () => {
     t.device.gatt.disconnect();
     expect(t.trainer.state).toBe("disconnected");
     expect(t.log.at(-1)).toBe("Disconnected");
+  });
+});
+
+describe("gradient control", () => {
+  let t: ReturnType<typeof setUp>;
+  let input: FakeCharacteristic;
+  const sent = () => input.writeValueWithResponse.mock.calls.map(([bytes]) => {
+    if (bytes[4] === 0x37) return "rider";
+    return ((bytes[9]! | (bytes[10]! << 8)) - 20000) / 100;
+  });
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    t = setUp([TACX]);
+    await t.trainer.connect();
+    input = t.characteristics.get(TACX_COMMANDS)!;
+  });
+  afterEach(() => vi.useRealTimers());
+
+  test("connecting sends the weight, then an easy load", () => {
+    expect(sent()).toEqual(["rider", 0]);
+  });
+
+  test("sends at most one gradient a second, and only the newest", async () => {
+    for (const percent of [1, 2, 3]) void t.trainer.setGradient(percent);
+    await vi.advanceTimersByTimeAsync(900);
+    expect(sent()).toEqual(["rider", 0]);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(sent()).toEqual(["rider", 0, 3]);
+  });
+
+  test("limits the gradient to -10 % and +15 %", async () => {
+    void t.trainer.setGradient(80);
+    await vi.advanceTimersByTimeAsync(1000);
+    void t.trainer.setGradient(-80);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sent()).toEqual(["rider", 0, 15, -10]);
+  });
+
+  test("Release is sent at once, and cancels a waiting gradient", async () => {
+    void t.trainer.setGradient(5);
+    await vi.advanceTimersByTimeAsync(1000);
+    void t.trainer.setGradient(10);
+    await t.trainer.release();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(sent()).toEqual(["rider", 0, 5, 0]);
+  });
+
+  test("a failed or unanswered command is reported, and the next one still works", async () => {
+    input.writeValueWithResponse.mockRejectedValueOnce(new Error("radio trouble"));
+    await expect(t.trainer.release()).rejects.toThrow("radio trouble");
+    input.writeValueWithResponse.mockReturnValueOnce(new Promise(() => {}));
+    const unanswered = expect(t.trainer.release()).rejects.toThrow("did not answer");
+    await vi.advanceTimersByTimeAsync(3000);
+    await unanswered;
+    await t.trainer.release();
+  });
+
+  test("disconnecting releases first, even if a gradient is waiting", async () => {
+    void t.trainer.setGradient(5);
+    await vi.advanceTimersByTimeAsync(1000);
+    void t.trainer.setGradient(8);
+    await t.trainer.disconnect();
+    expect(sent()).toEqual(["rider", 0, 5, 0]);
+    expect(t.device.gatt.connected).toBe(false);
+  });
+
+  test("still disconnects when the release fails", async () => {
+    input.writeValueWithResponse.mockRejectedValueOnce(new Error("radio trouble"));
+    await t.trainer.disconnect();
+    expect(t.device.gatt.connected).toBe(false);
+  });
+
+  test("a dropped connection rejects waiting and later commands", async () => {
+    const waiting = expect(t.trainer.setGradient(5)).rejects.toThrow("connection was lost");
+    t.device.gatt.disconnect();
+    await waiting;
+    await expect(t.trainer.setGradient(5)).rejects.toThrow("not connected");
+  });
+
+  test("passes on what the trainer says about a command", () => {
+    const answers: CommandStatus[] = [];
+    t.trainer.onCommandStatus((s) => answers.push(s));
+    const data = t.characteristics.get(TACX_DATA)!;
+    data.send("A4 09 4E 05 47 33 03 00 FF 20 4E 50 50"); // accepted
+    data.send("A4 09 4E 05 47 33 03 03 FF 20 4E 50 53"); // rejected
+    data.send("A4 09 4E 05 47 33 03 04 FF 20 4E 50 54"); // pending
+    expect(answers).toEqual([{ accepted: true, gradientPercent: 0 }, { accepted: false, gradientPercent: 0 }]);
+    expect(t.readings).toEqual([]);
   });
 });
 

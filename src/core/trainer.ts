@@ -39,3 +39,15 @@ export const LIMITS = {
   powerW: { min: 0, max: 400 },
   gradientPercent: { min: -10, max: 15 },
 };
+
+export const clamp = (value: number, { min, max }: { min: number; max: number }): number =>
+  Math.min(max, Math.max(min, value));
+
+/** Used until the rider profile exists (SPEC.md 1.7). */
+export const DEFAULT_WEIGHT = { riderKg: 75, bikeKg: 8 };
+
+/** What a trainer says about the last command it received. */
+export interface CommandStatus {
+  accepted: boolean;
+  gradientPercent?: number;
+}

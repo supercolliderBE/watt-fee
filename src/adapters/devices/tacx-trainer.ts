@@ -1,34 +1,42 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { ConnectionState, Trainer, TrainerReading } from "../../core/trainer.ts";
-import { decode } from "../../protocol/fec.ts";
+import {
+  clamp, DEFAULT_WEIGHT, LIMITS,
+  type CommandStatus, type ConnectionState, type Trainer, type TrainerReading,
+} from "../../core/trainer.ts";
+import { decode, encodeGradient, encodeRider, type FecMessage } from "../../protocol/fec.ts";
+import { CommandQueue } from "./command-queue.ts";
 
 const TACX_SERVICE = "6e40fec1-b5a3-f393-e0a9-e50e24dcca9e";
 const TACX_DATA = "6e40fec2-b5a3-f393-e0a9-e50e24dcca9e";
+const TACX_COMMANDS = "6e40fec3-b5a3-f393-e0a9-e50e24dcca9e";
 const FTMS_SERVICE = 0x1826;
 const POWER_SERVICE = 0x1818;
 const CADENCE_SERVICE = 0x1816;
 const DEVICE_INFO_SERVICE = 0x180a;
 
+const GRADIENT_INTERVAL_MS = 1000;
 const PAGE_PRODUCT_INFO = 0x51; // contains the trainer's serial number
 
 const toHex = (bytes: Uint8Array) =>
   Array.from(bytes, (b) => b.toString(16).padStart(2, "0").toUpperCase()).join(" ");
 
 /**
- * Reads live data from a Tacx trainer (FE-C over Bluetooth, SPEC.md 3.2a).
- * It only listens: nothing here writes a command to the trainer.
+ * A Tacx trainer that uses FE-C over Bluetooth (SPEC.md 3.2a).
  */
 export class TacxTrainer
-  implements Pick<Trainer, "name" | "state" | "connect" | "disconnect" | "onReading" | "onStateChange"> {
+  implements Omit<Trainer, "capabilities" | "setTargetPower" | "setResistance"> {
   name = "Trainer";
   state: ConnectionState = "disconnected";
   firmware: string | undefined;
 
   private bluetooth: Bluetooth;
   private device: BluetoothDevice | undefined;
+  private commandInput: BluetoothRemoteGATTCharacteristic | undefined;
+  private commands = new CommandQueue();
   private readingListeners = new Set<(r: TrainerReading) => void>();
   private stateListeners = new Set<(s: ConnectionState) => void>();
   private logListeners = new Set<(line: string) => void>();
+  private statusListeners = new Set<(s: CommandStatus) => void>();
 
   constructor(bluetooth: Bluetooth) {
     this.bluetooth = bluetooth;
@@ -64,6 +72,9 @@ export class TacxTrainer
       // Only logged for now, to compare the trainer's cadence sources (SPEC.md 3.2a).
       await this.listenForLog(server, POWER_SERVICE, 0x2a63, "Power service");
       await this.listenForLog(server, CADENCE_SERVICE, 0x2a5b, "Cadence service");
+      this.commandInput = await tacx.getCharacteristic(TACX_COMMANDS);
+      await this.setRider(DEFAULT_WEIGHT.riderKg, DEFAULT_WEIGHT.bikeKg);
+      await this.release(); // always start at an easy load
       if (!server.connected) throw new Error("The connection was lost.");
     } catch (error) {
       await this.disconnect();
@@ -73,9 +84,27 @@ export class TacxTrainer
     this.setState("connected");
   }
 
+  /** Tries to leave the trainer at an easy load, then disconnects even if that fails. */
   async disconnect(): Promise<void> {
+    if (this.commandInput) await this.release().catch(() => {}); // the failure is in the log
     this.device?.gatt?.disconnect();
+    this.forgetCommands();
     if (this.state !== "disconnected") this.setState("disconnected");
+  }
+
+  async setRider(riderKg: number, bikeKg: number): Promise<void> {
+    await this.send("rider", encodeRider(riderKg, bikeKg), `rider ${riderKg} kg, bike ${bikeKg} kg`);
+  }
+
+  /** Sent at most once a second. If more arrive, only the newest is sent. */
+  async setGradient(percent: number): Promise<void> {
+    const safe = clamp(percent, LIMITS.gradientPercent);
+    await this.send("gradient", encodeGradient(safe), `gradient ${safe} %`, GRADIENT_INTERVAL_MS);
+  }
+
+  /** Replaces any waiting gradient, and does not wait for the once-a-second limit. */
+  async release(): Promise<void> {
+    await this.send("gradient", encodeGradient(0), "release: gradient 0 %");
   }
 
   onReading(cb: (r: TrainerReading) => void): () => void {
@@ -91,6 +120,31 @@ export class TacxTrainer
   onLog(cb: (line: string) => void): () => void {
     this.logListeners.add(cb);
     return () => this.logListeners.delete(cb);
+  }
+
+  /** Reports the trainer's own answer to a command. It may repeat, or not come at all. */
+  onCommandStatus(cb: (s: CommandStatus) => void): () => void {
+    this.statusListeners.add(cb);
+    return () => this.statusListeners.delete(cb);
+  }
+
+  private send(type: string, bytes: Uint8Array<ArrayBuffer>, description: string, minIntervalMs = 0): Promise<void> {
+    const input = this.commandInput;
+    if (!input) return Promise.reject(new Error("The trainer is not connected."));
+    return this.commands.send(type, async () => {
+      this.log(`Sent: ${toHex(bytes)} (${description})`);
+      try {
+        await input.writeValueWithResponse(bytes);
+      } catch (error) {
+        this.log(`Not delivered: ${description}: ${error}`);
+        throw error;
+      }
+    }, minIntervalMs);
+  }
+
+  private forgetCommands(): void {
+    this.commandInput = undefined;
+    this.commands.clear();
   }
 
   /** Never read 0x2A25 here: it is the serial number. */
@@ -137,14 +191,26 @@ export class TacxTrainer
       this.log(`Tacx: ${toHex(bytes)} (damaged, ignored)`);
       return;
     }
-    const { page, ...values } = message;
+    const { page, command, ...values } = message;
+    if (command) return this.handleCommandStatus(bytes, command);
     const decoded = Object.entries(values).map(([name, value]) => `${name} ${Number(value.toFixed(1))}`).join(", ");
     this.log(`Tacx: ${toHex(bytes)} (page ${page.toString(16)}${decoded && `: ${decoded}`})`);
     const reading: TrainerReading = { timestamp: Date.now(), ...values };
     for (const cb of this.readingListeners) cb(reading);
   };
 
+  private handleCommandStatus(bytes: Uint8Array, command: NonNullable<FecMessage["command"]>): void {
+    const { page, status, gradientPercent } = command;
+    const gradient = gradientPercent === undefined ? "" : `, gradient ${gradientPercent} %`;
+    this.log(`Tacx: ${toHex(bytes)} (page 47: last command ${page.toString(16)}${gradient}, status ${status})`);
+    if (status > 3) return; // pending, or no command yet
+    const report: CommandStatus = { accepted: status === 0 };
+    if (gradientPercent !== undefined) report.gradientPercent = gradientPercent;
+    for (const cb of this.statusListeners) cb(report);
+  }
+
   private handleDisconnect = (): void => {
+    this.forgetCommands();
     this.log("Disconnected");
     if (this.state !== "disconnected") this.setState("disconnected");
   };

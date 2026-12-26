@@ -66,6 +66,11 @@ describe("messages from the trainer", () => {
     expect(decode(fromHex("A4 09 4E 05 10 19 04 00 FF FF FF 24 30"))).toEqual({ page: 0x10 });
   });
 
+  test("command status: gradient 0 % accepted, as sent by the owner's Neo 2T", () => {
+    expect(decode(fromHex("A4 09 4E 05 47 33 03 00 FF 20 4E 50 50")))
+      .toEqual({ page: 0x47, command: { page: 0x33, status: 0, gradientPercent: 0 } });
+  });
+
   test("another message type byte is accepted", () => {
     expect(decode(fromHex("A4 09 4F 05 19 05 5A 10 27 FA 60 30 3C"))?.powerW).toBe(250);
   });
