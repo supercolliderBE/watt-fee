@@ -6,7 +6,7 @@
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "scripts": {
-    "test": "tsc && vitest run"
+    "test": "tsc && vitest run --reporter=verbose"
   },
   "devDependencies": {
     "typescript": "^7.1.2",

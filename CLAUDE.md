@@ -2,7 +2,7 @@
 
 A free, original indoor cycling game. The full specification is in [SPEC.md](SPEC.md). Read the relevant section before working on a step.
 
-**Current step: Milestone 1, step 1 (Setup).** Do not start step 2 until the owner says so. Update this line when a new step starts.
+**Current step: Milestone 1, step 2 (Tacx messages).** Do not start step 3 until the owner says so. Update this line when a new step starts.
 
 ## Working rules
 
