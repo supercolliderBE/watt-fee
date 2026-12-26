@@ -2,6 +2,7 @@
 import { DISPLAY_NAME } from "../core/name.ts";
 import type { LoadControl, LoadEvent } from "../core/load-control.ts";
 import { clamp, LIMITS, type CommandStatus, type HeartRateSensor, type Trainer } from "../core/trainer.ts";
+import { keepScreenOn } from "./keep-screen-on.ts";
 import { LatestValue } from "./latest-value.ts";
 
 const MAX_LOG_LINES = 100_000; // more than 2 hours
@@ -193,6 +194,7 @@ export function showTrainerPage(
   // May not complete while the page closes, so nothing relies on it.
   window.addEventListener("pagehide", () => load.release());
 
+  const updateScreen = keepScreenOn(() => trainer.state !== "disconnected", (error) => addToLog(`The screen may turn off: ${error}`));
   let previousState = trainer.state;
   trainer.onStateChange((state) => {
     if (state === "reconnecting") {
@@ -203,6 +205,7 @@ export function showTrainerPage(
       message.textContent = "Not reconnected. Check that the trainer and Bluetooth are on, then click Connect trainer and choose it again.";
     }
     previousState = state;
+    updateScreen();
     find("#state").textContent = state === "disconnected" ? state : `${state}: ${trainer.name}`;
     find("#firmware").textContent = trainer.firmware ?? "–";
     if (state === "connected") {
