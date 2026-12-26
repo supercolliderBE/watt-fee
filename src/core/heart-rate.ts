@@ -2,22 +2,23 @@
 
 const BEATS = 8;
 const MUST_AGREE = 7;
-const MAX_DIFFERENCE = 0.25;
+const MAX_BEAT_DIFFERENCE = 0.25;
+const MAX_RATE_DIFFERENCE = 0.15;
 const MAX_SILENCE_MS = 3000;
 const SHORTEST_MS = 240; // 250 bpm
 const LONGEST_MS = 2000; // 30 bpm
 
 /**
- * Heart rate from the times between heartbeats, if the strap sends them.
+ * Checks a strap's heart rate against the times between heartbeats, if it sends them.
  *
- * A strap's own number can be wrong for minutes: some repeat the last one after they are taken
- * off, or keep a disturbed one after they are moved. The heartbeats show this at once: they
- * stop, or they no longer agree with each other.
+ * With poor contact, either can be wrong while the other is right: the strap's number can stay
+ * the same for minutes after it is moved or taken off, and the times can contain false beats.
+ * So the heart rate is only believed while the two agree.
  */
 export class HeartRate {
   private beats: number[] = [];
   private previous = "";
-  /** Absent until a usable heartbeat was seen. Until then, the strap's own number is used. */
+  /** Absent until a usable heartbeat was seen. Until then, there is nothing to check against. */
   private lastBeatAt: number | undefined;
 
   /** Returns undefined if there is no heart rate that can be believed. */
@@ -37,7 +38,8 @@ export class HeartRate {
     const sorted = [...this.beats].sort((a, b) => a - b);
     const half = sorted.length / 2;
     const middle = (sorted[Math.ceil(half) - 1]! + sorted[Math.floor(half)]!) / 2;
-    const agreeing = sorted.filter((ms) => Math.abs(ms / middle - 1) <= MAX_DIFFERENCE).length;
-    return agreeing >= MUST_AGREE ? Math.round(60_000 / middle) : undefined;
+    const agreeing = sorted.filter((ms) => Math.abs(ms / middle - 1) <= MAX_BEAT_DIFFERENCE).length;
+    if (agreeing < MUST_AGREE || strapBpm === undefined) return undefined;
+    return Math.abs(60_000 / middle / strapBpm - 1) <= MAX_RATE_DIFFERENCE ? strapBpm : undefined;
   }
 }

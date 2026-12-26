@@ -72,7 +72,7 @@ export function showTrainerPage(
     <p>
       <button id="connect-strap">Connect heart rate strap</button>
       <button id="disconnect-strap" disabled>Disconnect</button>
-      <span id="strap-state">disconnected</span>
+      <span id="strap-state">disconnected</span><span id="strap-hint" hidden>, but no clear heartbeat. Wet the contacts, tighten the strap and wait about 10 seconds.</span>
     </p>
     <p style="font-size: 3rem"><span id="power">–</span> W &nbsp; <span id="heart-rate">–</span> bpm</p>
     <p style="font-size: 3rem"><span id="cadence">–</span> rpm</p>
@@ -258,7 +258,9 @@ export function showTrainerPage(
   setInterval(() => {
     find("#power").textContent = power.show(Date.now());
     find("#cadence").textContent = cadence.show(Date.now());
-    find("#heart-rate").textContent = heartRate.show(Date.now());
+    const shownHeartRate = heartRate.show(Date.now());
+    find("#heart-rate").textContent = shownHeartRate;
+    find("#strap-hint").hidden = strap.state !== "connected" || shownHeartRate !== "–";
     if (!logChanged) return;
     logChanged = false;
     saveLog.disabled = false;

@@ -102,13 +102,17 @@ describe("heart rate strap over (pretend) Bluetooth", () => {
   const at120 = [512, 515, 509, 509, 511, 520, 505, 516, 512, 508];
   const at60 = [1024, 1024, 1060, 1060, 990, 990, 1010, 1010, 1044, 1044, 1000, 1000, 1030, 1030, 1015, 1015, 1024, 1024];
 
-  test("follows the heartbeats, also when the strap's own number is wrong", async () => {
+  test("shows the strap's number only while the heartbeats agree with it", async () => {
     await strap.connect();
-    await ride(120, at120);
-    expect(readings.at(-1)).toMatchObject({ heartRateBpm: 120 });
-    await ride(130, at60);
-    expect(readings.at(-1)!.heartRateBpm).toBeGreaterThanOrEqual(58);
-    expect(readings.at(-1)!.heartRateBpm).toBeLessThanOrEqual(61);
+    await ride(118, at120);
+    expect(readings.at(-1)).toMatchObject({ heartRateBpm: 118 });
+    await ride(60, at60);
+    expect(readings.at(-1)).toMatchObject({ heartRateBpm: 60 });
+    await ride(130, at60); // the strap's number is wrong
+    expect(readings).toEqual([]);
+    await ride(60, [...at120, ...at120]); // false extra heartbeats
+    expect(readings.filter((r) => r.heartRateBpm !== 60)).toEqual([]);
+    expect(readings.length).toBeLessThanOrEqual(6); // 3 seconds
   });
 
   test("one odd heartbeat does not matter", async () => {
@@ -133,14 +137,14 @@ describe("heart rate strap over (pretend) Bluetooth", () => {
     expect(readings).toHaveLength(20);
   });
 
-  test("messages without a new heartbeat do not bring back the strap's own number", async () => {
+  test("messages without a new heartbeat are checked too", async () => {
     await strap.connect();
     await ride(120, at120);
-    send(0x00, 200);
-    expect(readings.at(-1)).toMatchObject({ heartRateBpm: 120 });
+    send(0x00, 121);
+    expect(readings.at(-1)).toMatchObject({ heartRateBpm: 121 });
     await vi.advanceTimersByTimeAsync(4000);
     readings.length = 0;
-    send(0x00, 200);
+    send(0x00, 121);
     expect(readings).toEqual([]);
   });
 
