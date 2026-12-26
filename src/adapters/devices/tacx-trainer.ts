@@ -6,7 +6,9 @@ import {
 } from "../../core/trainer.ts";
 import { crankFromCadenceService, crankFromPowerService, type CrankData } from "../../protocol/crank.ts";
 import { decode, encodeGradient, encodeResistance, encodeRider, encodeTargetPower, PAGE_TRAINER, type FecMessage } from "../../protocol/fec.ts";
+import { toHex } from "../../protocol/hex.ts";
 import { CommandQueue } from "./command-queue.ts";
+import { publicName } from "./public-name.ts";
 import { withTimeout } from "./with-timeout.ts";
 
 const TACX_SERVICE = "6e40fec1-b5a3-f393-e0a9-e50e24dcca9e";
@@ -30,8 +32,6 @@ const PAGE_PRODUCT_INFO = 0x51; // contains the trainer's serial number
 export type CadenceSource = "tacx" | "cadence-service" | "power-service";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const toHex = (bytes: Uint8Array) =>
-  Array.from(bytes, (b) => b.toString(16).padStart(2, "0").toUpperCase()).join(" ");
 
 /**
  * A Tacx trainer that uses FE-C over Bluetooth (SPEC.md 3.2a).
@@ -78,7 +78,7 @@ export class TacxTrainer implements Trainer {
     });
     this.device?.removeEventListener("gattserverdisconnected", this.handleDisconnect);
     this.device = device;
-    this.name = (device.name ?? "Trainer").replace(/[\s#-]*\d{3,}$/, ""); // leave out the unit number
+    this.name = publicName(device.name ?? "Trainer");
     device.addEventListener("gattserverdisconnected", this.handleDisconnect);
     await this.connectToDevice();
   }

@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { HeartRateStrap } from "../src/adapters/devices/heart-rate-strap.ts";
+import { publicName } from "../src/adapters/devices/public-name.ts";
+import type { TrainerReading } from "../src/core/trainer.ts";
+import { decodeHeartRate } from "../src/protocol/heart-rate.ts";
+
+const decode = (...bytes: number[]) => decodeHeartRate(Uint8Array.from(bytes));
+
+describe("heart rate messages", () => {
+  test("one byte, also with energy and beat intervals after it", () => {
+    expect(decode(0x00, 72)).toBe(72);
+    expect(decode(0x18, 140, 0x10, 0x00, 0xb0, 0x01)).toBe(140);
+  });
+  test("two bytes", () => expect(decode(0x01, 0x2c, 0x01)).toBe(300));
+  test("skin contact", () => {
+    expect(decode(0b110, 72)).toBe(72);
+    expect(decode(0b100, 72)).toBeUndefined(); // reported, but no contact
+    expect(decode(0b010, 72)).toBe(72); // not reported by this strap
+  });
+  test("no heartbeat yet, or cut-off data", () => {
+    expect(decode(0x00, 0)).toBeUndefined();
+    expect(decode(0x01, 72)).toBeUndefined();
+    expect(decode(0x00)).toBeUndefined();
+    expect(decode()).toBeUndefined();
+  });
+});
+
+test("unit numbers are left out of names", () => {
+  expect(["Tacx Neo 2T 12345", "Polar H10 8C4CAD2D", "HRM-Dual:123456", "TICKR 1A2B", "Polar H10", "TICKR", "HRM-Dual"].map(publicName))
+    .toEqual(["Tacx Neo 2T", "Polar H10", "HRM-Dual", "TICKR", "Polar H10", "TICKR", "HRM-Dual"]);
+});
+
+describe("heart rate strap over (pretend) Bluetooth", () => {
+  let strap: HeartRateStrap;
+  let source: EventTarget & { value?: DataView; startNotifications: () => Promise<void> };
+  let device: EventTarget & { name: string; gatt: { connected: boolean; connect(): Promise<unknown>; disconnect(): void } };
+  let connectWait: Promise<void> | undefined;
+  let readings: TrainerReading[];
+  let states: string[];
+  let log: string[];
+
+  const send = (...bytes: number[]) => {
+    source.value = new DataView(Uint8Array.from(bytes).buffer);
+    source.dispatchEvent(new Event("characteristicvaluechanged"));
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    connectWait = undefined;
+    source = Object.assign(new EventTarget(), { startNotifications: async () => {} });
+    const gatt = {
+      connected: false,
+      async connect() {
+        await connectWait;
+        gatt.connected = true;
+        return gatt;
+      },
+      disconnect() {
+        if (!gatt.connected) return;
+        gatt.connected = false;
+        device.dispatchEvent(new Event("gattserverdisconnected"));
+      },
+      getPrimaryService: async () => ({ getCharacteristic: async () => source }),
+    };
+    device = Object.assign(new EventTarget(), { name: "Polar H10 8C4CAD2D", gatt });
+    strap = new HeartRateStrap({ requestDevice: async () => device } as unknown as Bluetooth);
+    readings = [];
+    states = [];
+    log = [];
+    strap.onReading((r) => readings.push(r));
+    strap.onStateChange((s) => states.push(s));
+    strap.onLog((l) => log.push(l));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  test("connects and passes on heart rate, but not without skin contact", async () => {
+    await strap.connect();
+    send(0b110, 128);
+    send(0b100, 0);
+    expect(states).toEqual(["connecting", "connected"]);
+    expect(readings).toMatchObject([{ heartRateBpm: 128 }]);
+    expect(log.join()).not.toContain("8C4CAD2D");
+  });
+
+  test("notices a lost connection, and can connect again without double readings", async () => {
+    await strap.connect();
+    device.gatt.disconnect();
+    expect(states.at(-1)).toBe("disconnected");
+    await strap.connect();
+    send(0x00, 90);
+    expect(readings).toHaveLength(1);
+  });
+
+  test("gives up after 15 seconds, and frees the strap if it answers later", async () => {
+    let answer = () => {};
+    connectWait = new Promise((resolve) => (answer = resolve));
+    const connecting = expect(strap.connect()).rejects.toThrow("did not answer");
+    await vi.advanceTimersByTimeAsync(15_000);
+    await connecting;
+    answer();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(device.gatt.connected).toBe(false);
+    expect(states).toEqual(["connecting", "disconnected"]);
+  });
+});

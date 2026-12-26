@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { DISPLAY_NAME } from "../core/name.ts";
 import type { LoadControl, LoadEvent } from "../core/load-control.ts";
-import { clamp, LIMITS, type CommandStatus, type Trainer } from "../core/trainer.ts";
+import { clamp, LIMITS, type CommandStatus, type HeartRateSensor, type Trainer } from "../core/trainer.ts";
 import { LatestValue } from "./latest-value.ts";
 
 const MAX_LOG_LINES = 100_000; // more than 2 hours
 const SHOWN_LOG_LINES = 200;
 
-type ShownTrainer = Pick<Trainer, "name" | "state" | "connect" | "onReading" | "onStateChange"> & {
+type ShownTrainer = Pick<Trainer, "name" | "state" | "connect" | "disconnect" | "onReading" | "onStateChange"> & {
   cadenceSource: "tacx" | "cadence-service" | "power-service";
   readonly firmware: string | undefined;
   onLog(cb: (line: string) => void): () => void;
   onCommandStatus(cb: (s: CommandStatus) => void): () => void;
 };
+
+type ShownStrap = HeartRateSensor & { onLog(cb: (line: string) => void): () => void };
 
 const MODES = {
   gradient: { unit: "%", step: 0.5, limits: LIMITS.gradientPercent },
@@ -41,7 +43,7 @@ function describe(event: LoadEvent): string {
 
 /** Builds the page. Without a trainer, it explains that this browser has no Bluetooth. */
 export function showTrainerPage(
-  root: HTMLElement, connection: { trainer: ShownTrainer; load: LoadControl } | undefined,
+  root: HTMLElement, connection: { trainer: ShownTrainer; load: LoadControl; strap: ShownStrap } | undefined,
 ): void {
   document.title = DISPLAY_NAME;
   root.innerHTML = `
@@ -66,7 +68,12 @@ export function showTrainerPage(
       <button id="disconnect" disabled>Disconnect</button>
       <span id="state">disconnected</span>
     </p>
-    <p style="font-size: 3rem"><span id="power">–</span> W</p>
+    <p>
+      <button id="connect-strap">Connect heart rate strap</button>
+      <button id="disconnect-strap" disabled>Disconnect</button>
+      <span id="strap-state">disconnected</span>
+    </p>
+    <p style="font-size: 3rem"><span id="power">–</span> W &nbsp; <span id="heart-rate">–</span> bpm</p>
     <p style="font-size: 3rem"><span id="cadence">–</span> rpm</p>
     <p>
       <label for="source">Cadence from</label>
@@ -85,6 +92,8 @@ export function showTrainerPage(
   const source = find<HTMLSelectElement>("#source");
   const saveLog = find<HTMLButtonElement>("#export");
   const disconnect = find<HTMLButtonElement>("#disconnect");
+  const connectStrap = find<HTMLButtonElement>("#connect-strap");
+  const disconnectStrap = find<HTMLButtonElement>("#disconnect-strap");
   const message = find("#message");
   const releaseButton = find<HTMLButtonElement>("#release");
   const slider = find<HTMLInputElement>("#slider");
@@ -93,30 +102,37 @@ export function showTrainerPage(
   find("h1").textContent = DISPLAY_NAME;
 
   if (!connection) {
-    connect.disabled = true;
+    connect.disabled = connectStrap.disabled = true;
     message.textContent = "This browser cannot use Bluetooth. Open this page in Chrome or Edge on a computer.";
     return;
   }
-  const { trainer, load } = connection;
+  const { trainer, load, strap } = connection;
 
   const power = new LatestValue();
   const cadence = new LatestValue();
+  const heartRate = new LatestValue();
   const lines: string[] = [];
   let logChanged = false;
 
-  connect.addEventListener("click", async () => {
-    message.textContent = "";
-    connect.disabled = true;
-    try {
-      await trainer.connect();
-    } catch (error) {
-      const nothingChosen = error instanceof DOMException && error.name === "NotFoundError";
-      message.textContent = nothingChosen
-        ? "No trainer was chosen. If yours was not listed, check that it is on, that Bluetooth is on, and that no other cycling app is using it."
-        : `Could not connect: ${reasonOf(error)} If this keeps happening, for example after Bluetooth was switched off, quit Chrome and open it again.`;
-      connect.disabled = false;
-    }
-  });
+  const connectOnClick = (button: HTMLButtonElement, device: HeartRateSensor, nothingChosenText: string) =>
+    button.addEventListener("click", async () => {
+      message.textContent = "";
+      button.disabled = true;
+      try {
+        await device.connect();
+      } catch (error) {
+        const nothingChosen = error instanceof DOMException && error.name === "NotFoundError";
+        message.textContent = nothingChosen
+          ? nothingChosenText
+          : `Could not connect: ${reasonOf(error)} If this keeps happening, for example after Bluetooth was switched off, quit Chrome and open it again.`;
+        button.disabled = false;
+      }
+    });
+  connectOnClick(connect, trainer,
+    "No trainer was chosen. If yours was not listed, check that it is on, that Bluetooth is on, and that no other cycling app is using it.");
+  connectOnClick(connectStrap, strap,
+    "No strap was chosen. If yours was not listed, wear it with damp contacts, and check that no other app or watch is using it.");
+  disconnectStrap.addEventListener("click", () => strap.disconnect());
   source.addEventListener("change", () => {
     trainer.cadenceSource = source.value as ShownTrainer["cadenceSource"];
     cadence.clear();
@@ -210,15 +226,26 @@ export function showTrainerPage(
     else if (targetPowerW !== undefined) confirmed.textContent = `target ${Math.round(targetPowerW)} W`;
     else if (resistancePercent !== undefined) confirmed.textContent = `resistance ${resistancePercent} %`;
   });
-  trainer.onLog((line) => {
+  strap.onStateChange((state) => {
+    find("#strap-state").textContent = state === "disconnected" ? state : `${state}: ${strap.name}`;
+    connectStrap.disabled = state !== "disconnected";
+    disconnectStrap.disabled = state === "disconnected";
+    if (state === "disconnected") heartRate.clear();
+  });
+  strap.onReading((reading) => heartRate.update(reading.heartRateBpm, reading.timestamp));
+
+  const addToLog = (line: string) => {
     lines.push(`${new Date().toISOString()} ${line}`);
     if (lines.length > MAX_LOG_LINES) lines.shift();
     logChanged = true;
-  });
+  };
+  trainer.onLog(addToLog);
+  strap.onLog(addToLog);
 
   setInterval(() => {
     find("#power").textContent = power.show(Date.now());
     find("#cadence").textContent = cadence.show(Date.now());
+    find("#heart-rate").textContent = heartRate.show(Date.now());
     if (!logChanged) return;
     logChanged = false;
     saveLog.disabled = false;
