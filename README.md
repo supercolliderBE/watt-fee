@@ -19,7 +19,7 @@ You need [Node.js](https://nodejs.org) 22.18 or newer (even-numbered versions). 
 
 | Model | Firmware | Protocol | Tested by | What works |
 |---|---|---|---|---|
-| Tacx Neo 2T | 2.7.0 | Tacx FE-C over Bluetooth | Project owner, December 2026 | Connecting, live data, gradient and Release |
+| Tacx Neo 2T | 2.7.0 | Tacx FE-C over Bluetooth | Project owner, December 2026 | Connecting, live data, gradient, target power, resistance, Release and the automatic release |
 
 ## Libraries
 
