@@ -679,11 +679,11 @@ For FTMS. For Tacx FE-C: subscribe, send rider weight, then enable controls once
 
 ### 3.6 Safety
 
-- Clamp every command to the trainer's reported range, and to these app limits (ASSUMED): 0 to 400 W, and -10 % to +15 %.
+- Clamp every command to the trainer's reported range, and to these app limits (ASSUMED): 0 to 400 W, and -10 % to +15 %. Resistance is limited to 0 to 50 % of the trainer's maximum, because that mode has no automatic release.
 - Start at an easy load. Never restore a previous high setting on connect.
 - Ramp target power changes over about 3 seconds.
 - In target power mode, if cadence stays below 40 rpm for 3 seconds, release the load. Missing or implausible cadence does not count as low cadence: in that case, release if power stays below half the target for 5 seconds (ASSUMED), or if all data stops for 5 seconds. Otherwise the resistance climbs as the rider slows and pedalling can become impossible.
-- Release: in target power mode, set the lowest supported power; otherwise set gradient to 0 % or resistance to minimum.
+- Release: always set gradient to 0 %, in every mode. It also ends target power mode, and is confirmed to feel easy on the Neo 2T. On a trainer without gradient control, set the lowest supported power or resistance instead.
 - Attempt a release before disconnecting and when the page closes. The page-close attempt may not complete, so do not rely on it.
 
 ### 3.7 Disconnects
