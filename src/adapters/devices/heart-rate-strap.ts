@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { HeartbeatCheck } from "../../core/heartbeat-check.ts";
+import { HeartRate } from "../../core/heart-rate.ts";
 import type { ConnectionState, HeartRateSensor, TrainerReading } from "../../core/trainer.ts";
 import { decodeBeatIntervals, decodeHeartRate } from "../../protocol/heart-rate.ts";
 import { toHex } from "../../protocol/hex.ts";
@@ -19,7 +19,7 @@ export class HeartRateStrap implements HeartRateSensor {
   private device: BluetoothDevice | undefined;
   /** Counts attempts, so that an abandoned one can notice and stop. */
   private attempt = 0;
-  private heartbeats = new HeartbeatCheck();
+  private heartRate = new HeartRate();
   private readingListeners = new Set<(r: TrainerReading) => void>();
   private stateListeners = new Set<(s: ConnectionState) => void>();
   private logListeners = new Set<(line: string) => void>();
@@ -77,7 +77,7 @@ export class HeartRateStrap implements HeartRateSensor {
       if (this.state === "disconnected") server.disconnect();
       throw new Error("The connection was given up.");
     }
-    this.heartbeats = new HeartbeatCheck();
+    this.heartRate = new HeartRate();
     const service = await server.getPrimaryService(HEART_RATE_SERVICE);
     const source = await service.getCharacteristic(HEART_RATE_MEASUREMENT);
     source.addEventListener("characteristicvaluechanged", () => {
@@ -91,12 +91,11 @@ export class HeartRateStrap implements HeartRateSensor {
   }
 
   private handleData(bytes: Uint8Array): void {
-    const heartRateBpm = decodeHeartRate(bytes);
     const timestamp = Date.now();
-    const isReal = heartRateBpm !== undefined && this.heartbeats.accept(heartRateBpm, decodeBeatIntervals(bytes), timestamp);
-    const note = heartRateBpm !== undefined && !isReal ? ", no heartbeats, ignored" : "";
-    this.log(`${toHex(bytes)} (heartRateBpm ${heartRateBpm ?? "-"}${note})`);
-    if (!isReal) return;
+    const strapBpm = decodeHeartRate(bytes);
+    const heartRateBpm = this.heartRate.update(strapBpm, decodeBeatIntervals(bytes), timestamp);
+    this.log(`${toHex(bytes)} (heartRateBpm ${heartRateBpm ?? "-"}, strap says ${strapBpm ?? "-"})`);
+    if (heartRateBpm === undefined) return;
     for (const cb of this.readingListeners) cb({ timestamp, heartRateBpm });
   }
 

@@ -91,32 +91,57 @@ describe("heart rate strap over (pretend) Bluetooth", () => {
     expect(log.join()).not.toContain("8C4CAD2D");
   });
 
-  /** Two messages a second at 120 bpm, each with the given time since the last beat (1/1024 s). */
-  const ride = async (beats: number[]) => {
+  /** Two messages a second, in which the strap says `bpm`, each with a time since the last beat (1/1024 s). */
+  const ride = async (bpm: number, beats: number[]) => {
+    readings.length = 0;
     for (const beat of beats) {
-      send(0x10, 120, beat & 0xff, beat >> 8);
+      send(0x10, bpm, beat & 0xff, beat >> 8);
       await vi.advanceTimersByTimeAsync(500);
     }
   };
-  const worn = [512, 515, 515, 509, 511, 520, 520, 505];
+  const at120 = [512, 515, 509, 509, 511, 520, 505, 516, 512, 508];
+  const at60 = [1024, 1024, 1060, 1060, 990, 990, 1010, 1010, 1044, 1044, 1000, 1000, 1030, 1030, 1015, 1015, 1024, 1024];
 
-  test.each([["become 0", 0], ["freeze", 505], ["do not match", 2465]])(
-    "taken off: stops within 3 seconds when beat times %s, and resumes when worn again", async (_, beat) => {
+  test("follows the heartbeats, also when the strap's own number is wrong", async () => {
+    await strap.connect();
+    await ride(120, at120);
+    expect(readings.at(-1)).toMatchObject({ heartRateBpm: 120 });
+    await ride(130, at60);
+    expect(readings.at(-1)!.heartRateBpm).toBeGreaterThanOrEqual(58);
+    expect(readings.at(-1)!.heartRateBpm).toBeLessThanOrEqual(61);
+  });
+
+  test("one odd heartbeat does not matter", async () => {
+    await strap.connect();
+    await ride(120, [...at120, 1100, 513]);
+    expect(readings.at(-1)).toMatchObject({ heartRateBpm: 120 });
+  });
+
+  test.each([["become 0", [0]], ["freeze", [508]], ["are too long", [2465]], ["do not agree", [785, 1199, 401, 705, 1500, 350]]])(
+    "taken off: stops soon when beat times %s, and resumes when worn again", async (_, beats) => {
       await strap.connect();
-      await ride(worn);
-      expect(readings).toHaveLength(8);
-      await ride(Array(20).fill(beat));
-      expect(readings.length).toBeLessThanOrEqual(8 + 6);
-      const before = readings.length;
-      await ride(worn);
-      expect(readings).toHaveLength(before + 8);
-      expect(log.join()).toContain("no heartbeats, ignored");
+      await ride(120, at120);
+      await ride(120, Array.from({ length: 24 }, (_, i) => beats[i % beats.length]!));
+      expect(readings.length).toBeLessThanOrEqual(6); // 3 seconds
+      await ride(120, [...at120, ...at120]);
+      expect(readings.at(-1)).toMatchObject({ heartRateBpm: 120 });
     });
 
-  test("a strap that never sends usable beat times is trusted", async () => {
+  test("without usable beat times, the strap's own number is used", async () => {
     await strap.connect();
-    await ride(Array(20).fill(0));
+    await ride(120, Array(20).fill(0));
     expect(readings).toHaveLength(20);
+  });
+
+  test("messages without a new heartbeat do not bring back the strap's own number", async () => {
+    await strap.connect();
+    await ride(120, at120);
+    send(0x00, 200);
+    expect(readings.at(-1)).toMatchObject({ heartRateBpm: 120 });
+    await vi.advanceTimersByTimeAsync(4000);
+    readings.length = 0;
+    send(0x00, 200);
+    expect(readings).toEqual([]);
   });
 
   test("notices a lost connection, and can connect again without double readings", async () => {
