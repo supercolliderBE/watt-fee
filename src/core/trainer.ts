@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+export interface TrainerReading {
+  timestamp: number; // ms
+  powerW?: number;
+  cadenceRpm?: number;
+  speedKmh?: number; // trainer's own figure, for display only
+  heartRateBpm?: number;
+}
+
+export interface TrainerCapabilities {
+  targetPower: boolean;
+  resistance: boolean;
+  simulation: boolean;
+  powerRange?: { min: number; max: number; step: number };
+  resistanceRange?: { min: number; max: number; step: number };
+}
+
+export type ConnectionState = "disconnected" | "connecting" | "connected" | "reconnecting";
+
+/** Every trainer, real or simulated. The on... methods return a function that stops the updates. */
+export interface Trainer {
+  readonly name: string;
+  readonly state: ConnectionState;
+  readonly capabilities: TrainerCapabilities;
+  connect(): Promise<void>;
+  disconnect(): Promise<void>;
+  setTargetPower(watts: number): Promise<void>;
+  setResistance(level: number): Promise<void>;
+  setGradient(percent: number): Promise<void>;
+  setRider?(riderKg: number, bikeKg: number): Promise<void>;
+  release(): Promise<void>; // return to an easy, safe load
+  onReading(cb: (r: TrainerReading) => void): () => void;
+  onStateChange(cb: (s: ConnectionState) => void): () => void;
+}
+
+/** The app's own safety limits (SPEC.md 3.6). */
+export const LIMITS = {
+  powerW: { min: 0, max: 400 },
+  gradientPercent: { min: -10, max: 15 },
+};

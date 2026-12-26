@@ -6,9 +6,11 @@
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "scripts": {
-    "test": "tsc && vitest run --reporter=verbose"
+    "test": "tsc && vitest run --reporter=verbose",
+    "sim": "node src/app/sim.ts"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }
