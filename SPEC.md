@@ -501,6 +501,10 @@ Goal: a single page that connects to Bluetooth devices, shows live data, and con
 
 Steps 8 and 9 may swap or wait if the strap or the KICKR is not available. Waiting for the KICKR does not block Milestone 2.
 
+**Status, 26 December 2026:** steps 1 to 9 are done, except that FTMS has never been used on a real trainer. Step 10 was postponed by the owner and can be done as part of Milestone 3, step 4.
+
+**Not built, to decide later:** showing the trainer's own speed, simulated faults (3.8), "Show all Bluetooth devices" (3.2a), and letting the rider choose the protocol (3.1).
+
 ### 3.1 Devices
 
 | Device | Service | Characteristic |
@@ -675,7 +679,9 @@ For FTMS. For Tacx FE-C: subscribe, send rider weight, then enable controls once
 - A slider and number input for the active mode
 - A large Release button that is always visible
 - A log of raw bytes in hex, decoded values, commands and responses, with an export button
-- A switch to use the simulated trainer
+- A switch to use the simulated trainer (built on the ride page, not on the trainer test page)
+
+**Heart rate that can be believed.** With poor skin contact, a strap's own number can stay wrong for minutes, and the times between heartbeats that it sends can contain false beats. Each was seen on the owner's HRM200. So if a strap sends those times, show its number only while the two agree, and otherwise a dash with advice about contact.
 
 ### 3.6 Safety
 
@@ -726,9 +732,20 @@ On the real trainer, done by the owner:
 
 ## 4. Later milestones (outline)
 
-**Milestone 2: physics.** Compute speed from power, mass, gradient, air resistance and rolling resistance, using real elapsed time so a slow frame does not change the result. The game's speed comes from this model, not from the trainer. Reference check at steady state with 83 kg total, CdA 0.32, Crr 0.004, air density 1.225 and 97 % drivetrain efficiency: 200 W gives about 34 km/h on the flat and about 10 km/h at 8 %.
+**Milestone 2: physics (done).** Compute speed from power, mass, gradient, air resistance and rolling resistance, using real elapsed time so a slow frame does not change the result. The game's speed comes from this model, not from the trainer. Reference check at steady state with 83 kg total, CdA 0.32, Crr 0.004, air density 1.225 and 97 % drivetrain efficiency: 200 W gives about 34 km/h on the flat and about 10 km/h at 8 %.
 
 **Milestone 3: first ride.** One built-in looped route with hills, stored in the route format and drawn by the first version of the generator (1.6), with simple shapes, a rider, a following camera, a rider profile with name and weight, and the always-visible part of the ride screen (1.8). Gradient drives the trainer, with an adjustable trainer difficulty setting.
+
+| Step | Build | The owner checks |
+|---|---|---|
+| 1. The world | Route format, one loop (Kettle Hill, 4.1 km), world generator, simple 3D view, pretend rider | Done: it looks right |
+| 2. The real trainer | Pedalling moves the rider and hills change the resistance; hill feel (the trainer difficulty setting), Release, log | Built, **not yet ridden on the Neo**. Hills come at the right moment and feel right |
+| 3. The ride screen | The always-visible part and the elevation profile in 1.8, heart rate, pause, rider name | Readable from 2 metres while pedalling |
+| 4. Full check | Fix what the earlier steps revealed; no new features | A 20 minute ride, which also completes Milestone 1, step 10 |
+
+Decided while building: hill feel starts at 50 % and is remembered on the rider's computer. The trainer's gradient changes by at most 2 % a second and starts at 0 % after every connection. The ride and its clock start with the first push on the pedals.
+
+The generator is a first version for a single loop. Still to come from 1.6, with route import in Milestone 4: sections, bridges, hairpins at different heights, and generating around the rider in a background worker.
 
 **Milestone 4: training and own routes, all local.** Ride recording with heart rate, FIT export, structured workouts and plans, FTP and zones, the workout panel, ride summary and history, the rider data folder and ZIP backup, and importing a ride file as a route with an automatically built basic world (1.6). Check that an exported FIT file uploads correctly on Strava's website. Sharing works by sending someone a file, so no server is needed.
 
@@ -748,8 +765,8 @@ Any server, profiles, sharing or direct Strava upload (until Milestone 6), payme
 
 ## 6. Open questions
 
-1. Which heart rate strap will be used for testing?
-2. Which computer will run it, and does it have Bluetooth near the trainer?
+1. Answered: the owner tests with an HRM200 strap, and compares it with a watch.
+2. Answered: the owner's Mac, with Chrome, near the trainer.
 3. Who pays for and moderates the server? Needed before Milestone 6.
 4. Is "Watt Fee?" the final name? Check trademark registers, web addresses and app stores before the code is public.
 5. Who holds the Strava API app and its paid subscription? Needed before Milestone 6.
