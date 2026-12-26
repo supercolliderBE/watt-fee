@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { TacxTrainer } from "../src/adapters/devices/tacx-trainer.ts";
+import { BluetoothTrainer } from "../src/adapters/devices/bluetooth-trainer.ts";
 import type { CommandStatus, TrainerReading } from "../src/core/trainer.ts";
 import { LatestValue } from "../src/ui/latest-value.ts";
 
@@ -22,12 +22,15 @@ class FakeCharacteristic extends EventTarget {
 }
 
 /** A pretend Bluetooth device holding the given services. */
-function fakeDevice(services: (string | number)[]) {
+function fakeDevice(services: (string | number)[], prepare: (id: string | number, c: FakeCharacteristic) => void) {
   const characteristics = new Map<string | number, FakeCharacteristic>();
   const service = (uuid: string | number) => ({
     uuid: String(uuid),
     getCharacteristic: async (id: string | number) => {
-      if (!characteristics.has(id)) characteristics.set(id, new FakeCharacteristic());
+      if (!characteristics.has(id)) {
+        characteristics.set(id, new FakeCharacteristic());
+        prepare(id, characteristics.get(id)!);
+      }
       return characteristics.get(id)!;
     },
   });
@@ -64,9 +67,9 @@ function fakeDevice(services: (string | number)[]) {
   return { device, characteristics };
 }
 
-function setUp(services: (string | number)[]) {
-  const { device, characteristics } = fakeDevice(services);
-  const trainer = new TacxTrainer({ requestDevice: async () => device } as unknown as Bluetooth);
+function setUp(services: (string | number)[], prepare: Parameters<typeof fakeDevice>[1] = () => {}) {
+  const { device, characteristics } = fakeDevice(services, prepare);
+  const trainer = new BluetoothTrainer({ requestDevice: async () => device } as unknown as Bluetooth);
   const log: string[] = [];
   const states: string[] = [];
   const readings: TrainerReading[] = [];
@@ -106,7 +109,7 @@ describe("Tacx trainer over (pretend) Bluetooth", () => {
   });
 
   test("uses only the expected characteristics, and writes only to the command one", () => {
-    expect([...t.characteristics.keys()]).toEqual([0x2a26, TACX_DATA, 0x2a63, 0x2a5b, TACX_COMMANDS]);
+    expect([...t.characteristics.keys()]).toEqual([0x2a26, TACX_COMMANDS, TACX_DATA, 0x2a63, 0x2a5b]);
     for (const [id, c] of t.characteristics) {
       if (id !== TACX_COMMANDS) expect(c.writeValueWithResponse).not.toHaveBeenCalled();
       expect(c.writeValueWithoutResponse).not.toHaveBeenCalled();
@@ -370,9 +373,143 @@ describe("losing the connection", () => {
   });
 });
 
-test("a device without the Tacx service is refused and disconnected", async () => {
-  const t = setUp([0x1818]);
-  await expect(t.trainer.connect()).rejects.toThrow("does not offer the Tacx connection");
+const FTMS = 0x1826;
+const CONTROL_POINT = 0x2ad9;
+
+/** Makes a pretend FTMS trainer. `answer` gives the result for each command: 1 is success. */
+function ftmsTrainer(options: { features?: string; answer?: (opcode: number) => number | undefined } = {}) {
+  const { features = "00 00 00 00 0C 20 00 00", answer = () => 1 } = options;
+  return (id: string | number, c: FakeCharacteristic) => {
+    const data: Record<string, string> = { [0x2acc]: features, [0x2ad8]: "19 00 D0 07 01 00", [0x2ad6]: "00 00 E8 03 0A 00" };
+    if (data[id]) c.readValue = async () => new DataView(fromHex(data[id]!).buffer);
+    if (id !== CONTROL_POINT) return;
+    c.writeValueWithResponse.mockImplementation(async (bytes) => {
+      const result = answer(bytes[0]!);
+      if (result === undefined) return;
+      queueMicrotask(() => c.send(`80 ${bytes[0]!.toString(16)} ${result}`));
+    });
+  };
+}
+
+describe("choosing a protocol", () => {
+  const cases: [string, (string | number)[], Parameters<typeof ftmsTrainer>[0], string, boolean][] = [
+    ["FTMS only", [FTMS], {}, "FTMS", true],
+    ["Tacx FE-C only", [TACX, 0x1818], {}, "Tacx FE-C", true],
+    ["both: FTMS", [FTMS, TACX], {}, "FTMS", true],
+    ["both, but FTMS refuses control: Tacx FE-C", [FTMS, TACX], { answer: () => 5 }, "Tacx FE-C", true],
+    ["both, but FTMS has nothing to control: Tacx FE-C", [FTMS, TACX], { features: "00 00 00 00 00 00 00 00" }, "Tacx FE-C", true],
+    ["FTMS that refuses control: data only", [FTMS], { answer: () => 5 }, "FTMS", false],
+    ["neither: power only", [0x1818], {}, "Power only", false],
+  ];
+  test.each(cases)("%s", async (_, services, options, protocol, hasControl) => {
+    const t = setUp(services, ftmsTrainer(options));
+    await t.trainer.connect();
+    expect(t.trainer.state).toBe("connected");
+    expect(t.trainer.protocolName).toBe(protocol);
+    expect(Object.values(t.trainer.capabilities).includes(true)).toBe(hasControl);
+    await t.trainer.disconnect();
+    expect(t.device.gatt.connected).toBe(false);
+  });
+
+  test("power only: shows power and cadence, and refuses every load", async () => {
+    const t = setUp([0x1818]);
+    await t.trainer.connect();
+    const power = t.characteristics.get(0x2a63)!;
+    power.send("30 00 1B 00 51 95 00 00 AB B1 D7 42 90 44");
+    power.send("30 00 16 00 54 95 00 00 02 BC D8 42 50 48");
+    expect(t.readings).toMatchObject([{ powerW: 27 }, { powerW: 22, cadenceRpm: 64 }]);
+    await expect(t.trainer.setGradient(1)).rejects.toThrow("does not support");
+    await t.trainer.release(); // nothing to release, and no error
+    expect(power.writeValueWithResponse).not.toHaveBeenCalled();
+  });
+
+  test("data from an FTMS service that is not used does not mix with the Tacx data", async () => {
+    const t = setUp([FTMS, TACX], ftmsTrainer({ answer: () => 5 }));
+    await t.trainer.connect();
+    t.characteristics.get(0x2ad2)!.send("41 00 C8 00");
+    expect(t.readings).toEqual([]);
+  });
+});
+
+describe("FTMS trainer", () => {
+  let t: ReturnType<typeof setUp>;
+  let answer: (opcode: number) => number | undefined;
+  const sent = () => t.characteristics.get(CONTROL_POINT)!.writeValueWithResponse.mock.calls
+    .map(([bytes]) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(" "));
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    answer = () => 1;
+    t = setUp([FTMS], ftmsTrainer({ answer: (opcode) => answer(opcode) }));
+    await t.trainer.connect();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  test("asks for control, starts, and sets an easy load", () => {
+    expect(sent()).toEqual(["00", "07", "11 00 00 00 00 28 33"]);
+  });
+
+  test("sets each kind of load, and confirms it", async () => {
+    const confirmed: CommandStatus[] = [];
+    t.trainer.onCommandStatus((s) => confirmed.push(s));
+    await vi.advanceTimersByTimeAsync(1000);
+    await t.trainer.setGradient(5);
+    await vi.advanceTimersByTimeAsync(1000);
+    await t.trainer.setTargetPower(200);
+    await vi.advanceTimersByTimeAsync(1000);
+    await t.trainer.setResistance(20);
+    expect(sent().slice(3)).toEqual(["11 00 00 f4 01 28 33", "05 c8 00", "04 c8 00"]);
+    expect(confirmed).toEqual([
+      { accepted: true, gradientPercent: 5 }, { accepted: true, targetPowerW: 200 }, { accepted: true, resistancePercent: 20 },
+    ]);
+  });
+
+  test("keeps target power within the trainer's own range", async () => {
+    await vi.advanceTimersByTimeAsync(1000);
+    await t.trainer.setTargetPower(5);
+    expect(sent().at(-1)).toBe("05 19 00"); // its lowest is 25 W
+  });
+
+  test("asks for control again if it was lost, and repeats the command once", async () => {
+    let refusals = 1;
+    answer = (opcode) => (opcode === 0x11 && refusals-- > 0 ? 5 : 1);
+    await t.trainer.release();
+    expect(sent().slice(3)).toEqual(["11 00 00 00 00 28 33", "00", "11 00 00 00 00 28 33"]);
+  });
+
+  test("reports a refused command and one without an answer, and then still works", async () => {
+    answer = () => 3;
+    await expect(t.trainer.release()).rejects.toThrow("invalid value");
+    answer = () => undefined;
+    const unanswered = expect(t.trainer.release()).rejects.toThrow("did not answer");
+    await vi.advanceTimersByTimeAsync(3000);
+    await unanswered;
+    answer = () => 1;
+    await t.trainer.release();
+  });
+
+  test("joins power and cadence that arrive in separate messages, but not old values", async () => {
+    const data = t.characteristics.get(0x2ad2)!;
+    data.send("41 00 C8 00");
+    data.send("05 00 B4 00");
+    expect(t.readings.at(-1)).toMatchObject({ powerW: 200, cadenceRpm: 90 });
+    await vi.advanceTimersByTimeAsync(2500);
+    data.send("05 00 B4 00");
+    expect(t.readings.at(-1)).not.toHaveProperty("powerW");
+  });
+
+  test("without gradient control, Release uses the lowest power", async () => {
+    const other = setUp([FTMS], ftmsTrainer({ features: "00 00 00 00 08 00 00 00" }));
+    await other.trainer.connect();
+    const writes = other.characteristics.get(CONTROL_POINT)!.writeValueWithResponse.mock.calls;
+    expect(Array.from(writes.at(-1)![0])).toEqual([0x05, 25, 0]);
+    await expect(other.trainer.setGradient(2)).rejects.toThrow("does not support");
+  });
+});
+
+test("a device with nothing the app can use is refused and disconnected", async () => {
+  const t = setUp([0x180a]);
+  await expect(t.trainer.connect()).rejects.toThrow("no connection that the app can use");
   expect(t.states).toEqual(["connecting", "disconnected"]);
   expect(t.device.gatt.connected).toBe(false);
 });

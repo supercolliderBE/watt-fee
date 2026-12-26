@@ -21,6 +21,8 @@ You need [Node.js](https://nodejs.org) 22.18 or newer (even-numbered versions). 
 |---|---|---|---|---|
 | Tacx Neo 2T | 2.7.0 | Tacx FE-C over Bluetooth | Project owner, December 2026 | Connecting, live data, gradient, target power, resistance, Release, the automatic release, and reconnecting with one click |
 
+Trainers that use the standard FTMS protocol should also work, but **none has been tested yet**. Still to check on a real one: how it reads resistance levels, which trainers do differently.
+
 ## Libraries
 
 Used for development only:

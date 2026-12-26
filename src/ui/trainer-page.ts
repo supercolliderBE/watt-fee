@@ -7,9 +7,10 @@ import { LatestValue } from "./latest-value.ts";
 const MAX_LOG_LINES = 100_000; // more than 2 hours
 const SHOWN_LOG_LINES = 200;
 
-type ShownTrainer = Pick<Trainer, "name" | "state" | "connect" | "disconnect" | "onReading" | "onStateChange"> & {
-  cadenceSource: "tacx" | "cadence-service" | "power-service";
+type ShownTrainer = Pick<Trainer, "name" | "state" | "capabilities" | "connect" | "disconnect" | "onReading" | "onStateChange"> & {
+  cadenceSource: "trainer" | "cadence-service" | "power-service";
   readonly firmware: string | undefined;
+  readonly protocolName: string;
   onLog(cb: (line: string) => void): () => void;
   onCommandStatus(cb: (s: CommandStatus) => void): () => void;
 };
@@ -17,10 +18,10 @@ type ShownTrainer = Pick<Trainer, "name" | "state" | "connect" | "disconnect" | 
 type ShownStrap = HeartRateSensor & { onLog(cb: (line: string) => void): () => void };
 
 const MODES = {
-  gradient: { unit: "%", step: 0.5, limits: LIMITS.gradientPercent },
-  power: { unit: "W", step: 5, limits: LIMITS.powerW },
-  resistance: { unit: "%", step: 0.5, limits: LIMITS.resistancePercent },
-};
+  gradient: { needs: "simulation", unit: "%", step: 0.5, limits: LIMITS.gradientPercent },
+  power: { needs: "targetPower", unit: "W", step: 5, limits: LIMITS.powerW },
+  resistance: { needs: "resistance", unit: "%", step: 0.5, limits: LIMITS.resistancePercent },
+} as const;
 
 const RELEASE_REASONS = {
   "low-cadence": "cadence stayed below 40 rpm",
@@ -78,12 +79,12 @@ export function showTrainerPage(
     <p>
       <label for="source">Cadence from</label>
       <select id="source" disabled>
-        <option value="tacx">Tacx messages</option>
+        <option value="trainer">Trainer</option>
         <option value="cadence-service">Bluetooth cadence service</option>
         <option value="power-service">Bluetooth power service</option>
       </select>
     </p>
-    <p>Firmware: <span id="firmware">–</span></p>
+    <p>Firmware: <span id="firmware">–</span> &nbsp; Protocol: <span id="protocol">–</span></p>
     <h2>Log (newest first)</h2>
     <p><button id="export" disabled>Save the full log</button></p>
     <pre id="log"></pre>`;
@@ -147,6 +148,8 @@ export function showTrainerPage(
   disconnect.addEventListener("click", () => load.disconnect());
 
   const mode = () => modeChoice.value as keyof typeof MODES;
+  const supports = (wanted: keyof typeof MODES) => trainer.capabilities[MODES[wanted].needs];
+  const hasControl = () => supports("gradient") || supports("power") || supports("resistance");
   const showValue = (value: number) => {
     slider.value = box.value = String(value);
   };
@@ -202,10 +205,20 @@ export function showTrainerPage(
     previousState = state;
     find("#state").textContent = state === "disconnected" ? state : `${state}: ${trainer.name}`;
     find("#firmware").textContent = trainer.firmware ?? "–";
+    if (state === "connected") {
+      find("#protocol").textContent = trainer.protocolName;
+      for (const option of modeChoice.options) option.disabled = !supports(option.value as keyof typeof MODES);
+      if (!supports(mode())) {
+        const first = [...modeChoice.options].find((option) => !option.disabled);
+        if (first) modeChoice.value = first.value;
+        showMode();
+      }
+      if (!hasControl()) message.textContent = "This trainer only gives data. The app cannot control its load. If it should, close other cycling apps, also on phones, and connect again.";
+    }
     connect.disabled = state === "connecting" || state === "connected";
     source.disabled = state !== "connected";
     disconnect.disabled = state === "disconnected";
-    releaseButton.disabled = state !== "connected";
+    releaseButton.disabled = state !== "connected" || !hasControl();
     modeChoice.disabled = slider.disabled = box.disabled = true; // until data arrives
     showValue(0);
     find("#confirmed").textContent = "–";
@@ -217,7 +230,7 @@ export function showTrainerPage(
   trainer.onReading((reading) => {
     power.update(reading.powerW, reading.timestamp);
     cadence.update(reading.cadenceRpm, reading.timestamp);
-    if (trainer.state === "connected") modeChoice.disabled = slider.disabled = box.disabled = false;
+    if (trainer.state === "connected" && hasControl()) modeChoice.disabled = slider.disabled = box.disabled = false;
   });
   trainer.onCommandStatus(({ accepted, gradientPercent, targetPowerW, resistancePercent }) => {
     const confirmed = find("#confirmed");
