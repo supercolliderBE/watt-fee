@@ -71,6 +71,13 @@ describe("messages from the trainer", () => {
       .toEqual({ page: 0x47, command: { page: 0x33, status: 0, gradientPercent: 0 } });
   });
 
+  test("command status: 150 W target and 10 % resistance", () => {
+    expect(decode(fromHex("A4 09 4E 05 47 31 04 00 FF FF 58 02 CE"))?.command)
+      .toEqual({ page: 0x31, status: 0, targetPowerW: 150 });
+    expect(decode(fromHex("A4 09 4E 05 47 30 05 00 FF FF FF 14 7F"))?.command)
+      .toEqual({ page: 0x30, status: 0, resistancePercent: 10 });
+  });
+
   test("another message type byte is accepted", () => {
     expect(decode(fromHex("A4 09 4F 05 19 05 5A 10 27 FA 60 30 3C"))?.powerW).toBe(250);
   });

@@ -180,6 +180,33 @@ describe("gradient control", () => {
     expect(t.device.gatt.connected).toBe(false);
   });
 
+  test("nothing can follow the release while disconnecting", async () => {
+    const disconnecting = t.trainer.disconnect();
+    await expect(t.trainer.setTargetPower(200)).rejects.toThrow("not connected");
+    await disconnecting;
+    expect(sent()).toEqual(["rider", 0, 0]);
+  });
+
+  test("Release replaces a waiting target power or resistance", async () => {
+    const pages = () => input.writeValueWithResponse.mock.calls.map(([bytes]) => bytes[4]);
+    void t.trainer.setTargetPower(200);
+    await t.trainer.release();
+    void t.trainer.setResistance(20);
+    await t.trainer.release();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(pages()).toEqual([0x37, 0x33, 0x33, 0x33]);
+  });
+
+  test("limits target power to 400 W and resistance to 50 %", async () => {
+    void t.trainer.setTargetPower(1000);
+    await vi.advanceTimersByTimeAsync(1000);
+    void t.trainer.setResistance(100);
+    await vi.advanceTimersByTimeAsync(1000);
+    const [power, resistance] = input.writeValueWithResponse.mock.calls.slice(-2).map(([bytes]) => bytes);
+    expect((power![10]! | (power![11]! << 8)) / 4).toBe(400);
+    expect(resistance![11]).toBe(100); // steps of 0.5 %
+  });
+
   test("still disconnects when the release fails", async () => {
     input.writeValueWithResponse.mockRejectedValueOnce(new Error("radio trouble"));
     await t.trainer.disconnect();

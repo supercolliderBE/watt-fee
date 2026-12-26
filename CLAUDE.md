@@ -2,7 +2,7 @@
 
 A free, original indoor cycling game. The full specification is in [SPEC.md](SPEC.md). Read the relevant section before working on a step.
 
-**Current step: Milestone 1, step 5 (Gradient).** Do not start step 6 until the owner says so. Update this line when a new step starts.
+**Current step: Milestone 1, step 6 (Target power and resistance).** Do not start step 7 until the owner says so. Update this line when a new step starts.
 
 ## Working rules
 

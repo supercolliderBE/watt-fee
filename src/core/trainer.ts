@@ -38,6 +38,7 @@ export interface Trainer {
 export const LIMITS = {
   powerW: { min: 0, max: 400 },
   gradientPercent: { min: -10, max: 15 },
+  resistancePercent: { min: 0, max: 50 }, // not in the spec: a cautious start, as this mode has no automatic release
 };
 
 export const clamp = (value: number, { min, max }: { min: number; max: number }): number =>
@@ -50,4 +51,6 @@ export const DEFAULT_WEIGHT = { riderKg: 75, bikeKg: 8 };
 export interface CommandStatus {
   accepted: boolean;
   gradientPercent?: number;
+  targetPowerW?: number;
+  resistancePercent?: number;
 }

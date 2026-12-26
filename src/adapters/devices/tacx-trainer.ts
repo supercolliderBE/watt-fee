@@ -3,7 +3,7 @@ import {
   clamp, DEFAULT_WEIGHT, LIMITS,
   type CommandStatus, type ConnectionState, type Trainer, type TrainerReading,
 } from "../../core/trainer.ts";
-import { decode, encodeGradient, encodeRider, type FecMessage } from "../../protocol/fec.ts";
+import { decode, encodeGradient, encodeResistance, encodeRider, encodeTargetPower, type FecMessage } from "../../protocol/fec.ts";
 import { CommandQueue } from "./command-queue.ts";
 
 const TACX_SERVICE = "6e40fec1-b5a3-f393-e0a9-e50e24dcca9e";
@@ -15,6 +15,7 @@ const CADENCE_SERVICE = 0x1816;
 const DEVICE_INFO_SERVICE = 0x180a;
 
 const GRADIENT_INTERVAL_MS = 1000;
+const OTHER_INTERVAL_MS = 250; // Tacx recommends at most 4 messages a second
 const PAGE_PRODUCT_INFO = 0x51; // contains the trainer's serial number
 
 const toHex = (bytes: Uint8Array) =>
@@ -23,8 +24,8 @@ const toHex = (bytes: Uint8Array) =>
 /**
  * A Tacx trainer that uses FE-C over Bluetooth (SPEC.md 3.2a).
  */
-export class TacxTrainer
-  implements Omit<Trainer, "capabilities" | "setTargetPower" | "setResistance"> {
+export class TacxTrainer implements Trainer {
+  readonly capabilities = { targetPower: true, resistance: true, simulation: true };
   name = "Trainer";
   state: ConnectionState = "disconnected";
   firmware: string | undefined;
@@ -86,7 +87,11 @@ export class TacxTrainer
 
   /** Tries to leave the trainer at an easy load, then disconnects even if that fails. */
   async disconnect(): Promise<void> {
-    if (this.commandInput) await this.release().catch(() => {}); // the failure is in the log
+    if (this.commandInput) {
+      const released = this.release();
+      this.commandInput = undefined; // nothing may follow the release
+      await released.catch(() => {}); // the failure is in the log
+    }
     this.device?.gatt?.disconnect();
     this.forgetCommands();
     if (this.state !== "disconnected") this.setState("disconnected");
@@ -96,15 +101,29 @@ export class TacxTrainer
     await this.send("rider", encodeRider(riderKg, bikeKg), `rider ${riderKg} kg, bike ${bikeKg} kg`);
   }
 
+  // All kinds of load share the type "load", so a newer one always replaces a waiting one.
+
+  /** Sent at once: use LoadControl for gradual changes and the automatic release. */
+  async setTargetPower(watts: number): Promise<void> {
+    const safe = clamp(watts, LIMITS.powerW);
+    await this.send("load", encodeTargetPower(safe), `target ${Math.round(safe)} W`, OTHER_INTERVAL_MS);
+  }
+
+  /** A percentage of the trainer's maximum. */
+  async setResistance(percent: number): Promise<void> {
+    const safe = clamp(percent, LIMITS.resistancePercent);
+    await this.send("load", encodeResistance(safe), `resistance ${safe} %`, OTHER_INTERVAL_MS);
+  }
+
   /** Sent at most once a second. If more arrive, only the newest is sent. */
   async setGradient(percent: number): Promise<void> {
     const safe = clamp(percent, LIMITS.gradientPercent);
-    await this.send("gradient", encodeGradient(safe), `gradient ${safe} %`, GRADIENT_INTERVAL_MS);
+    await this.send("load", encodeGradient(safe), `gradient ${safe} %`, GRADIENT_INTERVAL_MS);
   }
 
-  /** Replaces any waiting gradient, and does not wait for the once-a-second limit. */
+  /** Replaces any waiting load and is not held back by the limits above. Also ends target power mode. */
   async release(): Promise<void> {
-    await this.send("gradient", encodeGradient(0), "release: gradient 0 %");
+    await this.send("load", encodeGradient(0), "release: gradient 0 %");
   }
 
   onReading(cb: (r: TrainerReading) => void): () => void {
@@ -200,13 +219,11 @@ export class TacxTrainer
   };
 
   private handleCommandStatus(bytes: Uint8Array, command: NonNullable<FecMessage["command"]>): void {
-    const { page, status, gradientPercent } = command;
-    const gradient = gradientPercent === undefined ? "" : `, gradient ${gradientPercent} %`;
-    this.log(`Tacx: ${toHex(bytes)} (page 47: last command ${page.toString(16)}${gradient}, status ${status})`);
+    const { page, status, ...load } = command;
+    const decoded = Object.entries(load).map(([name, value]) => `, ${name} ${value}`).join("");
+    this.log(`Tacx: ${toHex(bytes)} (page 47: last command ${page.toString(16)}${decoded}, status ${status})`);
     if (status > 3) return; // pending, or no command yet
-    const report: CommandStatus = { accepted: status === 0 };
-    if (gradientPercent !== undefined) report.gradientPercent = gradientPercent;
-    for (const cb of this.statusListeners) cb(report);
+    for (const cb of this.statusListeners) cb({ accepted: status === 0, ...load });
   }
 
   private handleDisconnect = (): void => {

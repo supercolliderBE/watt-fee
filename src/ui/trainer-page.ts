@@ -1,28 +1,60 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { DISPLAY_NAME } from "../core/name.ts";
+import type { LoadControl, LoadEvent } from "../core/load-control.ts";
 import { clamp, LIMITS, type CommandStatus, type Trainer } from "../core/trainer.ts";
 import { LatestValue } from "./latest-value.ts";
 
 const MAX_LOG_LINES = 2000;
 
-type ShownTrainer =
-  Omit<Trainer, "capabilities" | "setTargetPower" | "setResistance"> & {
-    readonly firmware: string | undefined;
-    onLog(cb: (line: string) => void): () => void;
-    onCommandStatus(cb: (s: CommandStatus) => void): () => void;
-  };
+type ShownTrainer = Pick<Trainer, "name" | "state" | "connect" | "onReading" | "onStateChange"> & {
+  readonly firmware: string | undefined;
+  onLog(cb: (line: string) => void): () => void;
+  onCommandStatus(cb: (s: CommandStatus) => void): () => void;
+};
+
+const MODES = {
+  gradient: { unit: "%", step: 0.5, limits: LIMITS.gradientPercent },
+  power: { unit: "W", step: 5, limits: LIMITS.powerW },
+  resistance: { unit: "%", step: 0.5, limits: LIMITS.resistancePercent },
+};
+
+const RELEASE_REASONS = {
+  "low-cadence": "cadence stayed below 40 rpm",
+  "low-power": "power stayed far below the target",
+  "no-data": "the trainer stopped sending data",
+};
+
+const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+function describe(event: LoadEvent): string {
+  switch (event.type) {
+    case "released":
+      return `Load released, because ${RELEASE_REASONS[event.reason]}. Start pedalling, then set the target again.`;
+    case "release-failed":
+      return `Release failed. Stop pedalling, and unplug the trainer if it stays heavy. Reason: ${reasonOf(event.error)}`;
+    case "not-set":
+      return `The load was not set: ${reasonOf(event.error)}`;
+  }
+}
 
 /** Builds the page. Without a trainer, it explains that this browser has no Bluetooth. */
-export function showTrainerPage(root: HTMLElement, trainer: ShownTrainer | undefined): void {
+export function showTrainerPage(
+  root: HTMLElement, connection: { trainer: ShownTrainer; load: LoadControl } | undefined,
+): void {
   document.title = DISPLAY_NAME;
   root.innerHTML = `
     <h1></h1>
     <div style="position: sticky; top: 0; background: white; padding: 0.5rem 0">
       <button id="release" disabled style="font-size: 2rem; padding: 1rem 3rem">Release</button>
       <p>
-        <label for="gradient">Gradient</label>
-        <input id="slider" type="range" aria-label="Gradient slider" step="0.5" value="0" disabled style="width: 20rem" />
-        <input id="gradient" type="number" step="0.5" value="0" disabled style="width: 5rem" /> %
+        <select id="mode" aria-label="Kind of load" disabled>
+          <option value="gradient">Gradient</option>
+          <option value="power">Target power</option>
+          <option value="resistance">Resistance</option>
+        </select>
+        <input id="slider" type="range" aria-label="Load slider" value="0" disabled style="width: 20rem" />
+        <input id="value" type="number" aria-label="Load" value="0" disabled style="width: 5rem" />
+        <span id="unit"></span>
       </p>
       <p>Trainer confirms: <span id="confirmed">–</span></p>
       <p id="message" role="alert"></p>
@@ -41,20 +73,18 @@ export function showTrainerPage(root: HTMLElement, trainer: ShownTrainer | undef
   const connect = find<HTMLButtonElement>("#connect");
   const disconnect = find<HTMLButtonElement>("#disconnect");
   const message = find("#message");
-  const release = find<HTMLButtonElement>("#release");
+  const releaseButton = find<HTMLButtonElement>("#release");
   const slider = find<HTMLInputElement>("#slider");
-  const gradient = find<HTMLInputElement>("#gradient");
-  for (const input of [slider, gradient]) {
-    input.min = String(LIMITS.gradientPercent.min);
-    input.max = String(LIMITS.gradientPercent.max);
-  }
+  const box = find<HTMLInputElement>("#value");
+  const modeChoice = find<HTMLSelectElement>("#mode");
   find("h1").textContent = DISPLAY_NAME;
 
-  if (!trainer) {
+  if (!connection) {
     connect.disabled = true;
     message.textContent = "This browser cannot use Bluetooth. Open this page in Chrome or Edge on a computer.";
     return;
   }
+  const { trainer, load } = connection;
 
   const power = new LatestValue();
   const cadence = new LatestValue();
@@ -70,49 +100,63 @@ export function showTrainerPage(root: HTMLElement, trainer: ShownTrainer | undef
       const nothingChosen = error instanceof DOMException && error.name === "NotFoundError";
       message.textContent = nothingChosen
         ? "No trainer was chosen. If yours was not listed, check that it is on, that Bluetooth is on, and that no other cycling app is using it."
-        : `Could not connect: ${error instanceof Error ? error.message : error}`;
+        : `Could not connect: ${reasonOf(error)}`;
       connect.disabled = false;
     }
   });
-  disconnect.addEventListener("click", () => trainer.disconnect());
+  disconnect.addEventListener("click", () => load.disconnect());
 
-  const showGradient = (percent: number) => {
-    slider.value = String(percent);
-    gradient.value = String(percent);
+  const mode = () => modeChoice.value as keyof typeof MODES;
+  const showValue = (value: number) => {
+    slider.value = box.value = String(value);
   };
-  const setGradient = async (value: number) => {
-    if (Number.isNaN(value)) return showGradient(slider.valueAsNumber); // an empty box changes nothing
-    const percent = clamp(value, LIMITS.gradientPercent);
-    showGradient(percent);
-    message.textContent = "";
-    try {
-      await trainer.setGradient(percent);
-    } catch (error) {
-      message.textContent = `The gradient was not set: ${error instanceof Error ? error.message : error}`;
+  const showMode = () => {
+    const { unit, step, limits } = MODES[mode()];
+    for (const input of [slider, box]) {
+      input.min = String(limits.min);
+      input.max = String(limits.max);
+      input.step = String(step);
     }
+    find("#unit").textContent = unit;
+    showValue(0);
   };
-  slider.addEventListener("input", () => setGradient(slider.valueAsNumber));
-  gradient.addEventListener("change", () => setGradient(gradient.valueAsNumber));
-  release.addEventListener("click", async () => {
-    showGradient(0);
+  const setLoad = (wanted: number) => {
+    if (Number.isNaN(wanted)) return showValue(slider.valueAsNumber); // an empty box changes nothing
+    const value = clamp(wanted, MODES[mode()].limits);
+    showValue(value);
     message.textContent = "";
-    try {
-      await trainer.release();
-    } catch (error) {
-      message.textContent = `Release failed. Stop pedalling, and unplug the trainer if it stays heavy. Reason: ${error instanceof Error ? error.message : error}`;
-    }
+    if (mode() === "gradient") load.setGradient(value);
+    else if (mode() === "power") load.setTargetPower(value);
+    else load.setResistance(value);
+  };
+  const release = () => {
+    showValue(0);
+    message.textContent = "";
+    load.release();
+  };
+  showMode();
+  slider.addEventListener("input", () => setLoad(slider.valueAsNumber));
+  box.addEventListener("change", () => setLoad(box.valueAsNumber));
+  releaseButton.addEventListener("click", release);
+  modeChoice.addEventListener("change", () => {
+    showMode();
+    release(); // each kind of load starts easy
+  });
+  load.onEvent((event) => {
+    if (event.type === "released") showValue(0);
+    message.textContent = describe(event);
   });
   // May not complete while the page closes, so nothing relies on it.
-  window.addEventListener("pagehide", () => trainer.release().catch(() => {}));
+  window.addEventListener("pagehide", () => load.release());
 
   trainer.onStateChange((state) => {
     find("#state").textContent = state === "disconnected" ? state : `${state}: ${trainer.name}`;
     find("#firmware").textContent = trainer.firmware ?? "–";
     connect.disabled = state !== "disconnected";
     disconnect.disabled = state === "disconnected";
-    release.disabled = state !== "connected";
-    slider.disabled = gradient.disabled = true; // until data arrives
-    showGradient(0);
+    releaseButton.disabled = state !== "connected";
+    modeChoice.disabled = slider.disabled = box.disabled = true; // until data arrives
+    showValue(0);
     find("#confirmed").textContent = "–";
     if (state === "disconnected") {
       power.clear();
@@ -122,11 +166,14 @@ export function showTrainerPage(root: HTMLElement, trainer: ShownTrainer | undef
   trainer.onReading((reading) => {
     power.update(reading.powerW, reading.timestamp);
     cadence.update(reading.cadenceRpm, reading.timestamp);
-    if (trainer.state === "connected") slider.disabled = gradient.disabled = false;
+    if (trainer.state === "connected") modeChoice.disabled = slider.disabled = box.disabled = false;
   });
-  trainer.onCommandStatus(({ accepted, gradientPercent }) => {
+  trainer.onCommandStatus(({ accepted, gradientPercent, targetPowerW, resistancePercent }) => {
+    const confirmed = find("#confirmed");
     if (!accepted) message.textContent = "The trainer refused the last command. See the log.";
-    else if (gradientPercent !== undefined) find("#confirmed").textContent = `gradient ${gradientPercent} %`;
+    else if (gradientPercent !== undefined) confirmed.textContent = `gradient ${gradientPercent} %`;
+    else if (targetPowerW !== undefined) confirmed.textContent = `target ${Math.round(targetPowerW)} W`;
+    else if (resistancePercent !== undefined) confirmed.textContent = `resistance ${resistancePercent} %`;
   });
   trainer.onLog((line) => {
     lines.unshift(`${new Date().toISOString().slice(11, 23)} ${line}`);

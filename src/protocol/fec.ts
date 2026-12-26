@@ -28,7 +28,10 @@ export interface FecMessage {
   speedKmh?: number;
   heartRateBpm?: number;
   /** The trainer's answer to the last command it received. */
-  command?: { page: number; status: number; gradientPercent?: number };
+  command?: {
+    page: number; status: number;
+    gradientPercent?: number; targetPowerW?: number; resistancePercent?: number;
+  };
 }
 
 /** Combines all bytes with XOR. */
@@ -117,6 +120,10 @@ export function decode(bytes: Uint8Array): FecMessage | undefined {
     message.command = { page: data.getUint8(1), status: data.getUint8(3) };
     if (message.command.page === PAGE_GRADIENT) {
       message.command.gradientPercent = (data.getUint16(5, true) - 20000) / 100;
+    } else if (message.command.page === PAGE_TARGET_POWER) {
+      message.command.targetPowerW = data.getUint16(6, true) / 4;
+    } else if (message.command.page === PAGE_RESISTANCE) {
+      message.command.resistancePercent = data.getUint8(7) / 2;
     }
   }
   return message;
