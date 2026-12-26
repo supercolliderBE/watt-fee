@@ -20,7 +20,9 @@ const DEVICE_INFO_SERVICE = 0x180a;
 const GRADIENT_INTERVAL_MS = 1000;
 const OTHER_INTERVAL_MS = 250; // Tacx recommends at most 4 messages a second
 const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000];
-const CONNECT_TIMEOUT_MS = 10_000; // connecting to a trainer that is off may never answer
+const CONNECT_TIMEOUT_MS = 15_000;
+const SETUP_TIMEOUT_MS = 10_000;
+const RECOVER_FOR_MS = 120_000;
 const CADENCE_MAX_AGE_MS = 3000;
 const PAGE_PRODUCT_INFO = 0x51; // contains the trainer's serial number
 
@@ -46,6 +48,8 @@ export class TacxTrainer implements Trainer {
   private commands = new CommandQueue();
   /** Counts attempts to open the connection, so that an abandoned one can notice and stop. */
   private attempt = 0;
+  /** Counts recoveries in the same way. */
+  private recovery = 0;
   /** True once a disconnect was asked for, so that it is not mistaken for a lost connection. */
   private closing = false;
   private chosenSource: CadenceSource = "tacx";
@@ -79,36 +83,12 @@ export class TacxTrainer implements Trainer {
     await this.connectToDevice();
   }
 
-  /** True once a trainer was chosen, so that it can be reconnected without the picker. */
-  get canReconnect(): boolean {
-    return this.device !== undefined;
-  }
-
-  /**
-   * Connects to the trainer that was chosen before. If that fails, it opens the picker:
-   * after Bluetooth was switched off, Chrome no longer knows the trainer until it has scanned,
-   * and only the picker can start a scan. Call it from a click.
-   */
-  async reconnect(): Promise<void> {
-    try {
-      return await this.connectToDevice();
-    } catch (error) {
-      if (this.closing) throw error;
-    }
-    try {
-      await this.connect();
-    } catch (error) {
-      // Chrome only opens the picker shortly after a click.
-      if (!(error instanceof DOMException) || error.name !== "SecurityError") throw error;
-      throw new Error("The trainer did not answer. Check that it is on, then click Connect trainer and choose it.");
-    }
-  }
-
   private async connectToDevice(): Promise<void> {
     this.closing = false;
+    this.recovery++;
     this.setState("connecting");
     try {
-      await this.open();
+      await this.open(CONNECT_TIMEOUT_MS);
     } catch (error) {
       this.log(`Not connected: ${error}`);
       if (!this.closing) this.setState("disconnected");
@@ -117,11 +97,22 @@ export class TacxTrainer implements Trainer {
     this.setState("connected");
   }
 
-  /** One attempt at the full connection sequence. If it fails, the connection is closed. */
-  private async open(): Promise<void> {
+  /**
+   * One attempt at the full connection sequence. If it fails, the connection is closed.
+   *
+   * Chrome cannot cancel a pending connection: it completes when the trainer comes back, and
+   * a new attempt joins the old one. So waiting long is better than trying often.
+   */
+  private async open(connectTimeoutMs: number): Promise<void> {
     const attempt = ++this.attempt;
+    const connecting = this.device!.gatt!.connect();
+    connecting.then((server) => {
+      // Too late, and nobody is waiting any more: do not keep the trainer from other apps.
+      if (attempt !== this.attempt && this.state === "disconnected") server.disconnect();
+    }, () => {}); // failures are handled below
     try {
-      await withTimeout(this.runSequence(attempt), CONNECT_TIMEOUT_MS);
+      const server = await withTimeout(connecting, connectTimeoutMs);
+      await withTimeout(this.runSequence(attempt, server), SETUP_TIMEOUT_MS);
     } catch (error) {
       if (attempt === this.attempt) {
         this.attempt++;
@@ -133,8 +124,7 @@ export class TacxTrainer implements Trainer {
     }
   }
 
-  private async runSequence(attempt: number): Promise<void> {
-    const server = await this.device!.gatt!.connect();
+  private async runSequence(attempt: number, server: BluetoothRemoteGATTServer): Promise<void> {
     const check = () => {
       if (attempt !== this.attempt || !server.connected) throw new Error("The connection was lost.");
     };
@@ -168,6 +158,7 @@ export class TacxTrainer implements Trainer {
   /** Tries to leave the trainer at an easy load, then disconnects even if that fails. */
   async disconnect(): Promise<void> {
     this.closing = true;
+    this.recovery++;
     if (this.commandInput) {
       const released = this.release();
       this.commandInput = undefined; // nothing may follow the release
@@ -344,19 +335,21 @@ export class TacxTrainer implements Trainer {
     if (this.state === "connected" && !this.closing) void this.recover();
   };
 
-  /** After an unexpected loss: tries again a few times, waiting longer each time. */
+  /** After an unexpected loss: waits for the trainer to come back, for 2 minutes. */
   private async recover(): Promise<void> {
+    const recovery = ++this.recovery;
+    const end = performance.now() + RECOVER_FOR_MS;
     this.setState("reconnecting");
-    for (const delay of RETRY_DELAYS_MS) {
-      const { attempt } = this;
-      this.log(`Trying again in ${delay / 1000} s`);
-      await sleep(delay);
-      if (attempt !== this.attempt) return; // disconnected by the rider meanwhile
+    for (let i = 0; performance.now() < end; i++) {
+      // Attempts can also fail at once, so wait longer each time.
+      await sleep(RETRY_DELAYS_MS[Math.min(i, RETRY_DELAYS_MS.length - 1)]!);
+      if (recovery !== this.recovery) return; // the rider disconnected meanwhile
       try {
-        await this.open();
+        this.log("Waiting for the trainer to come back");
+        await this.open(Math.max(1000, end - performance.now()));
         return this.setState("connected");
       } catch (error) {
-        if (this.closing) return;
+        if (recovery !== this.recovery) return;
         this.log(`Not reconnected: ${error}`);
       }
     }

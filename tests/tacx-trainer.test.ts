@@ -36,9 +36,15 @@ function fakeDevice(services: (string | number)[]) {
     gatt: {
       connected: false,
       switchedOff: false as false | "fails" | "hangs",
+      pending: [] as (() => void)[],
+      /** As in Chrome, connections that were pending now complete. */
+      comeBack() {
+        this.switchedOff = false;
+        for (const resolve of this.pending.splice(0)) resolve();
+      },
       async connect() {
         if (this.switchedOff === "fails") throw new Error("out of range");
-        if (this.switchedOff === "hangs") return new Promise<never>(() => {});
+        if (this.switchedOff === "hangs") await new Promise<void>((resolve) => this.pending.push(resolve));
         this.connected = true;
         return this;
       },
@@ -60,15 +66,14 @@ function fakeDevice(services: (string | number)[]) {
 
 function setUp(services: (string | number)[]) {
   const { device, characteristics } = fakeDevice(services);
-  const requestDevice = vi.fn(async () => device);
-  const trainer = new TacxTrainer({ requestDevice } as unknown as Bluetooth);
+  const trainer = new TacxTrainer({ requestDevice: async () => device } as unknown as Bluetooth);
   const log: string[] = [];
   const states: string[] = [];
   const readings: TrainerReading[] = [];
   trainer.onLog((line) => log.push(line));
   trainer.onStateChange((s) => states.push(s));
   trainer.onReading((r) => readings.push(r));
-  return { device, characteristics, trainer, requestDevice, log, states, readings };
+  return { device, characteristics, trainer, log, states, readings };
 }
 
 describe("Tacx trainer over (pretend) Bluetooth", () => {
@@ -253,52 +258,62 @@ describe("losing the connection", () => {
     expect(t.readings).toHaveLength(1);
   });
 
-  test("keeps trying with longer waits, then gives up and allows Reconnect", async () => {
+  test("when attempts fail at once, keeps trying for 2 minutes, and then Connect works again", async () => {
     t.device.gatt.switchedOff = "fails";
     t.device.gatt.disconnect();
-    await vi.advanceTimersByTimeAsync(14_900);
+    await vi.advanceTimersByTimeAsync(115_000);
     expect(t.states).toEqual(["reconnecting"]);
-    await vi.advanceTimersByTimeAsync(200);
+    await vi.advanceTimersByTimeAsync(15_000);
     expect(t.states).toEqual(["reconnecting", "disconnected"]);
-    expect(t.log.filter((l) => l.startsWith("Trying"))).toHaveLength(4);
     t.device.gatt.switchedOff = false;
-    await t.trainer.reconnect();
+    await t.trainer.connect();
     expect(t.trainer.state).toBe("connected");
-    expect(t.requestDevice).toHaveBeenCalledTimes(1); // no need to choose again
   });
 
-  test("Reconnect opens the picker when Chrome has forgotten the trainer", async () => {
+  test("listens once, not twice, after choosing the same trainer again", async () => {
     await t.trainer.disconnect();
-    t.device.gatt.switchedOff = "fails";
-    t.requestDevice.mockImplementationOnce(async () => {
-      t.device.gatt.switchedOff = false; // choosing it makes Chrome find it again
-      return t.device;
-    });
-    await t.trainer.reconnect();
-    expect(t.trainer.state).toBe("connected");
-    expect(t.requestDevice).toHaveBeenCalledTimes(2);
-    expect(t.log).toContain("Not connected: Error: out of range");
+    await t.trainer.connect();
     t.device.gatt.disconnect();
     await vi.advanceTimersByTimeAsync(1100);
-    expect(t.log.filter((l) => l === "Disconnected")).toHaveLength(2); // listens once, not twice
+    expect(t.log.filter((l) => l === "Disconnected")).toHaveLength(2);
     expect(t.trainer.state).toBe("connected");
   });
 
-  test("explains what to do when Chrome will not open the picker any more", async () => {
-    await t.trainer.disconnect();
-    t.device.gatt.switchedOff = "fails";
-    t.requestDevice.mockRejectedValueOnce(new DOMException("needs a click", "SecurityError"));
-    await expect(t.trainer.reconnect()).rejects.toThrow("click Connect trainer");
+  test("reconnects when the trainer comes back after 90 seconds, with one patient attempt", async () => {
+    t.device.gatt.switchedOff = "hangs";
+    t.device.gatt.disconnect();
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(t.device.gatt.pending).toHaveLength(1);
+    t.device.gatt.comeBack();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(t.states).toEqual(["reconnecting", "connected"]);
+    expect(lastWrites()).toEqual([0x37, 0x33]);
+  });
+
+  test("if the trainer comes back after giving up, it is left free for other apps", async () => {
+    t.device.gatt.switchedOff = "hangs";
+    t.device.gatt.disconnect();
+    await vi.advanceTimersByTimeAsync(121_000);
+    expect(t.trainer.state).toBe("disconnected");
+    t.device.gatt.comeBack();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(t.device.gatt.connected).toBe(false);
     expect(t.trainer.state).toBe("disconnected");
   });
 
-  test("an attempt that never answers is abandoned after 10 seconds, and the next one works", async () => {
+  test("connecting by hand while an old attempt is pending works, and is not disturbed later", async () => {
     t.device.gatt.switchedOff = "hangs";
     t.device.gatt.disconnect();
-    await vi.advanceTimersByTimeAsync(5000);
-    t.device.gatt.switchedOff = false;
-    await vi.advanceTimersByTimeAsync(9000);
-    expect(t.states).toEqual(["reconnecting", "connected"]);
+    await vi.advanceTimersByTimeAsync(2000);
+    await t.trainer.disconnect();
+    const connecting = t.trainer.connect();
+    await vi.advanceTimersByTimeAsync(1000);
+    t.device.gatt.comeBack();
+    await connecting;
+    t.states.length = 0;
+    await vi.advanceTimersByTimeAsync(200_000);
+    expect(t.device.gatt.connected).toBe(true);
+    expect(t.states).toEqual([]);
   });
 
   test("Disconnect stops the reconnecting", async () => {
