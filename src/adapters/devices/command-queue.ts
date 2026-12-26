@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { withTimeout } from "./with-timeout.ts";
 
 const TIMEOUT_MS = 3000;
 
@@ -51,17 +52,9 @@ export class CommandQueue {
     this.waiting.shift();
     this.busy = true;
     this.lastSent.set(command.type, performance.now());
-    withTimeout(command.write()).then(command.resolve, command.reject).finally(() => {
+    withTimeout(command.write(), TIMEOUT_MS).then(command.resolve, command.reject).finally(() => {
       this.busy = false;
       this.next();
     });
   }
-}
-
-function withTimeout(work: Promise<void>): Promise<void> {
-  let timer: ReturnType<typeof setTimeout>;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("The trainer did not answer within 3 seconds.")), TIMEOUT_MS);
-  });
-  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
 }

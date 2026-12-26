@@ -11,7 +11,7 @@ const CHANNEL = 5;
 const MESSAGE_BYTES = 13;
 
 const PAGE_GENERAL = 0x10;
-const PAGE_TRAINER = 0x19;
+export const PAGE_TRAINER = 0x19;
 const PAGE_RESISTANCE = 0x30;
 const PAGE_TARGET_POWER = 0x31;
 const PAGE_GRADIENT = 0x33;

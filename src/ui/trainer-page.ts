@@ -4,9 +4,13 @@ import type { LoadControl, LoadEvent } from "../core/load-control.ts";
 import { clamp, LIMITS, type CommandStatus, type Trainer } from "../core/trainer.ts";
 import { LatestValue } from "./latest-value.ts";
 
-const MAX_LOG_LINES = 2000;
+const MAX_LOG_LINES = 100_000; // more than 2 hours
+const SHOWN_LOG_LINES = 200;
 
 type ShownTrainer = Pick<Trainer, "name" | "state" | "connect" | "onReading" | "onStateChange"> & {
+  readonly canReconnect: boolean;
+  reconnect(): Promise<void>;
+  cadenceSource: "tacx" | "cadence-service" | "power-service";
   readonly firmware: string | undefined;
   onLog(cb: (line: string) => void): () => void;
   onCommandStatus(cb: (s: CommandStatus) => void): () => void;
@@ -61,16 +65,29 @@ export function showTrainerPage(
     </div>
     <p>
       <button id="connect">Connect trainer</button>
+      <button id="reconnect" hidden>Reconnect</button>
       <button id="disconnect" disabled>Disconnect</button>
       <span id="state">disconnected</span>
     </p>
     <p style="font-size: 3rem"><span id="power">–</span> W</p>
     <p style="font-size: 3rem"><span id="cadence">–</span> rpm</p>
+    <p>
+      <label for="source">Cadence from</label>
+      <select id="source" disabled>
+        <option value="tacx">Tacx messages</option>
+        <option value="cadence-service">Bluetooth cadence service</option>
+        <option value="power-service">Bluetooth power service</option>
+      </select>
+    </p>
     <p>Firmware: <span id="firmware">–</span></p>
     <h2>Log (newest first)</h2>
+    <p><button id="export" disabled>Save the full log</button></p>
     <pre id="log"></pre>`;
   const find = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
   const connect = find<HTMLButtonElement>("#connect");
+  const reconnect = find<HTMLButtonElement>("#reconnect");
+  const source = find<HTMLSelectElement>("#source");
+  const saveLog = find<HTMLButtonElement>("#export");
   const disconnect = find<HTMLButtonElement>("#disconnect");
   const message = find("#message");
   const releaseButton = find<HTMLButtonElement>("#release");
@@ -91,18 +108,31 @@ export function showTrainerPage(
   const lines: string[] = [];
   let logChanged = false;
 
-  connect.addEventListener("click", async () => {
+  const start = async (action: () => Promise<void>) => {
     message.textContent = "";
-    connect.disabled = true;
+    connect.disabled = reconnect.disabled = true;
     try {
-      await trainer.connect();
+      await action();
     } catch (error) {
       const nothingChosen = error instanceof DOMException && error.name === "NotFoundError";
       message.textContent = nothingChosen
         ? "No trainer was chosen. If yours was not listed, check that it is on, that Bluetooth is on, and that no other cycling app is using it."
         : `Could not connect: ${reasonOf(error)}`;
-      connect.disabled = false;
+      connect.disabled = reconnect.disabled = false;
     }
+  };
+  connect.addEventListener("click", () => start(() => trainer.connect()));
+  reconnect.addEventListener("click", () => start(() => trainer.reconnect()));
+  source.addEventListener("change", () => {
+    trainer.cadenceSource = source.value as ShownTrainer["cadenceSource"];
+    cadence.clear();
+  });
+  saveLog.addEventListener("click", () => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "text/plain" }));
+    link.download = `watt-fee-log-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-")}.txt`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
   });
   disconnect.addEventListener("click", () => load.disconnect());
 
@@ -143,22 +173,34 @@ export function showTrainerPage(
     release(); // each kind of load starts easy
   });
   load.onEvent((event) => {
+    if (trainer.state !== "connected") return; // the lost connection is already shown
     if (event.type === "released") showValue(0);
     message.textContent = describe(event);
   });
   // May not complete while the page closes, so nothing relies on it.
   window.addEventListener("pagehide", () => load.release());
 
+  let previousState = trainer.state;
   trainer.onStateChange((state) => {
+    if (state === "reconnecting") {
+      message.textContent = "The connection was lost. Trying to reconnect. This can take about a minute.";
+    } else if (previousState === "reconnecting" && state === "connected") {
+      message.textContent = "Reconnected at an easy load. Set the load again when you are ready.";
+    } else if (previousState === "reconnecting" && state === "disconnected") {
+      message.textContent = "Not reconnected. Check that the trainer is on, then click Reconnect.";
+    }
+    previousState = state;
     find("#state").textContent = state === "disconnected" ? state : `${state}: ${trainer.name}`;
     find("#firmware").textContent = trainer.firmware ?? "–";
-    connect.disabled = state !== "disconnected";
+    connect.disabled = reconnect.disabled = state !== "disconnected";
+    reconnect.hidden = !trainer.canReconnect;
+    source.disabled = state !== "connected";
     disconnect.disabled = state === "disconnected";
     releaseButton.disabled = state !== "connected";
     modeChoice.disabled = slider.disabled = box.disabled = true; // until data arrives
     showValue(0);
     find("#confirmed").textContent = "–";
-    if (state === "disconnected") {
+    if (state !== "connected") {
       power.clear();
       cadence.clear();
     }
@@ -176,15 +218,17 @@ export function showTrainerPage(
     else if (resistancePercent !== undefined) confirmed.textContent = `resistance ${resistancePercent} %`;
   });
   trainer.onLog((line) => {
-    lines.unshift(`${new Date().toISOString().slice(11, 23)} ${line}`);
-    lines.length = Math.min(lines.length, MAX_LOG_LINES);
+    lines.push(`${new Date().toISOString()} ${line}`);
+    if (lines.length > MAX_LOG_LINES) lines.shift();
     logChanged = true;
   });
 
   setInterval(() => {
     find("#power").textContent = power.show(Date.now());
     find("#cadence").textContent = cadence.show(Date.now());
-    if (logChanged) find("#log").textContent = lines.join("\n");
+    if (!logChanged) return;
     logChanged = false;
+    saveLog.disabled = false;
+    find("#log").textContent = lines.slice(-SHOWN_LOG_LINES).reverse().map((line) => line.slice(11)).join("\n");
   }, 250);
 }

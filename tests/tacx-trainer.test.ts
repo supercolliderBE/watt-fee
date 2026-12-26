@@ -35,13 +35,17 @@ function fakeDevice(services: (string | number)[]) {
     name: "Tacx Neo 2T 12345",
     gatt: {
       connected: false,
+      switchedOff: false as false | "fails" | "hangs",
       async connect() {
+        if (this.switchedOff === "fails") throw new Error("out of range");
+        if (this.switchedOff === "hangs") return new Promise<never>(() => {});
         this.connected = true;
         return this;
       },
       disconnect() {
         if (!this.connected) return;
         this.connected = false;
+        characteristics.clear(); // as in a browser, a new connection brings new ones
         device.dispatchEvent(new Event("gattserverdisconnected"));
       },
       getPrimaryServices: async () => services.map(service),
@@ -89,8 +93,8 @@ describe("Tacx trainer over (pretend) Bluetooth", () => {
     t.characteristics.get(0x2a5b)!.send("02 01 00 00 04");
     expect(t.log.slice(-3)).toEqual([
       "Tacx: A4 09 4E 05 19 05 5A 10 27 FA 60 30 00 (damaged, ignored)",
-      "Power service: 00 00 FA 00",
-      "Cadence service: 02 01 00 00 04",
+      "power-service: 00 00 FA 00 (cadenceRpm -)",
+      "cadence-service: 02 01 00 00 04 (cadenceRpm -)",
     ]);
     expect(t.readings).toEqual([]);
   });
@@ -109,11 +113,6 @@ describe("Tacx trainer over (pretend) Bluetooth", () => {
     expect(t.log.join()).not.toMatch(/12345|39 30/);
   });
 
-  test("notices when the connection drops", () => {
-    t.device.gatt.disconnect();
-    expect(t.trainer.state).toBe("disconnected");
-    expect(t.log.at(-1)).toBe("Disconnected");
-  });
 });
 
 describe("gradient control", () => {
@@ -229,6 +228,91 @@ describe("gradient control", () => {
     data.send("A4 09 4E 05 47 33 03 04 FF 20 4E 50 54"); // pending
     expect(answers).toEqual([{ accepted: true, gradientPercent: 0 }, { accepted: false, gradientPercent: 0 }]);
     expect(t.readings).toEqual([]);
+  });
+});
+
+describe("losing the connection", () => {
+  let t: ReturnType<typeof setUp>;
+  const lastWrites = () => t.characteristics.get(TACX_COMMANDS)?.writeValueWithResponse.mock.calls.map(([b]) => b[4]);
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    t = setUp([TACX, 0x1816]);
+    await t.trainer.connect();
+    t.states.length = 0;
+  });
+  afterEach(() => vi.useRealTimers());
+
+  test("reconnects after 1 second, and starts again with weight and an easy load", async () => {
+    t.device.gatt.disconnect();
+    expect(t.states).toEqual(["reconnecting"]);
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(t.states).toEqual(["reconnecting", "connected"]);
+    expect(lastWrites()).toEqual([0x37, 0x33]);
+    t.characteristics.get(TACX_DATA)!.send("A4 09 4E 05 19 05 5A 10 27 FA 60 30 3D");
+    expect(t.readings).toHaveLength(1);
+  });
+
+  test("keeps trying with longer waits, then gives up and allows Reconnect", async () => {
+    t.device.gatt.switchedOff = "fails";
+    t.device.gatt.disconnect();
+    await vi.advanceTimersByTimeAsync(14_900);
+    expect(t.states).toEqual(["reconnecting"]);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(t.states).toEqual(["reconnecting", "disconnected"]);
+    expect(t.log.filter((l) => l.startsWith("Trying"))).toHaveLength(4);
+    t.device.gatt.switchedOff = false;
+    await t.trainer.reconnect();
+    expect(t.trainer.state).toBe("connected");
+  });
+
+  test("an attempt that never answers is abandoned after 10 seconds, and the next one works", async () => {
+    t.device.gatt.switchedOff = "hangs";
+    t.device.gatt.disconnect();
+    await vi.advanceTimersByTimeAsync(5000);
+    t.device.gatt.switchedOff = false;
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(t.states).toEqual(["reconnecting", "connected"]);
+  });
+
+  test("Disconnect stops the reconnecting", async () => {
+    t.device.gatt.disconnect();
+    await t.trainer.disconnect();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(t.states).toEqual(["reconnecting", "disconnected"]);
+    expect(t.device.gatt.connected).toBe(false);
+  });
+
+  test("Disconnect during an attempt also stops it", async () => {
+    t.device.gatt.switchedOff = "hangs";
+    t.device.gatt.disconnect();
+    await vi.advanceTimersByTimeAsync(2000);
+    await t.trainer.disconnect();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(t.states).toEqual(["reconnecting", "disconnected"]);
+  });
+
+  test("Disconnect by the rider does not reconnect", async () => {
+    await t.trainer.disconnect();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(t.states).toEqual(["disconnected"]);
+  });
+
+  test("a gap in the data does not reconnect while Bluetooth is connected", async () => {
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(t.states).toEqual([]);
+  });
+
+  test("cadence can come from another source", async () => {
+    const tacxSaysZero = "A4 09 4E 05 19 05 00 10 27 FA 60 30 67";
+    t.trainer.cadenceSource = "cadence-service";
+    t.characteristics.get(0x2a5b)!.send("03 51 95 00 00 97 D8 D7 42 90 44");
+    await vi.advanceTimersByTimeAsync(1000);
+    t.characteristics.get(0x2a5b)!.send("03 54 95 00 00 C2 DD D8 42 50 48");
+    t.characteristics.get(TACX_DATA)!.send(tacxSaysZero);
+    expect(t.readings.at(-1)).toMatchObject({ powerW: 250, cadenceRpm: 64 });
+    await vi.advanceTimersByTimeAsync(3500);
+    t.characteristics.get(TACX_DATA)!.send(tacxSaysZero);
+    expect(t.readings.at(-1)).not.toHaveProperty("cadenceRpm"); // the source went quiet
   });
 });
 
