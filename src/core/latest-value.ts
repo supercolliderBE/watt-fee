@@ -2,7 +2,7 @@
 
 const MAX_AGE_MS = 3000;
 
-/** Remembers a live value, and shows a dash when it is missing or too old. */
+/** Remembers a live value, until it is too old to be believed. */
 export class LatestValue {
   private value: number | undefined;
   private timestamp = 0;
@@ -18,8 +18,13 @@ export class LatestValue {
     this.value = undefined;
   }
 
+  get(now: number): number | undefined {
+    return now - this.timestamp > MAX_AGE_MS ? undefined : this.value;
+  }
+
+  /** As text, with a dash if there is no value. */
   show(now: number): string {
-    if (this.value === undefined || now - this.timestamp > MAX_AGE_MS) return "–";
-    return String(Math.round(this.value));
+    const value = this.get(now);
+    return value === undefined ? "–" : String(Math.round(value));
   }
 }

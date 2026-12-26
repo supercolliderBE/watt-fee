@@ -19,9 +19,24 @@ export class BrowserStorage implements ProfileStore {
 
   /** Keeps everything it does not know, because a newer version of the app may have saved it. */
   save(profile: RiderProfile): void {
+    this.saveIn("profile", { ...profile });
+  }
+
+  /** How much of each hill the trainer lets the rider feel, from 0 to 1. */
+  loadHillFeel(): number | undefined {
+    const settings = this.read().settings as { hillFeel?: unknown } | null | undefined;
+    const feel = settings?.hillFeel;
+    return typeof feel === "number" && feel >= 0 && feel <= 1 ? feel : undefined;
+  }
+
+  saveHillFeel(feel: number): void {
+    this.saveIn("settings", { hillFeel: feel });
+  }
+
+  private saveIn(part: "profile" | "settings", values: Record<string, unknown>): void {
     const data = this.read();
-    const known = typeof data.profile === "object" ? data.profile : {};
-    this.storage.setItem(KEY, JSON.stringify({ version: FORMAT_VERSION, ...data, profile: { ...known, ...profile } }));
+    const known = typeof data[part] === "object" ? data[part] : {};
+    this.storage.setItem(KEY, JSON.stringify({ version: FORMAT_VERSION, ...data, [part]: { ...known, ...values } }));
   }
 
   private read(): Record<string, unknown> {

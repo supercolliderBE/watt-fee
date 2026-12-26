@@ -34,3 +34,15 @@ test("damaged or impossible data means asking again, and can be replaced", () =>
     expect(new BrowserStorage(storage).load(), bad).toEqual({ riderKg: 70, bikeKg: 8 });
   }
 });
+
+test("remembers how strong hills feel, beside the profile", () => {
+  const storage = fakeStorage('{"version":1,"profile":{"riderKg":70,"bikeKg":8}}');
+  const store = new BrowserStorage(storage);
+  expect(store.loadHillFeel()).toBeUndefined();
+  store.saveHillFeel(0.7);
+  expect(store.loadHillFeel()).toBe(0.7);
+  expect(store.load()).toEqual({ riderKg: 70, bikeKg: 8 });
+  for (const bad of ['{"settings":null}', '{"settings":{"hillFeel":5}}', '{"settings":{"hillFeel":"1"}}']) {
+    expect(new BrowserStorage(fakeStorage(bad)).loadHillFeel(), bad).toBeUndefined();
+  }
+});

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { BluetoothTrainer } from "../src/adapters/devices/bluetooth-trainer.ts";
 import type { CommandStatus, TrainerReading } from "../src/core/trainer.ts";
-import { LatestValue } from "../src/ui/latest-value.ts";
+import { LatestValue } from "../src/core/latest-value.ts";
 
 const TACX = "6e40fec1-b5a3-f393-e0a9-e50e24dcca9e";
 const TACX_DATA = "6e40fec2-b5a3-f393-e0a9-e50e24dcca9e";

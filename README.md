@@ -2,7 +2,7 @@
 
 A free, original indoor cycling game: ride a smart trainer through a 3D world, where your power moves the rider and the hills change the trainer's resistance.
 
-Early development. There is a first 3D loop, ridden by a pretend rider. The plan is in [SPEC.md](SPEC.md).
+Early development. There is a first 3D loop to ride with a trainer, or with a pretend rider. The plan is in [SPEC.md](SPEC.md).
 
 ## Commands
 

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { LatestValue } from "../core/latest-value.ts";
 import { DISPLAY_NAME } from "../core/name.ts";
 import type { RiderProfile } from "../core/profile.ts";
 import type { LoadControl, LoadEvent } from "../core/load-control.ts";
 import { clamp, LIMITS, type CommandStatus, type HeartRateSensor, type Trainer } from "../core/trainer.ts";
+import { describeConnectError, NO_TRAINER_CHOSEN, reasonOf } from "./connect-error.ts";
 import { keepScreenOn } from "./keep-screen-on.ts";
-import { LatestValue } from "./latest-value.ts";
 import { showProfileForm } from "./profile-form.ts";
+import { SessionLog } from "./session-log.ts";
 
-const MAX_LOG_LINES = 100_000; // more than 2 hours
 const SHOWN_LOG_LINES = 200;
 
 type ShownTrainer = Pick<Trainer, "name" | "state" | "capabilities" | "connect" | "disconnect" | "onReading" | "onStateChange"> & {
@@ -36,8 +37,6 @@ const RELEASE_REASONS = {
   "low-power": "power stayed far below the target",
   "no-data": "the trainer stopped sending data",
 };
-
-const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 function describe(event: LoadEvent): string {
   switch (event.type) {
@@ -138,7 +137,7 @@ export function showTrainerPage(
   const power = new LatestValue();
   const cadence = new LatestValue();
   const heartRate = new LatestValue();
-  const lines: string[] = [];
+  const log = new SessionLog();
   let logChanged = false;
 
   const connectOnClick = (button: HTMLButtonElement, device: HeartRateSensor, nothingChosenText: string) =>
@@ -148,15 +147,12 @@ export function showTrainerPage(
       try {
         await device.connect();
       } catch (error) {
-        const nothingChosen = error instanceof DOMException && error.name === "NotFoundError";
-        message.textContent = nothingChosen
-          ? nothingChosenText
-          : `Could not connect: ${reasonOf(error)} If this keeps happening, for example after Bluetooth was switched off, quit Chrome and open it again.`;
+        message.textContent = describeConnectError(error, nothingChosenText);
         button.disabled = false;
       }
     });
   connectOnClick(connect, trainer,
-    "No trainer was chosen. If yours was not listed, check that it is on, that Bluetooth is on, and that no other cycling app is using it.");
+    NO_TRAINER_CHOSEN);
   connectOnClick(connectStrap, strap,
     "No strap was chosen. If yours was not listed, wear it with damp contacts, and check that no other app or watch is using it.");
   disconnectStrap.addEventListener("click", () => strap.disconnect());
@@ -164,13 +160,7 @@ export function showTrainerPage(
     trainer.cadenceSource = source.value as ShownTrainer["cadenceSource"];
     cadence.clear();
   });
-  saveLog.addEventListener("click", () => {
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "text/plain" }));
-    link.download = `watt-fee-log-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-")}.txt`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
-  });
+  saveLog.addEventListener("click", () => log.save());
   disconnect.addEventListener("click", () => load.disconnect());
 
   const mode = () => modeChoice.value as keyof typeof MODES;
@@ -276,8 +266,7 @@ export function showTrainerPage(
   strap.onReading((reading) => heartRate.update(reading.heartRateBpm, reading.timestamp));
 
   const addToLog = (line: string) => {
-    lines.push(`${new Date().toISOString()} ${line}`);
-    if (lines.length > MAX_LOG_LINES) lines.shift();
+    log.add(line);
     logChanged = true;
   };
   trainer.onLog(addToLog);
@@ -292,6 +281,6 @@ export function showTrainerPage(
     if (!logChanged) return;
     logChanged = false;
     saveLog.disabled = false;
-    find("#log").textContent = lines.slice(-SHOWN_LOG_LINES).reverse().map((line) => line.slice(11)).join("\n");
+    find("#log").textContent = log.lines.slice(-SHOWN_LOG_LINES).reverse().map((line) => line.slice(11)).join("\n");
   }, 250);
 }
