@@ -60,14 +60,15 @@ function fakeDevice(services: (string | number)[]) {
 
 function setUp(services: (string | number)[]) {
   const { device, characteristics } = fakeDevice(services);
-  const trainer = new TacxTrainer({ requestDevice: async () => device } as unknown as Bluetooth);
+  const requestDevice = vi.fn(async () => device);
+  const trainer = new TacxTrainer({ requestDevice } as unknown as Bluetooth);
   const log: string[] = [];
   const states: string[] = [];
   const readings: TrainerReading[] = [];
   trainer.onLog((line) => log.push(line));
   trainer.onStateChange((s) => states.push(s));
   trainer.onReading((r) => readings.push(r));
-  return { device, characteristics, trainer, log, states, readings };
+  return { device, characteristics, trainer, requestDevice, log, states, readings };
 }
 
 describe("Tacx trainer over (pretend) Bluetooth", () => {
@@ -263,6 +264,32 @@ describe("losing the connection", () => {
     t.device.gatt.switchedOff = false;
     await t.trainer.reconnect();
     expect(t.trainer.state).toBe("connected");
+    expect(t.requestDevice).toHaveBeenCalledTimes(1); // no need to choose again
+  });
+
+  test("Reconnect opens the picker when Chrome has forgotten the trainer", async () => {
+    await t.trainer.disconnect();
+    t.device.gatt.switchedOff = "fails";
+    t.requestDevice.mockImplementationOnce(async () => {
+      t.device.gatt.switchedOff = false; // choosing it makes Chrome find it again
+      return t.device;
+    });
+    await t.trainer.reconnect();
+    expect(t.trainer.state).toBe("connected");
+    expect(t.requestDevice).toHaveBeenCalledTimes(2);
+    expect(t.log).toContain("Not connected: Error: out of range");
+    t.device.gatt.disconnect();
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(t.log.filter((l) => l === "Disconnected")).toHaveLength(2); // listens once, not twice
+    expect(t.trainer.state).toBe("connected");
+  });
+
+  test("explains what to do when Chrome will not open the picker any more", async () => {
+    await t.trainer.disconnect();
+    t.device.gatt.switchedOff = "fails";
+    t.requestDevice.mockRejectedValueOnce(new DOMException("needs a click", "SecurityError"));
+    await expect(t.trainer.reconnect()).rejects.toThrow("click Connect trainer");
+    expect(t.trainer.state).toBe("disconnected");
   });
 
   test("an attempt that never answers is abandoned after 10 seconds, and the next one works", async () => {

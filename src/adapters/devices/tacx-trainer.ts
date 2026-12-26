@@ -72,10 +72,11 @@ export class TacxTrainer implements Trainer {
       ],
       optionalServices: [TACX_SERVICE, FTMS_SERVICE, POWER_SERVICE, CADENCE_SERVICE, DEVICE_INFO_SERVICE],
     });
+    this.device?.removeEventListener("gattserverdisconnected", this.handleDisconnect);
     this.device = device;
     this.name = (device.name ?? "Trainer").replace(/[\s#-]*\d{3,}$/, ""); // leave out the unit number
     device.addEventListener("gattserverdisconnected", this.handleDisconnect);
-    await this.reconnect();
+    await this.connectToDevice();
   }
 
   /** True once a trainer was chosen, so that it can be reconnected without the picker. */
@@ -83,13 +84,33 @@ export class TacxTrainer implements Trainer {
     return this.device !== undefined;
   }
 
-  /** Connects to the trainer that was chosen before. */
+  /**
+   * Connects to the trainer that was chosen before. If that fails, it opens the picker:
+   * after Bluetooth was switched off, Chrome no longer knows the trainer until it has scanned,
+   * and only the picker can start a scan. Call it from a click.
+   */
   async reconnect(): Promise<void> {
+    try {
+      return await this.connectToDevice();
+    } catch (error) {
+      if (this.closing) throw error;
+    }
+    try {
+      await this.connect();
+    } catch (error) {
+      // Chrome only opens the picker shortly after a click.
+      if (!(error instanceof DOMException) || error.name !== "SecurityError") throw error;
+      throw new Error("The trainer did not answer. Check that it is on, then click Connect trainer and choose it.");
+    }
+  }
+
+  private async connectToDevice(): Promise<void> {
     this.closing = false;
     this.setState("connecting");
     try {
       await this.open();
     } catch (error) {
+      this.log(`Not connected: ${error}`);
       if (!this.closing) this.setState("disconnected");
       throw error;
     }

@@ -187,7 +187,7 @@ export function showTrainerPage(
     } else if (previousState === "reconnecting" && state === "connected") {
       message.textContent = "Reconnected at an easy load. Set the load again when you are ready.";
     } else if (previousState === "reconnecting" && state === "disconnected") {
-      message.textContent = "Not reconnected. Check that the trainer is on, then click Reconnect.";
+      message.textContent = "Not reconnected. Check that the trainer and Bluetooth are on, then click Reconnect. You may have to choose the trainer from the list again.";
     }
     previousState = state;
     find("#state").textContent = state === "disconnected" ? state : `${state}: ${trainer.name}`;
