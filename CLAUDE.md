@@ -2,7 +2,7 @@
 
 A free, original indoor cycling game. The full specification is in [SPEC.md](SPEC.md). Read the relevant section before working on a step.
 
-**Current step: Milestone 1, step 10 (full check).** Milestone 2 (physics) is done. Step 10 still needs the owner's 20 minute ride and its log. Do not start Milestone 3 until the owner says so. Update this line when a new step starts.
+**Current step: Milestone 3, step 1 (the world, with a pretend rider).** Then: step 2, the real trainer; step 3, the ride screen; step 4, a full check on the bike. Do not start a next step until the owner says so. Milestone 1 step 10 (a 20 minute ride and its log) is postponed by the owner, not dropped. Update this line when a new step starts.
 
 ## Working rules
 

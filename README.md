@@ -2,7 +2,7 @@
 
 A free, original indoor cycling game: ride a smart trainer through a 3D world, where your power moves the rider and the hills change the trainer's resistance.
 
-Early development. There is nothing to ride yet. The plan is in [SPEC.md](SPEC.md).
+Early development. There is a first 3D loop, ridden by a pretend rider. The plan is in [SPEC.md](SPEC.md).
 
 ## Commands
 
@@ -13,7 +13,12 @@ You need [Node.js](https://nodejs.org) 22.18 or newer (even-numbered versions). 
 | `npm install` | Installs the project's libraries. Needed once |
 | `npm test` | Checks the types and runs the tests |
 | `npm run sim` | Starts the simulated trainer in the terminal. Type `q` to stop |
-| `npm run dev` | Starts the trainer page. Open http://localhost:5173 in Chrome. Press Ctrl+C to stop |
+| `npm run dev` | Starts the pages below. Press Ctrl+C to stop |
+
+Pages, to open in Chrome while `npm run dev` runs:
+
+- http://localhost:5173/ride.html: the 3D ride
+- http://localhost:5173: the trainer test page
 
 ## Tested devices
 
@@ -26,6 +31,10 @@ Trainers that use the standard FTMS protocol should also work, but **none has be
 
 ## Libraries
 
+Used in the app:
+
+- `three` (MIT licence): draws the 3D world.
+
 Used for development only:
 
 - `typescript`: checks the code for type errors.
@@ -33,6 +42,7 @@ Used for development only:
 - `@types/node`: tells TypeScript about Node.js, for the terminal program.
 - `vite`: serves the page on your own computer.
 - `@types/web-bluetooth`: tells TypeScript about the browser's Bluetooth functions.
+- `@types/three`: tells TypeScript about `three`.
 
 ## Licence
 

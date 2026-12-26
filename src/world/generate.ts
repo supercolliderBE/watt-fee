@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Road } from "../core/route/route.ts";
+
+/** A plain description of the world, in metres. The renderer draws it. */
+export interface World {
+  roadWidthM: number;
+  land: {
+    /** The corner with the lowest east and north. */
+    east: number;
+    north: number;
+    cellM: number;
+    columns: number;
+    rows: number;
+    /** Row by row, from the south. */
+    heights: Float32Array;
+  };
+  trees: { east: number; north: number; height: number; sizeM: number }[];
+}
+
+const ROAD_WIDTH_M = 7;
+const CELL_M = 10;
+const MARGIN_M = 700;
+const SHELF_M = 18; // flat land beside the road; wider than a cell, so that no slope cuts through the road
+const BLEND_M = 60;
+const BELOW_ROAD_M = 0.3;
+const TREES = 2600;
+const TREE_CLEAR_M = 9; // from the middle of the road
+
+/** Invents land and trees around a road. The same road and seed always give the same world. */
+export function generateWorld(road: Road, seed: number): World {
+  const { samples } = road;
+  const easts = samples.map((s) => s.east);
+  const norths = samples.map((s) => s.north);
+  const east = Math.min(...easts) - MARGIN_M;
+  const north = Math.min(...norths) - MARGIN_M;
+  const columns = Math.ceil((Math.max(...easts) + MARGIN_M - east) / CELL_M) + 1;
+  const rows = Math.ceil((Math.max(...norths) + MARGIN_M - north) / CELL_M) + 1;
+  const heights = new Float32Array(columns * rows);
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      heights[row * columns + column] = landHeight(samples, seed, east + column * CELL_M, north + row * CELL_M);
+    }
+  }
+  const land = { east, north, cellM: CELL_M, columns, rows, heights };
+
+  const random = randomNumbers(seed);
+  const trees: World["trees"] = [];
+  for (let i = 0; i < TREES; i++) {
+    // Most trees stand near the road, where they are seen and show how fast the rider goes.
+    const beside = samples[Math.floor(random() * samples.length)]!;
+    const away = (TREE_CLEAR_M + 250 * random() ** 2) * (random() < 0.5 ? -1 : 1);
+    const tree = { east: beside.east - Math.sin(beside.heading) * away, north: beside.north + Math.cos(beside.heading) * away };
+    const sizeM = 4 + random() * 6;
+    // In a bend, or where the road comes back, it could still be on the road.
+    if (nearest(samples, tree.east, tree.north).distanceM < TREE_CLEAR_M) continue;
+    trees.push({ ...tree, height: heightAt(land, tree.east, tree.north), sizeM });
+  }
+  return { roadWidthM: ROAD_WIDTH_M, land, trees };
+}
+
+/** The height of the land as it is drawn: each cell is two flat triangles. */
+export function heightAt(land: World["land"], east: number, north: number): number {
+  const x = (east - land.east) / land.cellM;
+  const y = (north - land.north) / land.cellM;
+  const column = Math.min(land.columns - 2, Math.max(0, Math.floor(x)));
+  const row = Math.min(land.rows - 2, Math.max(0, Math.floor(y)));
+  const [u, v] = [x - column, y - row];
+  const corner = (c: number, r: number) => land.heights[(row + r) * land.columns + column + c]!;
+  return u + v <= 1
+    ? corner(0, 0) + (corner(1, 0) - corner(0, 0)) * u + (corner(0, 1) - corner(0, 0)) * v
+    : corner(1, 1) + (corner(0, 1) - corner(1, 1)) * (1 - u) + (corner(1, 0) - corner(1, 1)) * (1 - v);
+}
+
+type Samples = Road["samples"];
+
+function nearest(samples: Samples, east: number, north: number): { distanceM: number; height: number } {
+  let best = Infinity;
+  let height = 0;
+  for (const sample of samples) {
+    const squared = (sample.east - east) ** 2 + (sample.north - north) ** 2;
+    if (squared < best) [best, height] = [squared, sample.height];
+  }
+  return { distanceM: Math.sqrt(best), height };
+}
+
+function landHeight(samples: Samples, seed: number, east: number, north: number): number {
+  const road = nearest(samples, east, north);
+  if (road.distanceM <= SHELF_M) return road.height - BELOW_ROAD_M;
+
+  // Further away, the land follows the height of all the road around it, plus hills of its own.
+  let sum = 0;
+  let steepness = 0;
+  let weights = 0;
+  for (let i = 0; i < samples.length; i += 4) {
+    const sample = samples[i]!;
+    const weight = 1 / ((sample.east - east) ** 2 + (sample.north - north) ** 2 + 400) ** 1.5;
+    sum += sample.height * weight;
+    steepness += Math.abs(sample.gradientPercent) * weight;
+    weights += weight;
+  }
+  const general = sum / weights;
+  const away = road.distanceM - SHELF_M;
+  // Where the road climbs or descends, it runs along a mountain: up on one side, down on the other.
+  const mountain = Math.min(1, steepness / weights / 6);
+  const slope = isInside(samples, east, north) ? 110 * (1 - Math.exp(-away / 200)) : -45 * (1 - Math.exp(-away / 150));
+  const lowest = 20;
+  const hilliness = 5 + 0.45 * Math.max(0, general - lowest); // high roads get higher hills
+  const hills = (noise(seed, east / 260, north / 260) + 0.4 * noise(seed + 1, east / 90, north / 90)) * hilliness * Math.min(1, away / 250);
+  const part = Math.min(1, away / BLEND_M);
+  const smooth = part * part * (3 - 2 * part);
+  return (road.height - BELOW_ROAD_M) * (1 - smooth) + (general + mountain * slope + hills) * smooth;
+}
+
+/** Whether a place lies inside the loop: a line from it to the east then crosses the road an odd number of times. */
+function isInside(samples: Samples, east: number, north: number): boolean {
+  let inside = false;
+  samples.forEach((a, i) => {
+    const b = samples[(i + 1) % samples.length]!;
+    if ((a.north > north) === (b.north > north)) return;
+    if (east < a.east + ((north - a.north) / (b.north - a.north)) * (b.east - a.east)) inside = !inside;
+  });
+  return inside;
+}
+
+/** Smooth variation between -1 and 1. */
+function noise(seed: number, x: number, y: number): number {
+  const [column, row] = [Math.floor(x), Math.floor(y)];
+  const ease = (t: number) => t * t * (3 - 2 * t);
+  const [u, v] = [ease(x - column), ease(y - row)];
+  const value = (c: number, r: number) => {
+    let h = Math.imul(column + c, 374761393) ^ Math.imul(row + r, 668265263) ^ Math.imul(seed, 1274126177);
+    h = Math.imul(h ^ (h >>> 13), 1103515245);
+    return (((h ^ (h >>> 16)) >>> 0) / 0xffffffff) * 2 - 1;
+  };
+  const south = value(0, 0) * (1 - u) + value(1, 0) * u;
+  const north = value(0, 1) * (1 - u) + value(1, 1) * u;
+  return south * (1 - v) + north * v;
+}
+
+/** Repeatable "random" numbers from 0 to 1. */
+function randomNumbers(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}

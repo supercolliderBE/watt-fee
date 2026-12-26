@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { describe, expect, test } from "vitest";
+import { Ride } from "../src/core/ride/ride.ts";
+import { FIRST_ROUTE } from "../src/core/route/first-route.ts";
+import { Road } from "../src/core/route/route.ts";
+import { LIMITS } from "../src/core/trainer.ts";
+import { generateWorld, heightAt } from "../src/world/generate.ts";
+
+const road = new Road(FIRST_ROUTE.segments[0]!.points);
+const everyMetre = Array.from({ length: Math.floor(road.lengthM) }, (_, d) => d);
+
+describe("the first route", () => {
+  test("is a loop of about 4 km with a real climb", () => {
+    expect(road.lengthM).toBeGreaterThan(3500);
+    expect(road.lengthM).toBeLessThan(5000);
+    const heights = road.samples.map((s) => s.height);
+    expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(60);
+  });
+
+  test("closes without a jump, and any distance is on it", () => {
+    const [end, start] = [road.at(road.lengthM - 0.01), road.at(0)];
+    expect(Math.hypot(end.east - start.east, end.north - start.north, end.height - start.height)).toBeLessThan(0.1);
+    expect(road.at(road.lengthM + 100).east).toBeCloseTo(road.at(100).east);
+    expect(road.at(-100).east).toBeCloseTo(road.at(road.lengthM - 100).east);
+  });
+
+  test("stays within what the trainer may be sent, and never changes suddenly", () => {
+    for (const d of everyMetre) {
+      const { gradientPercent } = road.at(d);
+      expect(gradientPercent).toBeGreaterThanOrEqual(LIMITS.gradientPercent.min);
+      expect(gradientPercent).toBeLessThanOrEqual(LIMITS.gradientPercent.max);
+      expect(Math.abs(road.at(d + 5).gradientPercent - gradientPercent)).toBeLessThan(1);
+    }
+  });
+
+  test("the gradient matches the visible road", () => {
+    for (const d of everyMetre) {
+      const rise = road.at(d + 5).height - road.at(d - 5).height;
+      expect(Math.abs(road.at(d).gradientPercent - rise * 10)).toBeLessThan(0.7);
+    }
+  });
+});
+
+describe("the world", () => {
+  const world = generateWorld(road, 7);
+
+  test("land never covers the road, and stays close below it", () => {
+    for (const d of everyMetre) {
+      const { east, north, height, heading } = road.at(d);
+      for (const side of [-3.5, 0, 3.5]) {
+        const gap = height - heightAt(world.land, east + Math.sin(heading) * side, north - Math.cos(heading) * side);
+        expect(gap).toBeGreaterThan(0.03);
+        expect(gap).toBeLessThan(0.7);
+      }
+    }
+  });
+
+  test("no tree stands on the road", () => {
+    expect(world.trees.length).toBeGreaterThan(1000);
+    for (const tree of world.trees) {
+      const distance = Math.min(...road.samples.map((s) => Math.hypot(s.east - tree.east, s.north - tree.north)));
+      expect(distance).toBeGreaterThan(8);
+    }
+  });
+
+  test("is the same every time, and different with another seed", () => {
+    expect(generateWorld(road, 7)).toEqual(world);
+    expect(generateWorld(road, 8)).not.toEqual(world);
+  });
+});
+
+describe("a ride", () => {
+  const start = (powerW?: number) => {
+    const ride = new Ride(FIRST_ROUTE, [{ id: "me", massKg: 83 }]);
+    if (powerW !== undefined) ride.riders[0]!.powerW = powerW;
+    return ride;
+  };
+
+  test("climbs slowly, descends fast, and counts laps", () => {
+    const ride = start(200);
+    const rider = ride.riders[0]!;
+    let [slowest, fastest] = [Infinity, 0];
+    while (rider.riddenM < ride.road.lengthM) {
+      ride.advance(1);
+      if (ride.elapsedS > 60) slowest = Math.min(slowest, rider.speedMps * 3.6);
+      fastest = Math.max(fastest, rider.speedMps * 3.6);
+    }
+    expect(slowest).toBeLessThan(13);
+    expect(fastest).toBeGreaterThan(50);
+    expect(ride.elapsedS / 60).toBeGreaterThan(6);
+    expect(ride.elapsedS / 60).toBeLessThan(14);
+    expect(rider.position.distanceM).toBeLessThan(30);
+    expect(rider.position.segmentId).toBe("main");
+  });
+
+  test("does not depend on the frame rate", () => {
+    const distances = [1 / 144, 1 / 60, 1 / 20, 1].map((frame) => {
+      const ride = start(200);
+      for (let i = 0; i < Math.round(200 / frame); i++) ride.advance(frame);
+      return ride.shownDistanceM(ride.riders[0]!);
+    });
+    for (const distance of distances) expect(Math.abs(distance - distances[0]!)).toBeLessThan(0.2);
+  });
+
+  test("without power there is no movement on the flat", () => {
+    const ride = start();
+    ride.advance(10);
+    expect(ride.riders[0]!.speedMps).toBeLessThan(1);
+  });
+});
