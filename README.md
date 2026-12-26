@@ -15,6 +15,12 @@ You need [Node.js](https://nodejs.org) 22.18 or newer (even-numbered versions). 
 | `npm run sim` | Starts the simulated trainer in the terminal. Type `q` to stop |
 | `npm run dev` | Starts the trainer page. Open http://localhost:5173 in Chrome. Press Ctrl+C to stop |
 
+## Tested devices
+
+| Model | Firmware | Protocol | Tested by | What works |
+|---|---|---|---|---|
+| Tacx Neo 2T | 2.7.0 | Tacx FE-C over Bluetooth | Project owner, December 2026 | Connecting and live data. Control is not built yet |
+
 ## Libraries
 
 Used for development only:
