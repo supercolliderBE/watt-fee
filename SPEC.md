@@ -689,7 +689,9 @@ For FTMS. For Tacx FE-C: subscribe, send rider weight, then enable controls once
 ### 3.7 Disconnects
 
 - Detect the disconnect event and show it immediately.
-- Retry with increasing delays (1, 2, 4, 8 seconds), then offer a manual reconnect button.
+- Retry with increasing delays (1, 2, 4, 8 seconds) for 2 minutes. "Connect trainer" is available from the moment the connection drops.
+- **Browser limit, accepted by the owner:** on a Mac, Chrome forgets a disconnected device if its last scan was over 3 minutes ago, and a page can only start a scan by opening the device picker. After a normal ride, reconnecting therefore takes one click and choosing the trainer again. Look at this again for the desktop app (Milestone 5), which may be able to choose the trainer itself.
+- After Bluetooth itself was switched off, Chrome can stay stuck until it is quit and opened again. The page says so when connecting fails.
 - After reconnecting, repeat the full sequence in 3.3 and start at an easy load.
 
 ### 3.8 Simulated trainer
