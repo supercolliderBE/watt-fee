@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, type BufferGeometry, type Color, type Group, type Material } from "three";
+
+/** Where things stand, prepared for drawing: x, y, z, size × cos, size × sin, size, and a colour. */
+export type Spots = Float32Array;
+const FIELDS = 9;
+
+export function makeSpots<P extends { east: number; north: number; height: number; sizeM: number; turn: number }>(
+  places: readonly P[], colorAt: (place: P, color: Color) => void, color: Color,
+): Spots {
+  const spots = new Float32Array(places.length * FIELDS);
+  places.forEach((place, i) => {
+    color.setRGB(1, 1, 1);
+    colorAt(place, color);
+    const { east, north, height, sizeM, turn } = place;
+    spots.set([east, height, -north, sizeM * Math.cos(turn), sizeM * Math.sin(turn), sizeM, color.r, color.g, color.b], i * FIELDS);
+  });
+  return spots;
+}
+
+export interface View {
+  x: number;
+  z: number;
+  /** The way the camera looks, seen from above. */
+  aheadX: number;
+  aheadZ: number;
+  /** How wide it sees: metres to one side for each metre ahead. */
+  wide: number;
+}
+
+const BESIDE_CAMERA_M = 25; // also kept just outside the picture, because crowds are not chosen anew for every picture
+
+/** Many copies of one shape, of which only those that can be seen are drawn. All are in one go, which is fast. */
+export class Crowd {
+  private mesh: InstancedMesh;
+  private group: Group;
+  private fromM: number;
+  private toM: number;
+  private onlyInView: boolean;
+
+  constructor(group: Group, shape: BufferGeometry, material: Material, fromM: number, toM: number, { casts = false, receives = false, onlyInView = true } = {}) {
+    this.group = group;
+    this.fromM = fromM;
+    this.toM = toM;
+    this.onlyInView = onlyInView;
+    this.mesh = this.makeMesh(shape, material, 64);
+    this.mesh.castShadow = casts;
+    this.mesh.receiveShadow = receives;
+  }
+
+  /** Chooses which to draw. Numbers on the graphics card are not exact far from 0, so they count from a place near the camera. */
+  choose(all: readonly Spots[], view: View, originX: number, originZ: number): void {
+    const total = all.reduce((sum, spots) => sum + spots.length / FIELDS, 0);
+    if (total > this.mesh.instanceMatrix.count) this.grow(total);
+    const matrices = this.mesh.instanceMatrix.array;
+    const colors = this.mesh.instanceColor!.array;
+    const [from, to] = [this.fromM ** 2, this.toM ** 2];
+    let count = 0;
+    for (const spots of all) {
+      for (let i = 0; i < spots.length; i += FIELDS) {
+        const [x, z] = [spots[i]!, spots[i + 2]!];
+        const [dx, dz] = [x - view.x, z - view.z];
+        const squared = dx * dx + dz * dz;
+        if (squared < from || squared >= to) continue;
+        if (this.onlyInView) {
+          const ahead = dx * view.aheadX + dz * view.aheadZ;
+          const side = Math.abs(dx * view.aheadZ - dz * view.aheadX);
+          if (ahead < -BESIDE_CAMERA_M || side > Math.max(0, ahead) * view.wide + BESIDE_CAMERA_M) continue;
+        }
+        const [cos, sin, size] = [spots[i + 3]!, spots[i + 4]!, spots[i + 5]!];
+        const m = count * 16;
+        matrices[m] = cos; matrices[m + 1] = 0; matrices[m + 2] = -sin; matrices[m + 3] = 0;
+        matrices[m + 4] = 0; matrices[m + 5] = size; matrices[m + 6] = 0; matrices[m + 7] = 0;
+        matrices[m + 8] = sin; matrices[m + 9] = 0; matrices[m + 10] = cos; matrices[m + 11] = 0;
+        matrices[m + 12] = x - originX; matrices[m + 13] = spots[i + 1]!; matrices[m + 14] = z - originZ; matrices[m + 15] = 1;
+        colors[count * 3] = spots[i + 6]!; colors[count * 3 + 1] = spots[i + 7]!; colors[count * 3 + 2] = spots[i + 8]!;
+        count++;
+      }
+    }
+    this.mesh.position.set(originX, 0, originZ);
+    this.mesh.count = count;
+    this.mesh.visible = count > 0;
+    for (const [attribute, size] of [[this.mesh.instanceMatrix, 16], [this.mesh.instanceColor!, 3]] as const) {
+      attribute.clearUpdateRanges();
+      attribute.addUpdateRange(0, count * size);
+      attribute.needsUpdate = true;
+    }
+  }
+
+  private grow(count: number): void {
+    const old = this.mesh;
+    this.group.remove(old);
+    this.mesh = this.makeMesh(old.geometry, old.material as Material, Math.ceil(count * 1.5));
+    this.mesh.castShadow = old.castShadow;
+    this.mesh.receiveShadow = old.receiveShadow;
+    old.dispose();
+  }
+
+  private makeMesh(shape: BufferGeometry, material: Material, room: number): InstancedMesh {
+    const mesh = new InstancedMesh(shape, material, room);
+    mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(room * 3), 3).setUsage(DynamicDrawUsage);
+    mesh.frustumCulled = false; // that was done in choose()
+    this.group.add(mesh);
+    return mesh;
+  }
+}

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { RoadFinder } from "./road-finder.ts";
 
 /** The route file format. Positions are in metres: east, north and height. */
 export interface Route {
@@ -11,8 +12,26 @@ export interface Route {
   generatorVersion: 1;
   /** Appearance only (SPEC.md 1.6). Not used yet. */
   setting: { region?: string; terrain?: string; season?: string };
-  /** For now, every route has one segment, and it is a loop. */
-  segments: { id: string; isLoop: true; points: [east: number, north: number, height: number][] }[];
+  /** For now, every route has one segment. */
+  segments: { id: string; isLoop: boolean; points: [east: number, north: number, height: number][] }[];
+}
+
+const isNumber = (value: unknown) => typeof value === "number" && Number.isFinite(value);
+
+/** Whether something that was saved or received is a route that this app can ride. */
+export function isRoute(value: unknown): value is Route {
+  const route = value as Partial<Route> | null | undefined;
+  const segment = route?.segments?.[0];
+  return route?.format === "watt-fee-route" && route.version === 1 && typeof route.id === "string" && typeof route.name === "string"
+    && isNumber(route.seed) && Array.isArray(segment?.points) && typeof segment.isLoop === "boolean" && segment.points.length >= 4
+    && segment.points.every((point) => Array.isArray(point) && point.length === 3 && point.every(isNumber));
+}
+
+/** Keeps the routes that the rider made. */
+export interface RouteStore {
+  list(): Promise<Route[]>;
+  save(route: Route): Promise<void>;
+  remove(id: string): Promise<void>;
 }
 
 export interface RoadPoint {
@@ -25,62 +44,97 @@ export interface RoadPoint {
 }
 
 const SPACING_M = 5;
+const REPEAT_M = 3.2; // the road comes back over itself if it is this close; samples are at most half of 5 m apart
 const PIECES = 40; // between two points of the route, to measure its length
 const SMOOTH_SAMPLES = 6; // on each side: 30 m
+// A road that is not a loop is drawn a little further than it is ridden.
+const BEFORE_START_M = 40;
+const AFTER_END_M = 60;
 
-/** A smooth road through the points of a segment, which can be looked up by distance. */
+/** A smooth road through the points of a segment, which can be looked up by distance. Without a loop, it goes straight on at both ends. */
 export class Road {
   readonly lengthM: number;
   readonly samples: readonly RoadPoint[];
+  readonly isLoop: boolean;
+  /** Everything there is to see: the samples, and what lies before and behind them. */
+  readonly drawn: readonly (RoadPoint & {
+    distanceM: number;
+    /** An earlier part of the road already lies here. */
+    isRepeat: boolean;
+  })[];
 
-  constructor(points: Route["segments"][number]["points"]) {
+  constructor(points: Route["segments"][number]["points"], isLoop = true) {
+    this.isLoop = isLoop;
     const curve: { at: number; place: number[] }[] = [];
     let lengthM = 0;
     let previous: number[] | undefined;
-    for (let i = 0; i < points.length; i++) {
+    for (let i = 0; i < points.length - (isLoop ? 0 : 1); i++) {
       for (let j = 0; j < PIECES; j++) {
-        const place = smoothPoint(points, i, j / PIECES);
+        const place = smoothPoint(points, i, j / PIECES, isLoop);
         if (previous) lengthM += Math.hypot(place[0]! - previous[0]!, place[1]! - previous[1]!);
         curve.push({ at: lengthM, place });
         previous = place;
       }
     }
-    const first = curve[0]!.place;
-    lengthM += Math.hypot(first[0]! - previous![0]!, first[1]! - previous![1]!);
-    curve.push({ at: lengthM, place: first });
+    const end = isLoop ? curve[0]!.place : points.at(-1)!;
+    lengthM += Math.hypot(end[0]! - previous![0]!, end[1]! - previous![1]!);
+    curve.push({ at: lengthM, place: end });
     this.lengthM = lengthM;
 
-    const count = Math.round(lengthM / SPACING_M);
+    const steps = Math.round(lengthM / SPACING_M);
+    const count = isLoop ? steps : steps + 1;
     const places: number[][] = [];
     for (let i = 0, c = 0; i < count; i++) {
-      const at = (i / count) * lengthM;
-      while (curve[c + 1]!.at < at) c++;
+      const at = (i / steps) * lengthM;
+      while (c + 2 < curve.length && curve[c + 1]!.at < at) c++;
       const [from, to] = [curve[c]!, curve[c + 1]!];
       const part = to.at > from.at ? (at - from.at) / (to.at - from.at) : 0;
       places.push(from.place.map((value, axis) => value + (to.place[axis]! - value) * part));
     }
-    const around = (i: number) => places[(i + count) % count]!;
+    const index = (i: number) => (isLoop ? (i + count) % count : Math.min(count - 1, Math.max(0, i)));
+    const around = (i: number) => places[index(i)]!;
     const heights = places.map((_, i) => {
       let sum = 0;
       for (let k = -SMOOTH_SAMPLES; k <= SMOOTH_SAMPLES; k++) sum += around(i + k)[2]!;
       return sum / (2 * SMOOTH_SAMPLES + 1);
     });
+    const headings = places.map((_, i) => Math.atan2(around(i + 1)[1]! - around(i - 1)[1]!, around(i + 1)[0]! - around(i - 1)[0]!));
+    const isRepeat = shareHeights(places, headings, heights);
     this.samples = places.map(([east, north], i) => {
-      const [before, after] = [around(i - 1), around(i + 1)];
-      const rise = heights[(i + 1) % count]! - heights[(i - 1 + count) % count]!;
+      const rise = heights[index(i + 1)]! - heights[index(i - 1)]!;
       return {
         east: east!, north: north!, height: heights[i]!,
-        heading: Math.atan2(after[1]! - before[1]!, after[0]! - before[0]!),
-        gradientPercent: (rise / ((2 * lengthM) / count)) * 100,
+        heading: headings[i]!,
+        gradientPercent: (rise / (((isLoop || (i > 0 && i < count - 1) ? 2 : 1) * lengthM) / steps)) * 100,
       };
     });
+    const spacingM = lengthM / steps;
+    const [before, after] = isLoop ? [0, 0] : [BEFORE_START_M / SPACING_M, AFTER_END_M / SPACING_M];
+    const drawn = Array.from({ length: before + count + after }, (_, i) => ({ ...this.at((i - before) * spacingM), distanceM: (i - before) * spacingM, isRepeat: isRepeat[i - before] ?? false }));
+    if (!isLoop) {
+      // The extra parts may also lie on the road: a ride there and back ends where it started. The road itself goes first.
+      const order = [...drawn.slice(before, before + count), ...drawn.slice(0, before).toReversed(), ...drawn.slice(before + count)];
+      const orderHeights = order.map(({ height }) => height);
+      const lies = shareHeights(order.map(({ east, north }) => [east, north]), order.map(({ heading }) => heading), orderHeights);
+      order.forEach((sample, i) => {
+        if (i >= count) Object.assign(sample, { height: orderHeights[i], isRepeat: lies[i] });
+      });
+    }
+    this.drawn = drawn;
   }
 
-  /** The road at a distance from the start. The road is a loop, so any distance is on it. */
+  /** The road at a distance from the start. On a loop, that may be more than one lap. */
   at(distanceM: number): RoadPoint {
     const count = this.samples.length;
+    if (!this.isLoop) {
+      const end = distanceM <= 0 ? this.samples[0]! : distanceM >= this.lengthM ? this.samples[count - 1]! : undefined;
+      if (end) {
+        const onM = distanceM - (distanceM <= 0 ? 0 : this.lengthM);
+        return { ...end, east: end.east + Math.cos(end.heading) * onM, north: end.north + Math.sin(end.heading) * onM, gradientPercent: onM === 0 ? end.gradientPercent : 0 };
+      }
+    }
     const lap = ((distanceM % this.lengthM) + this.lengthM) % this.lengthM;
-    const exact = (lap / this.lengthM) * count;
+    const exact = (lap / this.lengthM) * (this.isLoop ? count : count - 1);
     const a = this.samples[Math.floor(exact) % count]!;
     const b = this.samples[(Math.floor(exact) + 1) % count]!;
     const part = exact - Math.floor(exact);
@@ -94,9 +148,25 @@ export class Road {
   }
 }
 
-/** A point on the curve (Catmull-Rom) that passes through all points and closes the loop. */
-function smoothPoint(points: number[][], index: number, t: number): number[] {
-  const [p0, p1, p2, p3] = [-1, 0, 1, 2].map((k) => points[(index + k + points.length) % points.length]!) as [number[], number[], number[], number[]];
+/** Where the road comes back over itself, gives it exactly the height it already has there. Returns where that is. */
+function shareHeights(places: number[][], headings: number[], heights: number[]): boolean[] {
+  const finder = new RoadFinder(places.map(([east, north]) => ({ east: east!, north: north! })), 20);
+  return places.map(([east, north], i) => {
+    const away = (j: number) => Math.hypot(places[j]![0]! - east!, places[j]![1]! - north!);
+    const earlier = finder.within(east! - REPEAT_M, north! - REPEAT_M, east! + REPEAT_M, north! + REPEAT_M)
+      .filter((j) => j < i - 1 && away(j) < REPEAT_M && Math.abs(Math.cos(headings[i]! - headings[j]!)) > 0.9 && Math.abs(heights[j]! - heights[i]!) < 2);
+    if (earlier.length === 0) return false;
+    const nearest = earlier.reduce((a, b) => (away(b) < away(a) ? b : a));
+    const along = (east! - places[nearest]![0]!) * Math.cos(headings[nearest]!) + (north! - places[nearest]![1]!) * Math.sin(headings[nearest]!);
+    const next = Math.max(0, nearest + Math.sign(along));
+    heights[i] = heights[nearest]! + (heights[next]! - heights[nearest]!) * Math.min(1, Math.abs(along) / SPACING_M);
+    return true;
+  });
+}
+
+/** A point on the curve (Catmull-Rom) that passes through all points. */
+function smoothPoint(points: number[][], index: number, t: number, isLoop: boolean): number[] {
+  const [p0, p1, p2, p3] = [-1, 0, 1, 2].map((k) => points[isLoop ? (index + k + points.length) % points.length : Math.min(points.length - 1, Math.max(0, index + k))]!) as [number[], number[], number[], number[]];
   return p1.map((value, axis) => {
     const [a, c, d] = [p0[axis]!, p2[axis]!, p3[axis]!];
     return 0.5 * (2 * value + (c - a) * t + (2 * a - 5 * value + 4 * c - d) * t ** 2 + (3 * value - a - 3 * c + d) * t ** 3);

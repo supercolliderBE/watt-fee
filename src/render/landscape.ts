@@ -1,20 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Mesh, MeshLambertMaterial, Object3D,
-  type IUniform, type Material, type Texture, type Vector3,
+  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshLambertMaterial,
+  type Camera, type IUniform, type Object3D, type Texture, type Vector3,
 } from "three";
-import { GRASS_FIELDS, type Place, type World } from "../world/generate.ts";
+import { GRASS_FIELDS, ROAD_WIDTH_M, type Place, type World } from "../world/generate.ts";
+import { CELL_M, TILE_CELLS, TILE_M, TILE_ROW, type LandTile } from "../world/land.ts";
+import { Crowd, makeSpots, type Spots, type View } from "./crowd.ts";
 import { bushShape, flowerShape, rockShape, treeShape, tuftShape, twigTexture } from "./plants.ts";
+import { roadMeshes, roadsideMaterial } from "./road-mesh.ts";
+import { RoadsideModels } from "./roadside.ts";
 import { extend, SPOTS } from "./shading.ts";
+import { tarmacMaterial } from "./tarmac.ts";
 
 // In Three.js, x is east, y is up and z is south.
 
 const NEAR_M = 130; // trees closer than this have all their twigs
 const MIDDLE_M = 400; // and further away than this, they are very simple
-const BLOCK_M = 140;
 const SHADOW_M = 280; // nothing further away can cast a shadow that is drawn
 const GRASS_M = 75;
-const FAR_M = 1100;
+const FAR_M = 1100; // the haze hides everything further away
+const STRETCH_M = FAR_M + 100;
+const PREPARE_M = FAR_M + 700; // the shape of the land is needed this far, because trees stand far beside the road
+const FORGET_M = 2800;
+const CHOOSE_EVERY_M = 4;
+const CHOOSE_TURN = 0.04; // radians
 
 /** The colour of meadow at a place. Land and grass both use it, so that grass has the colour of the ground below it. */
 const MEADOW = /* glsl */ `
@@ -31,42 +40,63 @@ vec3 meadow(vec3 base, vec2 p) {
 /** Leaves and blades are thin: both sides get the light that their plant gets there. */
 const SOFT_LIGHT = "normal = normalize(vNormal);\nnonPerturbedNormal = normal;";
 
-/** Land and everything that grows or lies on it. */
+/** One stretch of the road with everything beside it, ready to be drawn. */
+interface Piece {
+  group: Group;
+  spots: Map<string, Spots>;
+}
+
+/** The road, the land and everything that grows, lies or stands on it. It is made while the rider goes along. */
 export class Landscape {
   readonly group = new Group();
-  private parts: { mesh: InstancedMesh; east: number; north: number; fromM: number; toM: number }[] = [];
+  private world: World;
+  private roadside: RoadsideModels;
+  private tarmac: MeshLambertMaterial;
+  private painted = roadsideMaterial();
+  private landMaterial: MeshLambertMaterial;
+  private tiles = new Map<string, { mesh: Mesh; colors: Color[] }>();
+  private pieces = new Map<number, Piece>();
+  /** What is drawn of each kind of thing: the same kind in several shapes, for near and far away. */
+  private crowds = new Map<string, Crowd[]>();
   private time: IUniform<number> = { value: 0 };
+  private chosen: View | undefined;
+  private color = new Color();
 
-  constructor(world: World, grain: Texture) {
-    const land = landMesh(world.land, grain);
-    this.group.add(land.mesh);
+  constructor(world: World, grain: Texture, routeName: string) {
+    this.world = world;
+    this.roadside = new RoadsideModels(ROAD_WIDTH_M, routeName);
+    this.tarmac = tarmacMaterial(ROAD_WIDTH_M, world.road.isLoop ? world.road.lengthM : 1e9, grain);
+    this.landMaterial = landMaterial(grain);
 
     // Shadows come from the simplest form of a tree. Leaves get no shadows themselves: that would be slow, and
     // too dark. Their light depends on where in the crown they are.
     const unseen = new MeshLambertMaterial({ colorWrite: false, depthWrite: false });
     const leaves = extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, map: twigTexture(), alphaTest: 0.4, alphaToCoverage: true }), {}, {}, { normal_fragment_begin: SOFT_LIGHT });
+    const casts = { casts: true, onlyInView: false };
     for (const kind of ["spruce", "pine", "oak", "birch"] as const) {
-      const all = world.trees.filter((tree) => tree.kind === kind);
       // Two forms of each kind, so that neighbours differ.
       for (const form of [0, 1]) {
-        const trees = all.filter((_, i) => i % 2 === form);
-        this.scatter(trees, BLOCK_M, treeShape(kind, 2, 11 + form), leaves, 0, NEAR_M, varied, "none");
-        this.scatter(trees, BLOCK_M, treeShape(kind, 1, 11 + form), leaves, NEAR_M, MIDDLE_M, varied, "none");
+        this.crowds.set(`${kind}${form}`, [
+          new Crowd(this.group, treeShape(kind, 2, 11 + form), leaves, 0, NEAR_M),
+          new Crowd(this.group, treeShape(kind, 1, 11 + form), leaves, NEAR_M, MIDDLE_M),
+          new Crowd(this.group, treeShape(kind, 0, 11), leaves, MIDDLE_M, FAR_M),
+          new Crowd(this.group, treeShape(kind, 0, 11), unseen, 0, SHADOW_M, casts),
+        ]);
       }
-      this.scatter(all, BLOCK_M, treeShape(kind, 0, 11), leaves, MIDDLE_M, FAR_M, varied, "none");
-      this.scatter(all, BLOCK_M, treeShape(kind, 0, 11), unseen, 0, SHADOW_M, undefined, "casts");
     }
-    this.scatter(world.bushes, BLOCK_M, bushShape(true, 21), leaves, 0, NEAR_M, varied, "none");
-    this.scatter(world.bushes, BLOCK_M, bushShape(false, 21), unseen, 0, NEAR_M, undefined, "casts");
-    this.scatter(world.bushes, BLOCK_M, bushShape(false, 21), leaves, NEAR_M, 500, varied, "none");
+    this.crowds.set("bush", [
+      new Crowd(this.group, bushShape(true, 21), leaves, 0, NEAR_M),
+      new Crowd(this.group, bushShape(false, 21), leaves, NEAR_M, 500),
+      new Crowd(this.group, bushShape(false, 21), unseen, 0, NEAR_M, casts),
+    ]);
     const stone = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    for (const form of [0, 1, 2]) this.scatter(world.rocks.filter((_, i) => i % 3 === form), BLOCK_M, rockShape(31 + form), stone, 0, 500, varied, "both");
+    for (const form of [0, 1, 2]) this.crowds.set(`rock${form}`, [new Crowd(this.group, rockShape(31 + form), stone, 0, 500, { casts: true, receives: true })]);
 
     // Small plants grow out of the ground as the rider comes closer, and move in the wind.
     const small = {
       common: `${MEADOW}\nuniform float time;`,
       begin_vertex: `
-        vec2 stands = instanceMatrix[3].xz;
+        vec2 stands = instanceMatrix[3].xz + modelMatrix[3].xz;
         vPlace = vec2(stands.x, -stands.y);
         transformed *= 1.0 - smoothstep(0.55, 1.0, distance(cameraPosition.xz, stands) / ${GRASS_M.toFixed(1)});
         transformed.x += 0.16 * position.y * position.y * sin(time * 1.7 + stands.x * 0.35 + stands.y * 0.2);`,
@@ -74,60 +104,141 @@ export class Landscape {
     const blades = extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { time: this.time }, small,
       { common: MEADOW, color_fragment: "diffuseColor.rgb = meadow(diffuseColor.rgb, vPlace);", normal_fragment_begin: SOFT_LIGHT });
     const petals = extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { time: this.time }, small, { normal_fragment_begin: SOFT_LIGHT });
+    this.crowds.set("tuft", [new Crowd(this.group, tuftShape(), blades, 0, GRASS_M, { receives: true })]);
+    for (const kind of ["daisy", "buttercup", "poppy", "bellflower"] as const) {
+      this.crowds.set(kind, [new Crowd(this.group, flowerShape(kind), petals, 0, GRASS_M, { receives: true })]);
+    }
+  }
+
+  /** Makes what comes into sight, a little for each picture, and removes what is left behind. */
+  update(camera: Camera & { position: Vector3; aspect: number; fov: number }, elapsedS: number): void {
+    this.time.value += elapsedS;
+    const [east, north] = [camera.position.x, -camera.position.z];
+    const isNew = this.chosen === undefined || Math.hypot(camera.position.x - this.chosen.x, camera.position.z - this.chosen.z) > 500;
+    // At the start, or after a jump, everything is needed at once.
+    let hasChanged = this.makeNext(east, north);
+    while (isNew && this.makeNext(east, north)) hasChanged = true;
+
+    const [, , , , , , , , ahead0, , ahead2] = camera.matrixWorld.elements;
+    const size = Math.hypot(ahead0!, ahead2!) || 1;
+    const view: View = {
+      x: camera.position.x, z: camera.position.z, aheadX: -ahead0! / size, aheadZ: -ahead2! / size,
+      wide: Math.tan((camera.fov * Math.PI) / 360) * camera.aspect * 1.15,
+    };
+    const old = this.chosen;
+    const hasMoved = !old || Math.hypot(view.x - old.x, view.z - old.z) > CHOOSE_EVERY_M || view.wide !== old.wide
+      || Math.abs(view.aheadX * old.aheadZ - view.aheadZ * old.aheadX) > CHOOSE_TURN;
+    if (!hasMoved && !hasChanged) return;
+    this.chosen = view;
+    this.removeFar(east, north);
+    const [originX, originZ] = [Math.round(view.x / 100) * 100, Math.round(view.z / 100) * 100];
+    const pieces = [...this.pieces.values()];
+    for (const [kind, crowds] of this.crowds) {
+      const spots = pieces.flatMap((piece) => piece.spots.get(kind) ?? []);
+      for (const crowd of crowds) crowd.choose(spots, view, originX, originZ);
+    }
+  }
+
+  /** Makes the nearest thing that is missing. Returns false if there is nothing to do. */
+  private makeNext(east: number, north: number): boolean {
+    const { land, stretches } = this.world;
+    let nearest: { awayM: number; make: () => void } | undefined;
+    const consider = (awayM: number, make: () => void) => {
+      if (!nearest || awayM < nearest.awayM) nearest = { awayM, make };
+    };
+    const reach = Math.ceil(PREPARE_M / TILE_M);
+    const [middleColumn, middleRow] = [Math.floor(east / TILE_M), Math.floor(north / TILE_M)];
+    for (let column = middleColumn - reach; column <= middleColumn + reach; column++) {
+      for (let row = middleRow - reach; row <= middleRow + reach; row++) {
+        const outside = (low: number, at: number) => Math.max(0, low - at, at - low - TILE_M);
+        const awayM = Math.hypot(outside(column * TILE_M, east), outside(row * TILE_M, north));
+        if (awayM < PREPARE_M && !land.hasTile(column, row)) consider(awayM - 700, () => land.tile(column, row));
+        else if (awayM < FAR_M && !this.tiles.has(`${column} ${row}`)) consider(awayM, () => this.addTile(column, row));
+      }
+    }
+    stretches.forEach((middle, i) => {
+      const awayM = Math.hypot(middle.east - east, middle.north - north);
+      if (awayM < STRETCH_M && !this.pieces.has(i)) consider(awayM, () => this.addPiece(i));
+    });
+    nearest?.make();
+    return nearest !== undefined;
+  }
+
+  private addTile(column: number, row: number): { colors: Color[] } {
+    const key = `${column} ${row}`;
+    const known = this.tiles.get(key);
+    if (known) return known;
+    const { land } = this.world;
+    const colors: Color[] = [];
+    const mesh = landMesh(land.tile(column, row), land.lowestM, land.highestM, colors, this.landMaterial);
+    this.group.add(mesh);
+    const made = { mesh, colors };
+    this.tiles.set(key, made);
+    return made;
+  }
+
+  private addPiece(index: number): void {
+    const { world, color } = this;
+    const stretch = world.stretch(index);
+    const group = new Group();
+    for (const mesh of roadMeshes(world.road, stretch, this.tarmac, this.painted)) group.add(mesh);
+    this.roadside.addTo(group, stretch.roadside, index);
+    this.group.add(group);
+
+    const spots = new Map<string, Spots>();
+    const add = (kind: string, places: Place[], colorAt: (place: Place, color: Color) => void) => {
+      if (places.length > 0) spots.set(kind, makeSpots(places, colorAt, color));
+    };
+    const half = (places: Place[], form: number, forms: number) => places.filter((_, i) => i % forms === form);
+    for (const kind of ["spruce", "pine", "oak", "birch"] as const) {
+      const trees = stretch.trees.filter((tree) => tree.kind === kind);
+      for (const form of [0, 1]) add(`${kind}${form}`, half(trees, form, 2), varied);
+    }
+    add("bush", stretch.bushes, varied);
+    for (const form of [0, 1, 2]) add(`rock${form}`, half(stretch.rocks, form, 3), varied);
+    for (const kind of ["daisy", "buttercup", "poppy", "bellflower"] as const) add(kind, stretch.flowers.filter((flower) => flower.kind === kind), () => {});
     const tufts: Place[] = [];
-    for (let i = 0; i < world.grass.length; i += GRASS_FIELDS) {
-      const [east, north, height, sizeM, turn] = world.grass.subarray(i, i + GRASS_FIELDS) as unknown as [number, number, number, number, number];
+    for (let i = 0; i < stretch.grass.length; i += GRASS_FIELDS) {
+      const [east, north, height, sizeM, turn] = stretch.grass.subarray(i, i + GRASS_FIELDS) as unknown as [number, number, number, number, number];
       tufts.push({ east, north, height, sizeM, turn });
     }
-    this.scatter(tufts, 40, tuftShape(), blades, 0, GRASS_M, land.colorAt, "receives");
-    for (const kind of ["daisy", "buttercup", "poppy", "bellflower"] as const) {
-      this.scatter(world.flowers.filter((flower) => flower.kind === kind), 80, flowerShape(kind), petals, 0, GRASS_M, undefined, "receives");
-    }
+    add("tuft", tufts, this.landColorAt);
+    this.pieces.set(index, { group, spots });
   }
 
-  /** Shows only what is near enough to be seen. */
-  update(camera: Vector3, elapsedS: number): void {
-    this.time.value += elapsedS;
-    for (const { mesh, east, north, fromM, toM } of this.parts) {
-      const distanceM = Math.hypot(camera.x - east, -camera.z - north);
-      mesh.visible = distanceM >= fromM && distanceM < toM;
-    }
-  }
+  /** The colour between the four corners around a place, so that grass has the colour of the land below it. */
+  private landColorAt = ({ east, north }: Place, color: Color): void => {
+    const [tileColumn, tileRow] = [Math.floor(east / TILE_M), Math.floor(north / TILE_M)];
+    const { colors } = this.addTile(tileColumn, tileRow);
+    const [x, y] = [east / CELL_M - tileColumn * TILE_CELLS, north / CELL_M - tileRow * TILE_CELLS];
+    const [column, row] = [Math.min(TILE_CELLS - 1, Math.floor(x)), Math.min(TILE_CELLS - 1, Math.floor(y))];
+    const corner = (c: number, r: number) => colors[(row + r) * (TILE_CELLS + 1) + column + c]!;
+    color.copy(corner(0, 0)).lerp(corner(1, 0), x - column);
+    color.lerp(corner(0, 1).clone().lerp(corner(1, 1), x - column), y - row);
+  };
 
-  /** Puts a shape at many places, in square blocks that can be shown and hidden. */
-  private scatter(
-    places: Place[], blockM: number, shape: BufferGeometry, material: Material, fromM: number, toM: number,
-    colorAt: ((place: Place, color: Color) => void) | undefined, shadows: "none" | "casts" | "receives" | "both",
-  ): void {
-    const blocks = new Map<string, Place[]>();
-    for (const place of places) {
-      const key = `${Math.floor(place.east / blockM)} ${Math.floor(place.north / blockM)}`;
-      const block = blocks.get(key);
-      if (block) block.push(place);
-      else blocks.set(key, [place]);
-    }
-    const half = blockM / 2;
-    const [object, color] = [new Object3D(), new Color()];
-    for (const block of blocks.values()) {
-      const mesh = new InstancedMesh(shape, material, block.length);
-      block.forEach((place, i) => {
-        object.position.set(place.east, place.height, -place.north);
-        object.rotation.y = place.turn;
-        object.scale.setScalar(place.sizeM);
-        object.updateMatrix();
-        mesh.setMatrixAt(i, object.matrix);
-        if (colorAt) {
-          colorAt(place, color);
-          mesh.setColorAt(i, color);
-        }
+  private removeFar(east: number, north: number): void {
+    const remove = (thing: Object3D) => {
+      this.group.remove(thing);
+      thing.traverse((part) => {
+        if (!(part instanceof Mesh)) return;
+        part.geometry.dispose();
+        if ("dispose" in part && typeof part.dispose === "function") part.dispose();
+        for (const material of [part.material].flat()) if (material.map) [material.map, material].forEach((used) => used.dispose());
       });
-      mesh.castShadow = shadows === "casts" || shadows === "both";
-      mesh.receiveShadow = shadows === "receives" || shadows === "both";
-      this.group.add(mesh);
-      const [east, north] = [block[0]!.east, block[0]!.north].map((value) => Math.floor(value / blockM) * blockM + half) as [number, number];
-      // Small plants shrink by distance themselves, so their block must stay until all of it is far away.
-      this.parts.push({ mesh, east, north, fromM, toM: toM === GRASS_M ? toM + half * Math.SQRT2 : toM });
+    };
+    for (const [key, { mesh }] of this.tiles) {
+      if (Math.hypot(mesh.position.x + TILE_M / 2 - east, mesh.position.z - TILE_M / 2 + north) < FAR_M + TILE_M * 1.5) continue;
+      remove(mesh);
+      this.tiles.delete(key);
     }
+    for (const [index, { group }] of this.pieces) {
+      const middle = this.world.stretches[index]!;
+      if (Math.hypot(middle.east - east, middle.north - north) < STRETCH_M + 200) continue;
+      remove(group);
+      this.pieces.delete(index);
+    }
+    this.world.land.forget(east, north, FORGET_M);
   }
 }
 
@@ -137,51 +248,51 @@ function varied({ turn }: Place, color: Color): void {
   color.setRGB(1 + 0.14 * a + 0.09 * b, 1 + 0.14 * a, 1 + 0.12 * a - 0.08 * b);
 }
 
-function landMesh({ east, north, cellM, columns, rows, heights }: World["land"], grain: Texture) {
-  const positions: number[] = [];
-  const indices: number[] = [];
-  for (let row = 0; row < rows; row++) {
-    for (let column = 0; column < columns; column++) {
-      positions.push(east + column * cellM, heights[row * columns + column]!, -(north + row * cellM));
-      if (row === rows - 1 || column === columns - 1) continue;
-      const corner = row * columns + column;
-      // The same two triangles as in heightAt().
-      indices.push(corner, corner + 1, corner + columns, corner + 1, corner + columns + 1, corner + columns);
+const [GREEN, DRY, ROCK] = [new Color(0x74984a), new Color(0xa89a58), new Color(0x8d8578)];
+
+/** Draws one tile. Also puts the colours of its corners in `colors`, row by row from the south. */
+function landMesh({ east, north, heights }: LandTile, lowestM: number, highestM: number, colors: Color[], material: MeshLambertMaterial): Mesh {
+  const [positions, normals, indices]: [number[], number[], number[]] = [[], [], []];
+  const at = (column: number, row: number) => heights[(row + 1) * TILE_ROW + column + 1]!;
+  const dryFromM = lowestM + 15;
+  const dryOverM = Math.max(90, 0.8 * (highestM - lowestM));
+  const row1 = TILE_CELLS + 1;
+  for (let row = 0; row <= TILE_CELLS; row++) {
+    for (let column = 0; column <= TILE_CELLS; column++) {
+      const height = at(column, row);
+      positions.push(column * CELL_M, height, -row * CELL_M);
+      const [x, z] = [at(column - 1, row) - at(column + 1, row), at(column, row + 1) - at(column, row - 1)];
+      const size = Math.hypot(x, 2 * CELL_M, z);
+      normals.push(x / size, (2 * CELL_M) / size, z / size);
+      // Steep land is rock, high land is dry grass, and the rest is green.
+      colors.push(GREEN.clone()
+        .lerp(DRY, Math.min(1, Math.max(0, (height - dryFromM) / dryOverM)))
+        .lerp(ROCK, Math.min(1, Math.max(0, (0.93 - (2 * CELL_M) / size) / 0.08))));
+      if (row === TILE_CELLS || column === TILE_CELLS) continue;
+      const corner = row * row1 + column;
+      // The same two triangles as in Land.heightAt().
+      indices.push(corner, corner + 1, corner + row1, corner + 1, corner + row1 + 1, corner + row1);
     }
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-
-  // Steep land is rock, high land is dry grass, and the rest is green.
-  const [green, dry, rock] = [new Color(0x74984a), new Color(0xa89a58), new Color(0x8d8578)];
-  const lowest = heights.reduce((a, b) => Math.min(a, b));
-  const normals = geometry.getAttribute("normal");
-  const colors = Array.from(heights, (height, i) => green.clone()
-    .lerp(dry, Math.min(1, Math.max(0, (height - lowest - 25) / 90)))
-    .lerp(rock, Math.min(1, Math.max(0, (0.93 - normals.getY(i)) / 0.08))));
+  geometry.setAttribute("normal", new Float32BufferAttribute(normals, 3));
   geometry.setAttribute("color", new Float32BufferAttribute(colors.flatMap((color) => color.toArray()), 3));
+  geometry.setIndex(indices);
+  const mesh = new Mesh(geometry, material);
+  mesh.position.set(east, 0, -north);
+  mesh.receiveShadow = true;
+  return mesh;
+}
 
-  const material = extend(new MeshLambertMaterial({ vertexColors: true }), { grain: { value: grain } }, {
+function landMaterial(grain: Texture): MeshLambertMaterial {
+  return extend(new MeshLambertMaterial({ vertexColors: true }), { grain: { value: grain } }, {
     common: "varying vec2 vPlace;",
-    begin_vertex: "vPlace = vec2(position.x, -position.z);",
+    begin_vertex: "vPlace = vec2(position.x + modelMatrix[3].x, -position.z - modelMatrix[3].z);",
   }, {
     common: `uniform sampler2D grain;\n${MEADOW}`,
     color_fragment: `
       diffuseColor.rgb = meadow(diffuseColor.rgb, vPlace);
       diffuseColor.rgb *= 1.0 + 1.1 * (texture2D(grain, vPlace / 9.0).r - 0.5) + 0.9 * (texture2D(grain, vPlace.yx / 31.0).r - 0.5) + 0.1 * spots(vPlace / 0.7);`,
   });
-  const mesh = new Mesh(geometry, material);
-  mesh.receiveShadow = true;
-
-  /** The colour between the four corners around a place. */
-  const colorAt = (place: Place, color: Color) => {
-    const [x, y] = [(place.east - east) / cellM, (place.north - north) / cellM];
-    const [column, row] = [Math.floor(x), Math.floor(y)];
-    const corner = (c: number, r: number) => colors[(row + r) * columns + column + c]!;
-    color.copy(corner(0, 0)).lerp(corner(1, 0), x - column);
-    color.lerp(corner(0, 1).clone().lerp(corner(1, 1), x - column), y - row);
-  };
-  return { mesh, colorAt };
 }

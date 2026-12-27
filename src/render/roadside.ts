@@ -13,22 +13,31 @@ const YELLOW = "#f2b632";
 const DARK = "#1c2733";
 const FONT = "800 100px system-ui, sans-serif";
 
-/** Everything people have built beside the road. */
-export function roadsideGroup({ arch, signs, fences, houses }: Roadside, roadWidthM: number, routeName: string): Group {
-  const group = new Group();
-  const add = (model: Object3D, { east, north, height }: Post, turn: number) => {
-    model.position.set(east, height, -north);
-    model.rotation.y = turn;
-    group.add(model);
-  };
-  add(archModel(roadWidthM, routeName), arch, arch.turn);
-  for (const place of signs) add(signModel(place.sign), place, place.turn);
-  const walls = houseMaterial();
-  houses.forEach((house, i) => add(new Mesh(houseShape(house.kind, house.height - house.lowestM + 0.5, i), walls), house, house.turn));
-  const wood = new MeshLambertMaterial();
-  for (const posts of fences) group.add(fenceModel(posts, wood));
-  group.traverse((part) => (part.castShadow = part.receiveShadow = true));
-  return group;
+/** Draws everything people have built beside the road. */
+export class RoadsideModels {
+  private walls = houseMaterial();
+  private wood = new MeshLambertMaterial();
+  private roadWidthM: number;
+  private routeName: string;
+
+  constructor(roadWidthM: number, routeName: string) {
+    this.roadWidthM = roadWidthM;
+    this.routeName = routeName;
+  }
+
+  /** `index` is that of the stretch, and decides what its houses look like. */
+  addTo(group: Group, { arches, signs, fences, houses }: Roadside, index: number): void {
+    const add = (model: Object3D, { east, north, height }: Post, turn: number) => {
+      model.position.set(east, height, -north);
+      model.rotation.y = turn;
+      model.traverse((part) => (part.castShadow = part.receiveShadow = true));
+      group.add(model);
+    };
+    for (const arch of arches) add(archModel(this.roadWidthM, arch.text, this.routeName), arch, arch.turn);
+    for (const place of signs) add(signModel(place.sign), place, place.turn);
+    houses.forEach((house, i) => add(new Mesh(houseShape(house.kind, house.height - house.lowestM + 0.5, Math.floor(index / 4) + i), this.walls), house, house.turn));
+    for (const posts of fences) add(fenceModel(posts, this.wood), posts[0]!, 0);
+  }
 }
 
 /** A picture made with the browser's own drawing tools. */
@@ -45,14 +54,14 @@ function picture(width: number, height: number, draw: (pen: CanvasRenderingConte
   return new MeshLambertMaterial({ map });
 }
 
-function write(pen: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, color: string): void {
+function write(pen: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, color: string, widest?: number): void {
   pen.font = FONT.replace("100", String(size));
   pen.fillStyle = color;
-  pen.fillText(text, x, y);
+  pen.fillText(text, x, y, widest);
 }
 
 /** An inflated arch with a banner, and a chequered line on the road below it. */
-function archModel(roadWidthM: number, routeName: string): Group {
+function archModel(roadWidthM: number, title: string, routeName: string): Group {
   const group = new Group();
   const [reach, top] = [roadWidthM / 2 + 1.5, 5.7];
   const rounded = (value: number) => Math.sign(value) * Math.abs(value) ** 0.4;
@@ -72,8 +81,8 @@ function archModel(roadWidthM: number, routeName: string): Group {
     pen.fillStyle = DARK;
     pen.fillRect(0, 0, 1536, 256);
     for (const x of [0, 1408]) checks(pen, x, 0, 32, 4, 8);
-    write(pen, "START / FINISH", 768, 104, 132, "#ffffff");
-    write(pen, routeName, 768, 208, 62, YELLOW);
+    write(pen, title, 768, 104, 132, "#ffffff");
+    write(pen, routeName, 768, 208, 62, YELLOW, 1180);
   });
   const plain = new MeshLambertMaterial({ color: DARK });
   const banner = new Mesh(new BoxGeometry(1.06, 1.25, 7.5), [text, text, plain, plain, plain, plain]);
@@ -139,7 +148,7 @@ function signModel(sign: Sign): Group {
   return group;
 }
 
-/** Posts with two rails between them. */
+/** Posts with two rails between them. The first post is at 0. */
 function fenceModel(posts: Post[], wood: MeshLambertMaterial): InstancedMesh {
   const random = randomNumbers(Math.round(posts[0]!.east * 10) >>> 0);
   const mesh = new InstancedMesh(new BoxGeometry(1, 1, 1), wood, posts.length * 3 - 2);
@@ -150,15 +159,18 @@ function fenceModel(posts: Post[], wood: MeshLambertMaterial): InstancedMesh {
     mesh.setMatrixAt(count, part.matrix);
     mesh.setColorAt(count++, color.set(0x9c8464).multiplyScalar(0.8 + 0.35 * random()));
   };
-  posts.forEach(({ east, north, height }, i) => {
-    const place = new Vector3(east, height, -north);
+  const first = posts[0]!;
+  const placeOf = ({ east, north, height }: Post) => new Vector3(east - first.east, height - first.height, first.north - north);
+  posts.forEach((post, i) => {
+    const { east, north } = post;
+    const place = placeOf(post);
     const next = posts[i + 1];
-    part.position.copy(place).setY(height + 0.45);
+    part.position.copy(place).setY(place.y + 0.45);
     part.rotation.set((random() - 0.5) * 0.08, next ? Math.atan2(next.north - north, next.east - east) : part.rotation.y, (random() - 0.5) * 0.08);
     part.scale.set(0.13, 1.5, 0.13);
     put();
     if (!next) return;
-    const nextPlace = new Vector3(next.east, next.height, -next.north);
+    const nextPlace = placeOf(next);
     for (const up of [0.55, 0.98]) {
       const [from, to] = [place, nextPlace].map((p) => p.clone().setY(p.y + up + (random() - 0.5) * 0.06)) as [Vector3, Vector3];
       part.position.copy(from).add(to).multiplyScalar(0.5);

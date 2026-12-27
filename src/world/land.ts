@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { RoadFinder } from "../core/route/road-finder.ts";
+import type { Road } from "../core/route/route.ts";
+import { noise } from "./random.ts";
+
+/** A square of land. Its heights go row by row from the south, with one extra row and column on each side. */
+export interface LandTile {
+  /** The corner with the lowest east and north. */
+  east: number;
+  north: number;
+  heights: Float32Array;
+}
+
+export const CELL_M = 10;
+export const TILE_CELLS = 50;
+export const TILE_M = CELL_M * TILE_CELLS;
+/** Numbers in one row of heights. */
+export const TILE_ROW = TILE_CELLS + 3;
+
+const SHELF_M = 18; // flat land beside the road; wider than a cell, so that no slope cuts through the road
+const BLEND_M = 60;
+const BELOW_ROAD_M = 0.3;
+const REACH_M = 900; // the road further away has no influence on the land
+const REST_WEIGHT = 1 / 700 ** 3; // of the average height, for land that is far from any road
+const ANOTHER_ROAD_M = 60; // along the road; less is the same piece of road
+const MOST_HILLS_M = 45;
+
+/** A sample of the road, prepared for working out many heights. */
+interface Influence { east: number; north: number; height: number; dx: number; dy: number; up: number; steepness: number }
+
+/** The shape of the land around a road. Each height depends only on its place, so that all tiles fit together. */
+export class Land {
+  readonly lowestM: number;
+  readonly highestM: number;
+  private averageM: number;
+  private road: Road;
+  private seed: number;
+  private finder: RoadFinder;
+  /** 1 if the inside of a loop is on the left, and -1 if it is on the right. */
+  private inside: number;
+  private tiles = new Map<string, LandTile>();
+
+  constructor(road: Road, seed: number) {
+    this.road = road;
+    this.seed = seed;
+    this.finder = new RoadFinder(road.drawn, 100);
+    const heights = road.samples.map(({ height }) => height);
+    this.lowestM = heights.reduce((a, b) => Math.min(a, b));
+    this.highestM = heights.reduce((a, b) => Math.max(a, b));
+    this.averageM = heights.reduce((a, b) => a + b) / heights.length;
+    const area = road.samples.reduce((sum, a, i, all) => {
+      const b = all[(i + 1) % all.length]!;
+      return sum + a.east * b.north - b.east * a.north;
+    }, 0);
+    this.inside = area >= 0 ? 1 : -1;
+  }
+
+  hasTile(column: number, row: number): boolean {
+    return this.tiles.has(`${column} ${row}`);
+  }
+
+  /** Tiles are counted from the start of the road, to the east and the north. */
+  tile(column: number, row: number): LandTile {
+    const key = `${column} ${row}`;
+    let tile = this.tiles.get(key);
+    if (!tile) this.tiles.set(key, (tile = this.makeTile(column * TILE_M, row * TILE_M)));
+    return tile;
+  }
+
+  /** The height of the land as it is drawn: each cell is two flat triangles. */
+  heightAt(east: number, north: number): number {
+    const tile = this.tile(Math.floor(east / TILE_M), Math.floor(north / TILE_M));
+    const [x, y] = [(east - tile.east) / CELL_M, (north - tile.north) / CELL_M];
+    const [column, row] = [Math.min(TILE_CELLS - 1, Math.floor(x)), Math.min(TILE_CELLS - 1, Math.floor(y))];
+    const [u, v] = [x - column, y - row];
+    const corner = (c: number, r: number) => tile.heights[(row + r + 1) * TILE_ROW + column + c + 1]!;
+    return u + v <= 1
+      ? corner(0, 0) + (corner(1, 0) - corner(0, 0)) * u + (corner(0, 1) - corner(0, 0)) * v
+      : corner(1, 1) + (corner(0, 1) - corner(1, 1)) * (1 - u) + (corner(1, 0) - corner(1, 1)) * (1 - v);
+  }
+
+  /** Forgets what is far away. It comes back exactly the same when it is needed. */
+  forget(east: number, north: number, beyondM: number): void {
+    for (const [key, tile] of this.tiles) {
+      if (Math.hypot(tile.east + TILE_M / 2 - east, tile.north + TILE_M / 2 - north) > beyondM) this.tiles.delete(key);
+    }
+  }
+
+  private makeTile(east: number, north: number): LandTile {
+    const around = (metres: number) => this.finder.within(east - metres, north - metres, east + TILE_M + metres, north + TILE_M + metres);
+    const near = around(SHELF_M + BLEND_M + 2 * CELL_M);
+    const wide = around(REACH_M).filter((i) => i % 4 === 0).map((i): Influence => {
+      const { east: x, north: y, height, heading, gradientPercent } = this.road.drawn[i]!;
+      // Up is towards the inside of a loop. Elsewhere it is on the left of a climb, also for a ride coming down it.
+      const up = this.road.isLoop ? this.inside : Math.max(-1, Math.min(1, gradientPercent / 2));
+      return { east: x, north: y, height, dx: Math.cos(heading), dy: Math.sin(heading), up, steepness: Math.abs(gradientPercent) };
+    });
+    const heights = new Float32Array(TILE_ROW ** 2);
+    for (let row = 0; row < TILE_ROW; row++) {
+      for (let column = 0; column < TILE_ROW; column++) {
+        heights[row * TILE_ROW + column] = this.heightOf(east + (column - 1) * CELL_M, north + (row - 1) * CELL_M, near, wide);
+      }
+    }
+    return { east, north, heights };
+  }
+
+  private heightOf(east: number, north: number, near: number[], wide: Influence[]): number {
+    const beside = this.roadBeside(east, north, near);
+    const road = beside && beside.awayM <= SHELF_M + BLEND_M ? beside : undefined;
+    if (road && road.awayM <= SHELF_M) return road.height - BELOW_ROAD_M;
+
+    // Further away, the land follows the height of all the road around it, plus hills of its own.
+    let [sum, steepness, side, weights] = [this.averageM * REST_WEIGHT, 0, 0, REST_WEIGHT];
+    let nearest = REACH_M ** 2;
+    for (const sample of wide) {
+      const [dx, dy] = [east - sample.east, north - sample.north];
+      const squared = dx * dx + dy * dy;
+      if (squared >= REACH_M ** 2) continue;
+      nearest = Math.min(nearest, squared);
+      const base = squared + 400;
+      const weight = (1 - squared / REACH_M ** 2) ** 2 / (base * Math.sqrt(base));
+      sum += sample.height * weight;
+      steepness += sample.steepness * weight;
+      side += (sample.dx * dy - sample.dy * dx > 0 ? sample.up : -sample.up) * weight;
+      weights += weight;
+    }
+    const general = sum / weights;
+    const awayM = (road?.awayM ?? Math.sqrt(nearest)) - SHELF_M;
+    // Where the road climbs or descends, it runs along a mountain: up on one side, down on the other.
+    const mountain = Math.min(1, steepness / weights / 6) * (side / weights);
+    const slope = mountain * (mountain > 0 ? 110 * (1 - Math.exp(-awayM / 200)) : 45 * (1 - Math.exp(-awayM / 150)));
+    const hilliness = Math.min(MOST_HILLS_M, 5 + 0.45 * Math.max(0, general - this.lowestM)); // high roads get higher hills
+    const hills = (noise(this.seed, east / 260, north / 260) + 0.4 * noise(this.seed + 1, east / 90, north / 90)) * hilliness * Math.min(1, awayM / 250);
+    const part = Math.min(1, awayM / BLEND_M);
+    const smooth = part * part * (3 - 2 * part);
+    return ((road?.height ?? 0) - BELOW_ROAD_M) * (1 - smooth) + (general + slope + hills) * smooth;
+  }
+
+  /** The nearest road and its height. Between two roads, such as those of a hairpin, the height goes from one to the other. */
+  private roadBeside(east: number, north: number, near: number[]): { awayM: number; height: number } | undefined {
+    const { drawn, lengthM, isLoop } = this.road;
+    const nearest = (isAllowed: (distanceM: number) => boolean) => {
+      let [best, squared] = [-1, Infinity];
+      for (const i of near) {
+        const sample = drawn[i]!;
+        const away = (sample.east - east) ** 2 + (sample.north - north) ** 2;
+        if (away < squared && isAllowed(sample.distanceM)) [best, squared] = [i, away];
+      }
+      return best < 0 ? undefined : { distanceM: drawn[best]!.distanceM, height: drawn[best]!.height, awayM: Math.sqrt(squared) };
+    };
+    const first = nearest(() => true);
+    if (!first || first.awayM > SHELF_M + BLEND_M) return first;
+    const second = nearest((distanceM) => {
+      const along = Math.abs(distanceM - first.distanceM);
+      return (isLoop ? Math.min(along, lengthM - along) : along) > ANOTHER_ROAD_M;
+    });
+    if (!second || second.awayM > SHELF_M + BLEND_M) return first;
+    // Where two roads are close together, land may not cover the lower one.
+    if (second.awayM <= SHELF_M) return second.height < first.height ? { ...second, awayM: first.awayM } : first;
+    if (first.awayM <= SHELF_M) return first;
+    const [a, b] = [first, second].map(({ awayM }) => 1 / (awayM - SHELF_M + 0.5) ** 2) as [number, number];
+    return { awayM: first.awayM, height: (first.height * a + second.height * b) / (a + b) };
+  }
+}

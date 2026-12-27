@@ -45,6 +45,16 @@ export class BrowserStorage implements ProfileStore {
     this.saveIn("settings", { steadyPowerW: watts });
   }
 
+  /** The route that was ridden last. */
+  loadRouteId(): string | undefined {
+    const settings = this.read().settings as { routeId?: unknown } | null | undefined;
+    return typeof settings?.routeId === "string" ? settings.routeId : undefined;
+  }
+
+  saveRouteId(id: string): void {
+    this.saveIn("settings", { routeId: id });
+  }
+
   private saveIn(part: "profile" | "settings", values: Record<string, unknown>): void {
     const data = this.read();
     const known = typeof data[part] === "object" ? data[part] : {};

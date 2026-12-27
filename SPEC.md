@@ -754,9 +754,11 @@ Decided while building: hill feel starts at 50 % and is remembered on the rider'
 
 The style stays clean and slightly simplified, not realistic. The rest of the appearance stays in Milestone 9.
 
-The generator is a first version for a single loop. Still to come from 1.6, with route import in Milestone 4: sections, bridges, hairpins at different heights, and generating around the rider in a background worker.
+**Importing a ride as a route** was moved forward from Milestone 4 at the owner's request, and is built: GPX files only, saved in this browser, chosen under Choose a route. A ride of 500 m to 300 km is accepted. A road that is ridden more than once is drawn once. A ride that ends where it started becomes a loop, unless it comes back over its own road; that, and every one-way ride, stops at a finish. The world is made piece by piece around the rider, without a background worker, because each piece takes only a few milliseconds. Gradients are limited to 20 %. Still to come from 1.6: sections with their own landscape, bridges, and FIT and TCX files.
 
-**Milestone 4: training and own routes, all local.** Ride recording with heart rate, FIT export, structured workouts and plans, FTP and zones, the workout panel, ride summary and history, the rider data folder and ZIP backup, and importing a ride file as a route with an automatically built basic world (1.6). Check that an exported FIT file uploads correctly on Strava's website. Sharing works by sending someone a file, so no server is needed.
+**Sharing routes online** is what the owner wants next, with the maker's username on each route. It needs a server, so it is the first part of Milestone 6 and waits for the decisions in section 6, question 3. Usernames work as in 1.1 and 1.11: a key on the rider's computer, no account.
+
+**Milestone 4: training and own routes, all local.** Ride recording with heart rate, FIT export, structured workouts and plans, FTP and zones, the workout panel, ride summary and history, the rider data folder and ZIP backup, and the rest of importing rides (GPX import is already built, see Milestone 3). Check that an exported FIT file uploads correctly on Strava's website. Sharing works by sending someone a file, so no server is needed.
 
 **Milestone 5: desktop app.** Package the same code for macOS and Windows.
 

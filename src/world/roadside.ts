@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Elevation } from "../core/route/elevation.ts";
+import type { RoadFinder } from "../core/route/road-finder.ts";
 import type { Road } from "../core/route/route.ts";
 import type { Place } from "./generate.ts";
+import type { Land } from "./land.ts";
+import { noise, randomNumbers } from "./random.ts";
 
-/** What people have built beside the road. */
+/** What people have built beside one stretch of the road. */
 export interface Roadside {
-  /** Stands across the road; its height is that of the road. Its turn, like that of signs, is the way the rider goes. */
-  arch: Place;
+  /** They stand across the road; their height is that of the road. Their turn, like that of signs, is the way the rider goes. */
+  arches: (Place & { text: string })[];
   signs: (Place & { sign: Sign })[];
   /** Each fence is a row of posts. */
   fences: Post[][];
-  /** The long side with the door looks to the right of the turn. `lowestM` is the lowest land below it. */
-  houses: (Place & { kind: "house" | "barn"; lowestM: number })[];
+  houses: House[];
 }
+
+/** The long side with the door looks to the right of the turn. `lowestM` is the lowest land below it. */
+export type House = Place & { kind: "house" | "barn"; lowestM: number };
 
 export type Post = Pick<Place, "east" | "north" | "height">;
 
@@ -24,90 +29,157 @@ export type Sign =
   | { kind: "bend"; isLeft: boolean };
 
 const ARCH_M = 20; // ahead of the start, or the rider would begin below it and not see it
+const ONE_ARCH_M = 100; // a finish this close to the start gets no arch of its own
 const SIGN_AWAY_M = 5.2; // from the middle of the road, as are the next two
 const FENCE_AWAY_M = 7.6;
 const HOUSE_AWAY_M = 24;
 const POST_EVERY_M = 3;
-const FARMS = 8;
+const FARM_EVERY = 4; // stretches
 const FARM_TRIES = 40;
 const GARDEN_M = 27; // no fence this close to a house
 const MOST_SLOPE_M = 1.8; // between the highest and the lowest corner of a house
-const SHARP_BEND_M = 170; // radius
+const SHARP_BEND_M = 130; // radius
+const SIGNS_APART_M = 15;
 export const HOUSE_SIZES = { house: { long: 11, deep: 7.5 }, barn: { long: 15, deep: 9 } };
 
-export function buildRoadside(road: Road, random: () => number, heightAt: (east: number, north: number) => number): Roadside {
-  /** A place at a distance along the road, to the right of its middle. */
-  const beside = (distanceM: number, rightM: number): Place => {
-    const { east, north, heading } = road.at(distanceM);
-    const place = { east: east + Math.sin(heading) * rightM, north: north - Math.cos(heading) * rightM };
-    return { ...place, height: heightAt(place.east, place.north), sizeM: 1, turn: heading };
-  };
-  const isClear = ({ east, north }: Place, clearM: number) => road.samples.every((s) => Math.hypot(s.east - east, s.north - north) >= clearM);
+export class RoadsideBuilder {
+  private road: Road;
+  private seed: number;
+  private land: Land;
+  private finder: RoadFinder;
+  /** Which part of `road.drawn` belongs to a stretch. */
+  private rangeOf: (index: number) => { from: number; to: number };
+  private signs: { distanceM: number; side: number; sign: Sign }[];
+  private builtHouses = new Map<number, House[]>();
 
-  const houses: Roadside["houses"] = [];
-  const addHouse = (kind: "house" | "barn", place: Place): boolean => {
-    const { long, deep } = HOUSE_SIZES[kind];
-    const [cos, sin] = [Math.cos(place.turn), Math.sin(place.turn)];
-    const corners = [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]].map(([a, b]) => {
-      const [x, y] = [(a! * long) / 2, (b! * deep) / 2];
-      return heightAt(place.east + x * cos - y * sin, place.north + x * sin + y * cos);
-    });
-    const [lowestM, highestM] = [Math.min(...corners), Math.max(...corners)];
-    if (highestM - lowestM > MOST_SLOPE_M || !isClear(place, HOUSE_AWAY_M - 1)) return false;
-    houses.push({ ...place, kind, height: highestM + 0.15, lowestM });
-    return true;
-  };
-  for (let farm = 0; farm < FARMS; farm++) {
+  constructor(road: Road, seed: number, land: Land, finder: RoadFinder, rangeOf: (index: number) => { from: number; to: number }) {
+    this.road = road;
+    this.seed = seed;
+    this.land = land;
+    this.finder = finder;
+    this.rangeOf = rangeOf;
+    this.signs = planSigns(road);
+  }
+
+  /** On a road that the ride already used, only the signs are new. */
+  build(index: number, isOldRoad: boolean): Roadside {
+    const { road } = this;
+    const [fromM, toM] = this.metres(index);
+    const isHere = ({ distanceM }: { distanceM: number }) => distanceM >= fromM && distanceM < toM;
+    const [start, end] = [road.at(ARCH_M), road.at(road.lengthM)];
+    const endsAtStart = road.isLoop || Math.hypot(end.east - start.east, end.north - start.north) < ONE_ARCH_M;
+    const arches = endsAtStart ? [{ distanceM: ARCH_M, text: "START / FINISH" }] : [{ distanceM: ARCH_M, text: "START" }, { distanceM: road.lengthM, text: "FINISH" }];
+    return {
+      arches: arches.filter(isHere).map(({ distanceM, text }) => ({ ...this.beside(distanceM, 0), height: road.at(distanceM).height, text })),
+      signs: this.signs.filter(isHere).map(({ distanceM, side, sign }) => ({ ...this.beside(distanceM, side * SIGN_AWAY_M), sign })),
+      fences: isOldRoad ? [] : this.fences(index),
+      houses: isOldRoad ? [] : this.houses(index),
+    };
+  }
+
+  /** Some stretches have a farm: a house, and often a barn. */
+  houses(index: number): House[] {
+    const known = this.builtHouses.get(index);
+    if (known) return known;
+    const houses: House[] = [];
+    this.builtHouses.set(index, houses);
+    if (index % FARM_EVERY !== 1) return houses;
+    const random = randomNumbers(this.seed * 6133 + index * 15731);
+    const addHouse = (kind: "house" | "barn", place: Place): boolean => {
+      const { long, deep } = HOUSE_SIZES[kind];
+      const [cos, sin] = [Math.cos(place.turn), Math.sin(place.turn)];
+      const corners = [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]].map(([a, b]) => {
+        const [x, y] = [(a! * long) / 2, (b! * deep) / 2];
+        return this.land.heightAt(place.east + x * cos - y * sin, place.north + x * sin + y * cos);
+      });
+      const [lowestM, highestM] = [Math.min(...corners), Math.max(...corners)];
+      if (highestM - lowestM > MOST_SLOPE_M || !this.finder.isClear(place.east, place.north, HOUSE_AWAY_M - 1)) return false;
+      houses.push({ ...place, kind, height: highestM + 0.15, lowestM });
+      return true;
+    };
+    const [fromM, toM] = this.metres(index);
     for (let i = 0; i < FARM_TRIES; i++) {
-      const at = ((farm + 0.2 + 0.4 * random()) / FARMS) * road.lengthM;
+      const at = fromM + (toM - fromM) * random();
       const side = random() < 0.5 ? -1 : 1;
       const away = HOUSE_AWAY_M + 14 * random();
-      const place = beside(at, side * away);
+      const place = this.beside(at, side * away);
       // The front looks at the road.
       const turn = place.turn + (side === 1 ? Math.PI : 0) + (random() - 0.5) * 0.5;
       if (!addHouse("house", { ...place, turn })) continue;
-      if (random() < 0.6) addHouse("barn", { ...beside(at + 19, side * (away + 7)), turn: turn + Math.PI / 2 });
+      if (random() < 0.6) addHouse("barn", { ...this.beside(at + 19, side * (away + 7)), turn: turn + Math.PI / 2 });
       break;
     }
+    return houses;
   }
 
-  const fences: Post[][] = [];
-  for (const side of [-1, 1]) {
-    for (let at = 40 * random(); at < road.lengthM - 60; at += 60 + 220 * random()) {
-      const endM = Math.min(road.lengthM, at + 60 + 170 * random());
+  /** Every post has a fixed place on the road, so that fences go on from one stretch to the next. */
+  private fences(index: number): Post[][] {
+    const [fromM, toM] = this.metres(index);
+    const houses = [index - 1, index, index + 1].flatMap((i) => (i < 0 ? [] : this.houses(i)));
+    const fences: Post[][] = [];
+    for (const side of [-1, 1]) {
       let posts: Post[] = [];
       const finish = () => {
-        if (posts.length > 5) fences.push(posts);
+        if (posts.length > 1) fences.push(posts);
         posts = [];
       };
-      for (; at < endM; at += POST_EVERY_M) {
-        const place = beside(at, side * FENCE_AWAY_M);
-        const isFree = isClear(place, FENCE_AWAY_M - 0.6) && houses.every((h) => Math.hypot(h.east - place.east, h.north - place.north) > GARDEN_M);
+      for (let post = Math.ceil(Math.max(0, fromM) / POST_EVERY_M); ; post++) {
+        const at = post * POST_EVERY_M;
+        if (at > this.road.lengthM) break;
+        const place = this.beside(at, side * FENCE_AWAY_M);
+        const isFree = noise(this.seed + 12 + side, at / 95, 0.5) > -0.05 && this.finder.isClear(place.east, place.north, FENCE_AWAY_M - 0.6)
+          && houses.every((h) => Math.hypot(h.east - place.east, h.north - place.north) > GARDEN_M);
         if (isFree) posts.push({ east: place.east, north: place.north, height: place.height });
         else finish();
+        if (at >= toM) break; // this one is the first of the next stretch
       }
       finish();
     }
+    return fences;
   }
 
-  const signs: Roadside["signs"] = [];
-  const addSign = (distanceM: number, sign: Sign, side = 1) => signs.push({ ...beside(distanceM, side * SIGN_AWAY_M), sign });
-  for (let km = 1; km * 1000 < road.lengthM; km++) addSign(km * 1000, { kind: "distance", km });
+  private metres(index: number): [from: number, to: number] {
+    const { from, to } = this.rangeOf(index);
+    const { drawn, lengthM } = this.road;
+    return [drawn[from]!.distanceM, drawn[to]?.distanceM ?? lengthM];
+  }
+
+  /** A place at a distance along the road, to the right of its middle. */
+  private beside(distanceM: number, rightM: number): Place {
+    const { east, north, heading } = this.road.at(distanceM);
+    const place = { east: east + Math.sin(heading) * rightM, north: north - Math.cos(heading) * rightM };
+    return { ...place, height: this.land.heightAt(place.east, place.north), sizeM: 1, turn: heading };
+  }
+}
+
+function planSigns(road: Road): { distanceM: number; side: number; sign: Sign }[] {
+  const signs: ReturnType<typeof planSigns> = [];
+  const add = (distanceM: number, sign: Sign, side = 1) => {
+    if (road.isLoop || distanceM >= 0) signs.push({ distanceM: road.isLoop ? (distanceM + road.lengthM) % road.lengthM : distanceM, side, sign });
+  };
+  for (let km = 1; km * 1000 < road.lengthM; km++) add(km * 1000, { kind: "distance", km });
   for (const { startM, lengthM } of new Elevation(road).climbs) {
     const topM = startM + lengthM;
     const top = road.at(topM).height;
-    addSign(startM - 60, { kind: "climb", lengthM, percent: ((top - road.at(startM).height) / lengthM) * 100 });
-    addSign(topM, { kind: "top", heightM: top });
+    add(startM - 60, { kind: "climb", lengthM, percent: ((top - road.at(startM).height) / lengthM) * 100 });
+    add(topM, { kind: "top", heightM: top });
     let steepest = 0;
-    for (let at = topM; at < topM + road.lengthM && road.at(at).gradientPercent < 1; at += 5) steepest = Math.min(steepest, road.at(at).gradientPercent);
-    if (steepest < -4) addSign(topM + 60, { kind: "descent", percent: -steepest });
+    const endM = road.isLoop ? topM + road.lengthM : road.lengthM;
+    for (let at = topM; at < endM && road.at(at).gradientPercent < 1; at += 5) steepest = Math.min(steepest, road.at(at).gradientPercent);
+    if (steepest < -4) add(topM + 60, { kind: "descent", percent: -steepest });
   }
-  for (let at = 0; at < road.lengthM; at += 18) {
+  for (let at = road.isLoop ? 0 : 10; at < road.lengthM - 10; at += 18) {
     const turn = road.at(at + 10).heading - road.at(at - 10).heading;
     const bend = Math.atan2(Math.sin(turn), Math.cos(turn)) / 20; // 1 / radius
     // On the outside, where a rider looks.
-    if (Math.abs(bend) > 1 / SHARP_BEND_M) addSign(at, { kind: "bend", isLeft: bend > 0 }, bend > 0 ? 1 : -1);
+    if (Math.abs(bend) > 1 / SHARP_BEND_M) add(at, { kind: "bend", isLeft: bend > 0 }, bend > 0 ? 1 : -1);
   }
-
-  return { arch: { ...beside(ARCH_M, 0), height: road.at(ARCH_M).height }, signs, fences, houses };
+  // Signs that would hide each other move on a little.
+  signs.sort((a, b) => a.distanceM - b.distanceM);
+  const lastAt = new Map<number, number>();
+  for (const sign of signs) {
+    sign.distanceM = Math.min(road.lengthM - 1, Math.max(sign.distanceM, (lastAt.get(sign.side) ?? -Infinity) + SIGNS_APART_M));
+    lastAt.set(sign.side, sign.distanceM);
+  }
+  return signs;
 }

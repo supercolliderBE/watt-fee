@@ -62,10 +62,14 @@ export function showRideControls(
         </ul>
       </details>
     </div>
+    <div id="routes" class="card" hidden>
+      <div class="heading"><button id="back-from-routes">‹ Back</button><b>Routes</b></div>
+    </div>
     <div id="settings" class="card">
       <div class="stack">
         <button id="open-devices"></button>
         <button id="pretend">Try without any sensors</button>
+        <button id="open-routes">Choose a route</button>
       </div>
       <p id="feel-part"><label class="slider">Hill feel <input id="feel" type="range" min="0" max="100" step="10" /> <span id="feel-value"></span></label></p>
       <p id="steady-part"><label class="slider"><span>Your power at <span id="steady-at"></span></span> <input id="steady" type="range" min="${start.steadyPower.min}" max="${start.steadyPower.max}" step="10" /> <span id="steady-value"></span></label></p>
@@ -85,22 +89,26 @@ export function showRideControls(
   const settings = find("#settings");
   const deviceMenu = find("#devices");
   const openDevices = button("#open-devices");
-  /** Shows one of the two menus, or none. */
-  const show = (open: "settings" | "devices" | undefined) => {
+  const routeMenu = find("#routes");
+  /** Shows one of the menus, or none. */
+  const show = (open: "settings" | "devices" | "routes" | undefined) => {
+    routeMenu.hidden = open !== "routes";
     settings.hidden = open !== "settings";
     deviceMenu.hidden = open !== "devices";
     menu.setAttribute("aria-expanded", String(open !== undefined));
   };
   show("settings");
-  menu.addEventListener("click", () => show(settings.hidden && deviceMenu.hidden ? "settings" : undefined));
-  openDevices.addEventListener("click", () => {
-    show("devices");
-    button("#back").focus();
-  });
-  button("#back").addEventListener("click", () => {
-    show("settings");
-    openDevices.focus();
-  });
+  menu.addEventListener("click", () => show(settings.hidden && deviceMenu.hidden && routeMenu.hidden ? "settings" : undefined));
+  for (const [menuName, openMenu, back] of [["devices", openDevices, button("#back")], ["routes", button("#open-routes"), button("#back-from-routes")]] as const) {
+    openMenu.addEventListener("click", () => {
+      show(menuName);
+      back.focus();
+    });
+    back.addEventListener("click", () => {
+      show("settings");
+      openMenu.focus();
+    });
+  }
   let connectedBefore: DeviceKind[] = [];
 
   const slider = (id: string, value: number, unit: string, onChange: (value: number) => void) => {
@@ -144,6 +152,8 @@ export function showRideControls(
 
   return {
     setMessage,
+    /** Where the routes are shown. */
+    routeMenu,
     update(state: ControlsState): void {
       const { devices, hasHills, estimatedAt, hasStarted } = state;
       isReleased = state.isReleased;

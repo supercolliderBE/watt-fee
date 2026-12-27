@@ -58,6 +58,13 @@ test("remembers the power for estimates, beside how hills feel", () => {
   }
 });
 
+test("remembers the route that was ridden last", () => {
+  const store = new BrowserStorage(fakeStorage());
+  expect(store.loadRouteId()).toBeUndefined();
+  store.saveRouteId("abc");
+  expect(store.loadRouteId()).toBe("abc");
+});
+
 test("remembers the rider's name, which can be removed again and never blocks a ride", () => {
   const storage = fakeStorage();
   const store = new BrowserStorage(storage);

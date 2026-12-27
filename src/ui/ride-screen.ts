@@ -2,6 +2,7 @@
 import { DISPLAY_NAME } from "../core/name.ts";
 import type { Ride } from "../core/ride/ride.ts";
 import { Elevation } from "../core/route/elevation.ts";
+import type { Road } from "../core/route/route.ts";
 
 export interface RideNumbers {
   hasStarted: boolean;
@@ -34,9 +35,9 @@ export function showRideScreen(root: HTMLElement, ride: Ride, routeName: string,
   // Only while paused, when there is time to read them.
   const details = addPart(bottom, "details");
   const showLap = addNumber(details, "", { label: routeName });
-  const left = addNumber(details, "km", { label: "Left in lap" });
+  const left = addNumber(details, "km", { label: ride.road.isLoop ? "Left in lap" : "Left" });
   const climbed = addNumber(details, "m", { label: "Climbed" });
-  const climbLeft = addNumber(details, "m", { label: "Climb left in lap" });
+  const climbLeft = addNumber(details, "m", { label: ride.road.isLoop ? "Climb left in lap" : "Climb left" });
   const strip = addPart(bottom, "strip");
   const gradient = addNumber(strip, "%", { kind: "gradient" });
   const profile = addPart(strip, "profile");
@@ -45,13 +46,13 @@ export function showRideScreen(root: HTMLElement, ride: Ride, routeName: string,
 
   const { road } = ride;
   const elevation = new Elevation(road);
-  const showPosition = drawProfile(profile, road.samples.map((sample) => sample.height), road.lengthM);
+  const showPosition = drawProfile(profile, road);
   const rider = ride.riders[0]!;
 
   return ({ hasStarted, powerW, heartRateBpm, isEstimated }) => {
     const lapM = rider.position.distanceM;
     const gainedM = elevation.gainedM(rider.riddenM);
-    const lap = Math.floor(rider.riddenM / road.lengthM) + 1;
+    const lap = road.isLoop ? Math.floor(rider.riddenM / road.lengthM) + 1 : 1;
     power(whole(powerW));
     const unit = isEstimated ? "W est." : "W";
     if (powerUnit.textContent !== unit) powerUnit.textContent = unit;
@@ -69,9 +70,9 @@ export function showRideScreen(root: HTMLElement, ride: Ride, routeName: string,
     if (toTopM !== undefined) toTop((toTopM / 1000).toFixed(2));
     details.hidden = !ride.isPaused;
     showPosition(lapM / road.lengthM);
-    showLap(`Lap ${lap}`);
-    note.hidden = hasStarted && !ride.isPaused;
-    note.textContent = ride.isPaused ? "Paused" : "Start pedalling to begin";
+    showLap(road.isLoop ? `Lap ${lap}` : `${(road.lengthM / 1000).toFixed(1)} km`);
+    note.hidden = hasStarted && !ride.isPaused && !ride.isFinished;
+    note.textContent = ride.isFinished ? "Finished! Choose another route in the menu" : ride.isPaused ? "Paused" : "Start pedalling to begin";
   };
 }
 
@@ -113,14 +114,26 @@ export function distanceMarks(lengthM: number): { at: number; text: string }[] {
   return [...marks, { at: 1, text: `${lengthKm.toFixed(1)} km` }];
 }
 
-/** Draws the heights of one lap, with distances below. Returns a function that moves the rider's mark, from 0 to 1. */
-function drawProfile(parent: HTMLElement, heights: number[], lengthM: number): (part: number) => void {
+const MOST_CORNERS = 500; // more could not be seen
+
+/** The heights of a road as the corners of a shape, 100 wide and 100 high. */
+export function profileLine(road: Road): string {
+  const heights = road.samples.map(({ height }) => height);
   const lowest = heights.reduce((a, b) => Math.min(a, b));
   const highest = heights.reduce((a, b) => Math.max(a, b));
-  // From 5 to 90 of 100, so that the lowest road is still visible. The lap ends where it starts.
-  const line = [...heights, heights[0]!].map((height, i) =>
-    `${((i / heights.length) * 100).toFixed(2)},${(95 - ((height - lowest) / Math.max(1, highest - lowest)) * 85).toFixed(2)}`);
-  const points = `0,100 ${line.join(" ")} 100,100`;
+  const corners = Math.min(MOST_CORNERS, heights.length);
+  // From 5 to 90 of 100, so that the lowest road is still visible. A road with hardly any hills looks like one.
+  const line = Array.from({ length: corners + 1 }, (_, i) => {
+    const { height } = road.at((i / corners) * road.lengthM);
+    return `${((i / corners) * 100).toFixed(2)},${(95 - ((height - lowest) / Math.max(20, highest - lowest)) * 85).toFixed(2)}`;
+  });
+  return `0,100 ${line.join(" ")} 100,100`;
+}
+
+/** Draws the heights of the road, with distances below. Returns a function that moves the rider's mark, from 0 to 1. */
+function drawProfile(parent: HTMLElement, road: Road): (part: number) => void {
+  const { lengthM } = road;
+  const points = profileLine(road);
   parent.innerHTML = `
     <svg viewBox="0 0 100 100" preserveAspectRatio="none">
       <linearGradient id="ahead-shade" x2="0" y2="1"><stop offset="0" stop-color="#dfe8f5" stop-opacity="0.75" /><stop offset="1" stop-color="#8fa3bf" stop-opacity="0.25" /></linearGradient>

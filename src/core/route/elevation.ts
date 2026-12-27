@@ -5,7 +5,7 @@ const SMALLEST_CLIMB_M = 10; // less height than this is only a bump
 const DIP_M = 3; // a climb ends when the road goes down by more than this
 const FOOT_M = 1; // a climb starts once the road has risen this much, not on the flat before it
 
-/** Height gained and climbs on a looped road. Distances may be longer than one lap. */
+/** Height gained and climbs on a road. On a loop, distances may be longer than one lap. */
 export class Elevation {
   readonly climbPerLapM: number;
   /** Height gained from the start to each sample, and to the end of the lap. */
@@ -17,17 +17,18 @@ export class Elevation {
     this.road = road;
     const heights = road.samples.map((sample) => sample.height);
     const count = heights.length;
-    heights.forEach((height, i) => this.gained.push(this.gained[i]! + Math.max(0, heights[(i + 1) % count]! - height)));
-    this.climbPerLapM = this.gained[count]!;
+    const steps = road.isLoop ? count : count - 1;
+    for (let i = 0; i < steps; i++) this.gained.push(this.gained[i]! + Math.max(0, heights[(i + 1) % count]! - heights[i]!));
+    this.climbPerLapM = this.gained[steps]!;
 
-    // Go round once from the lowest point, so that no climb is cut in two by the start line.
-    const lowest = heights.indexOf(heights.reduce((a, b) => Math.min(a, b)));
+    // On a loop, go round once from the lowest point, so that no climb is cut in two by the start line.
+    const lowest = road.isLoop ? heights.indexOf(heights.reduce((a, b) => Math.min(a, b))) : 0;
     const heightAt = (i: number) => heights[(lowest + i) % count]!;
-    const spacingM = road.lengthM / count;
+    const spacingM = road.lengthM / steps;
     let [low, high] = [0, 0];
-    for (let i = 1; i <= count; i++) {
+    for (let i = 1; i <= steps; i++) {
       if (heightAt(i) > heightAt(high)) high = i;
-      const isOver = heightAt(high) - heightAt(i) > DIP_M;
+      const isOver = heightAt(high) - heightAt(i) > DIP_M || (!road.isLoop && i === steps);
       if (isOver && heightAt(high) - heightAt(low) >= SMALLEST_CLIMB_M) {
         let foot = low;
         while (heightAt(foot) < heightAt(low) + FOOT_M) foot++;
@@ -40,7 +41,7 @@ export class Elevation {
   /** Height gained after riding this far from the start. */
   gainedM(distanceM: number): number {
     const laps = Math.floor(distanceM / this.road.lengthM);
-    const exact = (distanceM / this.road.lengthM - laps) * this.road.samples.length;
+    const exact = (distanceM / this.road.lengthM - laps) * (this.gained.length - 1);
     const i = Math.floor(exact);
     const from = this.gained[i]!;
     return laps * this.climbPerLapM + from + ((this.gained[i + 1] ?? from) - from) * (exact - i);

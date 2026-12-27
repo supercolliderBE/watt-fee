@@ -3,7 +3,9 @@ import { BluetoothTrainer } from "../adapters/devices/bluetooth-trainer.ts";
 import { HeartRateMonitor } from "../adapters/devices/heart-rate-monitor.ts";
 import { SimulatedTrainer } from "../adapters/devices/simulated-trainer.ts";
 import { SpeedCadenceSensor } from "../adapters/devices/speed-cadence-sensor.ts";
+import { LARGEST_FILE_BYTES, readGpx } from "../adapters/files/gpx.ts";
 import { BrowserStorage } from "../adapters/storage/browser-storage.ts";
+import { RouteStorage } from "../adapters/storage/route-storage.ts";
 import { estimatePower, STEADY, STEADY_POWER } from "../core/estimated-power.ts";
 import { LatestValue } from "../core/latest-value.ts";
 import { LoadControl } from "../core/load-control.ts";
@@ -11,15 +13,18 @@ import { RecentAverage } from "../core/recent-average.ts";
 import { DEFAULT_HILL_FEEL, HillControl } from "../core/ride/hill-control.ts";
 import { Ride } from "../core/ride/ride.ts";
 import { FIRST_ROUTE } from "../core/route/first-route.ts";
+import type { Route } from "../core/route/route.ts";
+import { RouteProblem, routeFromTrack } from "../core/route/track.ts";
 import { DEFAULT_WEIGHT, type Sensor, type Trainer } from "../core/trainer.ts";
 import { RideView } from "../render/ride-view.ts";
 import { reasonOf } from "../ui/connect-error.ts";
 import { keepScreenOn } from "../ui/keep-screen-on.ts";
 import { askProfile } from "../ui/profile-form.ts";
 import { DEVICES, showRideControls, type DeviceKind } from "../ui/ride-controls.ts";
+import { showRouteMenu } from "../ui/route-menu.ts";
 import { showRideScreen } from "../ui/ride-screen.ts";
 import { SessionLog } from "../ui/session-log.ts";
-import { generateWorld } from "../world/generate.ts";
+import { World } from "../world/generate.ts";
 
 const LONGEST_FRAME_S = 1; // while the page is hidden nothing is drawn, and the ride waits
 const LOG_RIDE_EVERY_MS = 5000;
@@ -43,10 +48,18 @@ if (!profile) {
 document.body.replaceChildren();
 document.body.style.cssText = "margin: 0; overflow: hidden";
 
-const ride = new Ride(FIRST_ROUTE, [{ id: "me", massKg: profile.riderKg + profile.bikeKg }]);
+const routeStore = new RouteStorage();
+const ownRoutes = await routeStore.list().catch((error: unknown): Route[] => {
+  log.add(`Saved routes could not be read: ${error}`);
+  return [];
+});
+const routeId = store.loadRouteId();
+const route = ownRoutes.find(({ id }) => id === routeId) ?? FIRST_ROUTE;
+
+const ride = new Ride(route, [{ id: "me", massKg: profile.riderKg + profile.bikeKg }]);
 const rider = ride.riders[0]!;
-const view = new RideView(document.body, ride, generateWorld(ride.road, FIRST_ROUTE.seed), FIRST_ROUTE.name);
-const updateScreen = showRideScreen(document.body, ride, FIRST_ROUTE.name, profile.name);
+const view = new RideView(document.body, ride, new World(ride.road, route.seed), route.name);
+const updateScreen = showRideScreen(document.body, ride, route.name, profile.name);
 const power = new LatestValue();
 const shownPower = new RecentAverage();
 const heartRate = new LatestValue();
@@ -168,12 +181,27 @@ const controls = showRideControls(document.body, { hillFeel, steadyPowerW, stead
   },
   saveLog: () => log.save(),
 });
+showRouteMenu(controls.routeMenu, [FIRST_ROUTE], ownRoutes, route, {
+  read: async (file) => {
+    if (file.size > LARGEST_FILE_BYTES) throw new RouteProblem("This file is too large to be a normal ride.");
+    const { name, points } = readGpx(await file.text());
+    const seed = crypto.getRandomValues(new Uint16Array(1))[0]!;
+    return routeFromTrack(points, name ?? file.name.replace(/\.\w+$/, ""), crypto.randomUUID(), seed);
+  },
+  save: (made) => routeStore.save(made),
+  remove: ({ id }) => routeStore.remove(id),
+  ride: ({ id }) => {
+    trySaving(() => store.saveRouteId(id));
+    location.reload();
+  },
+  isBusy: () => hasStarted || [current.trainer, ...Object.values(sensors ?? {})].some(({ state }) => state !== "disconnected"),
+});
 const updateScreenLock = keepScreenOn(() => [current.trainer, ...Object.values(sensors ?? {})].some(({ state }) => state !== "disconnected"), (error) => log.add(`The screen may turn off: ${error}`));
 // May not complete while the page closes, so nothing relies on it.
 window.addEventListener("pagehide", () => current.load.release());
 
 window.addEventListener("keydown", (event) => {
-  if (pretend.state !== "connected") return;
+  if (pretend.state !== "connected" || event.target instanceof HTMLInputElement) return;
   if (event.key === "ArrowUp") pretend.changeRiderPower(10);
   else if (event.key === "ArrowDown") pretend.changeRiderPower(-10);
   else if (event.key === "ArrowRight") pretend.changeRiderCadence(5);
@@ -201,7 +229,7 @@ const frame = (now: number) => {
   if (hasStarted) ride.advance(elapsedS);
   const { gradientPercent } = ride.roadAt(rider);
   const hasHills = trainer.capabilities.simulation;
-  if (hasStarted && hasHills && trainer.state === "connected") hills.update(ride.isPaused ? 0 : gradientPercent, now);
+  if (hasStarted && hasHills && trainer.state === "connected") hills.update(ride.isPaused || ride.isFinished ? 0 : gradientPercent, now);
   if (hasStarted && now - loggedAt >= LOG_RIDE_EVERY_MS) {
     loggedAt = now;
     log.add(`Ride: ${rider.riddenM.toFixed(0)} m, ${(rider.speedMps * 3.6).toFixed(1)} km/h, road ${gradientPercent.toFixed(1)} %, trainer ${hills.trainerPercent} %, power ${rider.powerW?.toFixed(0) ?? "-"} W${estimatedW === undefined ? "" : " (estimated)"}`);

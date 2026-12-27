@@ -5,7 +5,8 @@ import { FIRST_ROUTE } from "../src/core/route/first-route.ts";
 import { Elevation } from "../src/core/route/elevation.ts";
 import { Road } from "../src/core/route/route.ts";
 import { LIMITS } from "../src/core/trainer.ts";
-import { generateWorld, GRASS_FIELDS, heightAt } from "../src/world/generate.ts";
+import { GRASS_FIELDS, ROAD_WIDTH_M, World } from "../src/world/generate.ts";
+import { CELL_M, TILE_CELLS, TILE_ROW } from "../src/world/land.ts";
 
 const road = new Road(FIRST_ROUTE.segments[0]!.points);
 const everyMetre = Array.from({ length: Math.floor(road.lengthM) }, (_, d) => d);
@@ -73,13 +74,25 @@ describe("heights and climbs", () => {
 });
 
 describe("the world", () => {
-  const world = generateWorld(road, 7);
+  /** All of a world at once, which the game never needs. */
+  const wholeWorld = (seed: number) => {
+    const made = new World(road, seed);
+    const stretches = made.stretches.map((_, i) => made.stretch(i));
+    const { land } = made;
+    return {
+      land,
+      trees: stretches.flatMap((s) => s.trees), bushes: stretches.flatMap((s) => s.bushes), rocks: stretches.flatMap((s) => s.rocks),
+      flowers: stretches.flatMap((s) => s.flowers), grass: stretches.map((s) => s.grass),
+      roadside: { houses: stretches.flatMap((s) => s.roadside.houses), fences: stretches.flatMap((s) => s.roadside.fences), signs: stretches.flatMap((s) => s.roadside.signs) },
+    };
+  };
+  const world = wholeWorld(7);
 
   test("land never covers the road, and stays close below it", () => {
     for (const d of everyMetre) {
       const { east, north, height, heading } = road.at(d);
       for (const side of [-3.5, 0, 3.5]) {
-        const gap = height - heightAt(world.land, east + Math.sin(heading) * side, north - Math.cos(heading) * side);
+        const gap = height - world.land.heightAt(east + Math.sin(heading) * side, north - Math.cos(heading) * side);
         expect(gap).toBeGreaterThan(0.03);
         expect(gap).toBeLessThan(0.7);
       }
@@ -95,16 +108,16 @@ describe("the world", () => {
   });
 
   test("nothing else grows or lies on the road either, and everything stands on the land", () => {
-    const tufts = Array.from({ length: world.grass.length / GRASS_FIELDS }, (_, i) => {
-      const [east, north, height] = world.grass.subarray(i * GRASS_FIELDS);
+    const tufts = world.grass.flatMap((grass) => Array.from({ length: Math.floor(grass.length / GRASS_FIELDS / 50) }, (_, i) => {
+      const [east, north, height] = grass.subarray(i * 50 * GRASS_FIELDS);
       return { east: east!, north: north!, height: height! };
-    }).filter((_, i) => i % 50 === 0);
+    }));
     for (const places of [world.bushes, world.rocks, world.flowers, tufts]) {
       expect(places.length).toBeGreaterThan(300);
       for (const { east, north, height } of places) {
         const distance = Math.min(...road.samples.map((s) => Math.hypot(s.east - east, s.north - north)));
-        expect(distance).toBeGreaterThan(world.roadWidthM / 2 + 0.5);
-        expect(Math.abs(height - heightAt(world.land, east, north))).toBeLessThan(0.01);
+        expect(distance).toBeGreaterThan(ROAD_WIDTH_M / 2 + 0.5);
+        expect(Math.abs(height - world.land.heightAt(east, north))).toBeLessThan(0.01);
       }
     }
   });
@@ -126,13 +139,26 @@ describe("the world", () => {
       expect(awayFromRoad(house)).toBeGreaterThan(20);
       for (const tree of world.trees) expect(Math.hypot(house.east - tree.east, house.north - tree.north)).toBeGreaterThan(10);
     }
-    for (const thing of [...fences.flat(), ...signs]) expect(awayFromRoad(thing)).toBeGreaterThan(world.roadWidthM / 2 + 1);
+    for (const thing of [...fences.flat(), ...signs]) expect(awayFromRoad(thing)).toBeGreaterThan(ROAD_WIDTH_M / 2 + 1);
     for (const kind of ["distance", "climb", "top", "descent", "bend"]) expect(signs.some(({ sign }) => sign.kind === kind), kind).toBe(true);
   });
 
   test("is the same every time, and different with another seed", () => {
-    expect(generateWorld(road, 7)).toEqual(world);
-    expect(generateWorld(road, 8)).not.toEqual(world);
+    // Also when it is made in another order, as for a rider who comes from the other side.
+    const again = new World(road, 7);
+    const last = again.stretches.length - 1;
+    expect(again.stretch(last)).toEqual(new World(road, 7).stretch(last));
+    expect(again.stretch(3).trees).toEqual(new World(road, 7).stretch(3).trees);
+    expect(new World(road, 8).stretch(3).trees).not.toEqual(again.stretch(3).trees);
+  });
+
+  test("squares of land fit together without a step", () => {
+    const [a, b] = [world.land.tile(0, 0), world.land.tile(1, 0)];
+    for (let row = 0; row <= TILE_CELLS; row++) {
+      const at = (row + 1) * TILE_ROW;
+      expect(a.heights[at + TILE_CELLS + 1]).toBeCloseTo(b.heights[at + 1]!, 3);
+    }
+    expect(b.east - a.east).toBe(TILE_CELLS * CELL_M);
   });
 });
 

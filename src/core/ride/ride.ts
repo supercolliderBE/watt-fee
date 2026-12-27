@@ -35,7 +35,7 @@ export class Ride {
 
   constructor(route: Route, riders: { id: string; massKg: number }[]) {
     const segment = route.segments[0]!;
-    const road = new Road(segment.points);
+    const road = new Road(segment.points, segment.isLoop);
     this.road = road;
     this.motions = riders.map(({ massKg }) => new Motion(massKg));
     this.riders = riders.map(({ id }, i) => {
@@ -43,7 +43,7 @@ export class Ride {
       return {
         id,
         get position() {
-          return { segmentId: segment.id, distanceM: motion.distanceM % road.lengthM, offsetM: 1.5 };
+          return { segmentId: segment.id, distanceM: road.isLoop ? motion.distanceM % road.lengthM : motion.distanceM, offsetM: 1.5 };
         },
         get speedMps() { return motion.speedMps; },
         get riddenM() { return motion.distanceM; },
@@ -51,15 +51,24 @@ export class Ride {
     });
   }
 
+  /** A loop never ends. Other rides end when the first rider in the list is at the end of the road. */
+  get isFinished(): boolean {
+    return !this.road.isLoop && this.riders[0]!.riddenM >= this.road.lengthM;
+  }
+
   /** Moves on by the time that really passed, in equal small steps. */
   advance(elapsedS: number): void {
     if (this.isPaused) return;
     this.leftOverS += elapsedS;
-    while (this.leftOverS >= STEP_S) {
+    while (this.leftOverS >= STEP_S && !this.isFinished) {
       this.leftOverS -= STEP_S;
       this.elapsedS += STEP_S;
       this.riders.forEach((rider, i) => {
-        this.motions[i]!.advance(STEP_S, rider.powerW ?? 0, this.roadAt(rider).gradientPercent);
+        const motion = this.motions[i]!;
+        motion.advance(STEP_S, rider.powerW ?? 0, this.roadAt(rider).gradientPercent);
+        if (this.road.isLoop || motion.distanceM < this.road.lengthM) return;
+        motion.distanceM = this.road.lengthM;
+        motion.speedMps = 0;
       });
     }
   }

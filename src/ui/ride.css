@@ -93,9 +93,21 @@ button:disabled { opacity: 0.45; cursor: default; }
 .big button { min-height: 3.4rem; padding: 0.3rem; font-size: 1.15rem; border-radius: 0.9rem; }
 .big button { box-shadow: var(--raised); }
 .big button:not(.primary) { background: var(--card); }
-#settings, #devices, #message { position: static; margin-top: 0.6rem; padding: 0.8rem; }
-#settings, #devices { max-height: 70vh; overflow-y: auto; }
+#settings, #devices, #routes, #message { position: static; margin-top: 0.6rem; padding: 0.8rem; }
+#settings, #devices, #routes { max-height: 70vh; overflow-y: auto; }
 #settings > :first-child { margin-top: 0; }
+.choice { display: grid; gap: 0.15rem; text-align: left; }
+div.choice { margin-top: 0.8rem; }
+.choice b { overflow: hidden; text-overflow: ellipsis; }
+.choice span { color: var(--soft); font-size: 0.85rem; font-weight: 400; }
+.choice svg { display: block; width: 100%; height: 1.8rem; }
+.choice polygon { fill: rgb(223 232 245 / 45%); }
+.choice[aria-current="true"] { border-color: var(--accent); }
+#routes p { line-height: 1.4; }
+#routes .message { color: var(--power); }
+#routes .message:empty { display: none; }
+.name { display: grid; gap: 0.3rem; margin-top: 0.7rem; }
+.name input { padding: 0.4rem 0.6rem; border: 1px solid var(--line); border-radius: 0.5rem; background: rgb(255 255 255 / 10%); color: var(--text); font: inherit; }
 .heading { display: flex; align-items: center; gap: 0.8rem; }
 button.primary { background: var(--green); border-color: transparent; color: #0b1a14; }
 .stack { display: grid; gap: 0.5rem; margin-top: 0.8rem; }
