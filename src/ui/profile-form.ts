@@ -28,10 +28,13 @@ export function showProfileForm(parent: HTMLElement, current: Partial<RiderProfi
   input(current.riderKg === undefined ? "name" : "riderKg").focus();
 }
 
-/** The first visit: only the questions. */
-export function askProfile(root: HTMLElement, suggestion: Partial<RiderProfile>): Promise<RiderProfile> {
+/** The first visit: only the questions, and what `addBelow` puts below them. */
+export function askProfile(root: HTMLElement, suggestion: Partial<RiderProfile>, addBelow?: (parent: HTMLElement) => void): Promise<RiderProfile> {
   document.title = DISPLAY_NAME;
   root.innerHTML = "<h1></h1><p>Welcome. A few questions before your first ride:</p><div></div>";
   root.querySelector("h1")!.textContent = DISPLAY_NAME;
-  return new Promise((resolve) => showProfileForm(root.querySelector("div")!, suggestion, resolve));
+  return new Promise((resolve) => {
+    showProfileForm(root.querySelector("div")!, suggestion, resolve);
+    addBelow?.(root);
+  });
 }

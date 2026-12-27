@@ -381,6 +381,8 @@ watt-fee/
 - **Keep secrets out.** Strava tokens never go in the folder or ZIP; the rider reconnects Strava after moving. The anonymous profile key has its own recovery file (1.1), because anyone holding it can act as that rider.
 - The folder is not encrypted and contains heart rate and location data. Tell riders this before they share or sync it.
 
+**Built in December 2026, on the owner's request:** "Save or move my data" in the menu saves everything in one JSON file (`watt-fee-data-<date>.json`, format `watt-fee-backup`): what `data.json` will have, and the rider's own routes. It can be loaded in any browser, also on the welcome page. The profile and settings of the file replace those that are there, after a question; routes and training programs are only added. It is not a ZIP, because there are no FIT files yet. When rides are recorded, the ZIP takes over, and this format must still be read.
+
 Build ZIP export and import with ride recording in Milestone 4, and the folder in the same milestone if browser testing goes well.
 
 ### Architecture

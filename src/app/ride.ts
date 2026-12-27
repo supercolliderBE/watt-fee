@@ -6,7 +6,8 @@ import { SpeedCadenceSensor } from "../adapters/devices/speed-cadence-sensor.ts"
 import { LARGEST_FILE_BYTES, readGpx } from "../adapters/files/gpx.ts";
 import { LARGEST_WORKOUT_BYTES, readWorkoutFile } from "../adapters/files/workout-file.ts";
 import { countryAt, flagAt } from "../adapters/places/country.ts";
-import { BrowserStorage } from "../adapters/storage/browser-storage.ts";
+import { BackupProblem, LARGEST_BACKUP_BYTES, readBackup, writeBackup } from "../adapters/storage/backup.ts";
+import { BrowserStorage, workoutsIn } from "../adapters/storage/browser-storage.ts";
 import { RouteStorage } from "../adapters/storage/route-storage.ts";
 import { streetMapAround } from "../adapters/terrain/street-map.ts";
 import { CoverTiles } from "../adapters/terrain/cover-tiles.ts";
@@ -14,6 +15,7 @@ import { TerrainTiles } from "../adapters/terrain/terrain-tiles.ts";
 import { estimatePower, STEADY, STEADY_POWER } from "../core/estimated-power.ts";
 import { LatestValue } from "../core/latest-value.ts";
 import { LoadControl } from "../core/load-control.ts";
+import { cleanName, isProfile } from "../core/profile.ts";
 import { RecentAverage } from "../core/recent-average.ts";
 import { DEFAULT_HILL_FEEL, HillControl } from "../core/ride/hill-control.ts";
 import { Ride } from "../core/ride/ride.ts";
@@ -25,11 +27,13 @@ import { WorkoutRun } from "../core/workout/workout-run.ts";
 import { needsFtp, WorkoutProblem, type Workout } from "../core/workout/workout.ts";
 import { RideView } from "../render/ride-view.ts";
 import { reasonOf } from "../ui/connect-error.ts";
+import { showDataMenu, type FoundData } from "../ui/data-menu.ts";
 import { keepScreenOn } from "../ui/keep-screen-on.ts";
 import { askProfile } from "../ui/profile-form.ts";
 import { DEVICES, showRideControls, type DeviceKind } from "../ui/ride-controls.ts";
 import { showRouteMenu } from "../ui/route-menu.ts";
-import { showRideScreen } from "../ui/ride-screen.ts";
+import { addPart, showRideScreen } from "../ui/ride-screen.ts";
+import { saveFile } from "../ui/save-file.ts";
 import { SessionLog } from "../ui/session-log.ts";
 import { cleanWorkoutName, showWorkoutMenu } from "../ui/workout-menu.ts";
 import { showWorkoutPanel } from "../ui/workout-panel.ts";
@@ -51,16 +55,36 @@ const trySaving = (save: () => void) => {
   }
 };
 const log = new SessionLog();
+const routeStore = new RouteStorage();
+
+/** Reads a file with everything that was saved in another browser. */
+const readData = async (file: File): Promise<FoundData> => {
+  if (file.size > LARGEST_BACKUP_BYTES) throw new BackupProblem("This file is too large to be saved data from this game.");
+  const { data, routes } = readBackup(await file.text());
+  const found = isProfile(data.profile) ? data.profile : undefined;
+  return {
+    name: cleanName(found?.name), riderKg: found?.riderKg, routes: routes.length, workouts: workoutsIn(data).length,
+    load: async () => {
+      // The routes go first: if there is no room for them, the settings here stay as they are.
+      for (const saved of routes) await routeStore.save(saved);
+      store.addAll(data);
+      location.reload();
+    },
+  };
+};
+
 let profile = store.load();
 if (!profile) {
-  const answers = await askProfile(document.body, { bikeKg: DEFAULT_WEIGHT.bikeKg });
+  const answers = await askProfile(document.body, { bikeKg: DEFAULT_WEIGHT.bikeKg }, (page) => {
+    addPart(page, "", "p").textContent = "Been here before, on another computer or in another browser?";
+    showDataMenu(page, { read: readData, isBusy: () => false });
+  });
   trySaving(() => store.save(answers));
   profile = answers;
 }
 document.body.replaceChildren();
 document.body.style.cssText = "margin: 0; overflow: hidden";
 
-const routeStore = new RouteStorage();
 const ownRoutes = await routeStore.list().catch((error: unknown): Route[] => {
   log.add(`Saved routes could not be read: ${error}`);
   return [];
@@ -244,6 +268,7 @@ const controls = showRideControls(document.body, { hillFeel, steadyPowerW, stead
   saveLog: () => log.save(),
   openRoutes: () => showAllRoutes(),
   openWorkouts: () => showWorkouts(),
+  openData: () => showData(),
 });
 const openRoutes = () => {
   showAllRoutes();
@@ -292,6 +317,7 @@ const showWorkouts = showWorkoutMenu(controls.workoutMenu, workouts, route.name,
   stop: stopProgram,
   chooseRoute: openRoutes,
 });
+const isBusy = () => hasStarted || [current.trainer, ...Object.values(sensors ?? {})].some(({ state }) => state !== "disconnected");
 const showAllRoutes = showRouteMenu(controls.routeMenu, [DEFAULT_ROUTE, ...FAMOUS_ROUTES.filter((famous) => famous !== DEFAULT_ROUTE)], ownRoutes, COLLECTIONS, route, {
   read: async (file) => {
     if (file.size > LARGEST_FILE_BYTES) throw new RouteProblem("This file is too large to be a normal ride.");
@@ -309,7 +335,13 @@ const showAllRoutes = showRouteMenu(controls.routeMenu, [DEFAULT_ROUTE, ...FAMOU
     trySaving(() => store.saveRouteId(id));
     location.reload();
   },
-  isBusy: () => hasStarted || [current.trainer, ...Object.values(sensors ?? {})].some(({ state }) => state !== "disconnected"),
+  isBusy,
+});
+const showData = showDataMenu(controls.dataMenu, {
+  // Asks for the routes again, so that a problem is told to the rider and no routes are missing without a word.
+  save: async () => saveFile(`watt-fee-data-${new Date().toISOString().slice(0, 10)}.json`, writeBackup({ data: store.loadAll(), routes: await routeStore.list() }), "application/json"),
+  read: readData,
+  isBusy,
 });
 if (route.location && !ground) controls.setMessage("The real hills could not be loaded, so the land is made up. Check the internet connection and reload the page to try again.");
 const updateScreenLock = keepScreenOn(() => [current.trainer, ...Object.values(sensors ?? {})].some(({ state }) => state !== "disconnected"), (error) => log.add(`The screen may turn off: ${error}`));

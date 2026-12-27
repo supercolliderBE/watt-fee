@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { saveFile } from "./save-file.ts";
 
 const MAX_LINES = 100_000; // more than 2 hours
 
@@ -13,10 +14,6 @@ export class SessionLog {
 
   /** Saves it as a file in the rider's downloads folder. */
   save(): void {
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([this.lines.join("\n") + "\n"], { type: "text/plain" }));
-    link.download = `watt-fee-log-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-")}.txt`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+    saveFile(`watt-fee-log-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-")}.txt`, this.lines.join("\n") + "\n", "text/plain");
   }
 }

@@ -6,6 +6,11 @@ import { cleanName, isProfile, type ProfileStore, type RiderProfile } from "../.
 const KEY = "watt-fee.data";
 const FORMAT_VERSION = 1;
 
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The training programs in saved data. A newer version of the app may have saved something else as well. */
+export const workoutsIn = ({ workouts }: Record<string, unknown>): Workout[] => (Array.isArray(workouts) ? workouts.filter(isWorkout) : []);
+
 /** Keeps the rider's settings in this browser, in the form that data.json will have (SPEC.md section 2). */
 export class BrowserStorage implements ProfileStore {
   private storage: Pick<Storage, "getItem" | "setItem">;
@@ -67,7 +72,7 @@ export class BrowserStorage implements ProfileStore {
   }
 
   loadWorkouts(): Workout[] {
-    return this.savedWorkouts().filter(isWorkout); // a newer version of the app may have saved something else
+    return workoutsIn(this.read());
   }
 
   saveWorkout(workout: Workout): void {
@@ -86,6 +91,25 @@ export class BrowserStorage implements ProfileStore {
 
   saveWorkoutId(id: string | undefined): void {
     this.saveIn("settings", { workoutId: id });
+  }
+
+  /** Everything, also what this version does not know. */
+  loadAll(): Record<string, unknown> {
+    return this.read();
+  }
+
+  /** Adds what was saved in another browser. Its profile and settings win. No training program is lost, and none is added twice. */
+  addAll(other: Record<string, unknown>): void {
+    const here = this.read();
+    const known = this.savedWorkouts();
+    const isNew = ({ id }: Workout) => !known.some((saved) => (saved as Workout | null)?.id === id);
+    const both = (part: unknown, otherPart: unknown) => ({ ...(isObject(part) ? part : {}), ...(isObject(otherPart) ? otherPart : {}) });
+    this.write({
+      ...other,
+      profile: both(here.profile, isProfile(other.profile) ? other.profile : undefined),
+      settings: both(here.settings, other.settings),
+      workouts: [...known, ...workoutsIn(other).filter(isNew)],
+    });
   }
 
   private savedWorkouts(): unknown[] {

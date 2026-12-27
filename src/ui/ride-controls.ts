@@ -29,6 +29,8 @@ interface Actions {
   openRoutes(): void;
   /** The same for the menu with training programs. */
   openWorkouts(): void;
+  /** And for the menu that saves and loads everything. */
+  openData(): void;
 }
 
 export interface ControlsState {
@@ -77,6 +79,9 @@ export function showRideControls(
     <div id="workouts" class="card" hidden>
       <div class="heading"><button id="back-from-workouts">‹ Back</button><b>Training programs</b></div>
     </div>
+    <div id="data" class="card" hidden>
+      <div class="heading"><button id="back-from-data">‹ Back</button><b>My data</b></div>
+    </div>
     <div id="credits" class="card" hidden>
       <div class="heading"><button id="back-from-credits">‹ Back</button><b>Credits</b></div>
       ${CREDITS}
@@ -92,6 +97,7 @@ export function showRideControls(
       <p id="steady-part"><label class="slider"><span>Your power at <span id="steady-at"></span></span> <input id="steady" type="range" min="${start.steadyPower.min}" max="${start.steadyPower.max}" step="10" /> <span id="steady-value"></span></label></p>
       <div class="stack">
         <button id="change-rider">User settings</button>
+        <button id="open-data">Save or move my data</button>
         <button id="save-log">Save the log</button>
         <button id="open-credits">Credits</button>
       </div>
@@ -109,10 +115,12 @@ export function showRideControls(
   const openDevices = button("#open-devices");
   const routeMenu = find("#routes");
   const workoutMenu = find("#workouts");
+  const dataMenu = find("#data");
   const credits = find("#credits");
   /** Shows one of the menus, or none. */
-  const show = (open: "settings" | "devices" | "routes" | "workouts" | "credits" | undefined) => {
+  const show = (open: "settings" | "devices" | "routes" | "workouts" | "data" | "credits" | undefined) => {
     credits.hidden = open !== "credits";
+    dataMenu.hidden = open !== "data";
     routeMenu.hidden = open !== "routes";
     workoutMenu.hidden = open !== "workouts";
     settings.hidden = open !== "settings";
@@ -120,11 +128,12 @@ export function showRideControls(
     menu.setAttribute("aria-expanded", String(open !== undefined));
   };
   show("settings");
-  menu.addEventListener("click", () => show(settings.hidden && deviceMenu.hidden && routeMenu.hidden && workoutMenu.hidden && credits.hidden ? "settings" : undefined));
-  for (const [menuName, openMenu, back] of [["devices", openDevices, button("#back")], ["routes", button("#open-routes"), button("#back-from-routes")], ["workouts", button("#open-workouts"), button("#back-from-workouts")], ["credits", button("#open-credits"), button("#back-from-credits")]] as const) {
+  menu.addEventListener("click", () => show(settings.hidden && deviceMenu.hidden && routeMenu.hidden && workoutMenu.hidden && dataMenu.hidden && credits.hidden ? "settings" : undefined));
+  for (const [menuName, openMenu, back] of [["devices", openDevices, button("#back")], ["routes", button("#open-routes"), button("#back-from-routes")], ["workouts", button("#open-workouts"), button("#back-from-workouts")], ["data", button("#open-data"), button("#back-from-data")], ["credits", button("#open-credits"), button("#back-from-credits")]] as const) {
     openMenu.addEventListener("click", () => {
       if (menuName === "routes") actions.openRoutes();
       if (menuName === "workouts") actions.openWorkouts();
+      if (menuName === "data") actions.openData();
       show(menuName);
       back.focus();
     });
@@ -180,6 +189,8 @@ export function showRideControls(
     routeMenu,
     /** Where the training programs are shown. */
     workoutMenu,
+    /** Where everything is saved and loaded. */
+    dataMenu,
     show,
     update(state: ControlsState): void {
       const { devices, hasHills, estimatedAt, hasStarted } = state;

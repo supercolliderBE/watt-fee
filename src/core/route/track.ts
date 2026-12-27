@@ -14,7 +14,7 @@ export class RouteProblem extends Error {}
 
 const STEP_M = 10; // between places while cleaning
 const SHORTEST_M = 500;
-const LONGEST_M = 300_000;
+export const LONGEST_M = 300_000;
 const LARGEST_GAP_M = 2000;
 const LEAST_MOVE_M = 6; // less is only the GPS wandering while the rider stands still
 const LOOP_GAP_M = 100;
