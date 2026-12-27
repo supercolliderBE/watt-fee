@@ -743,7 +743,14 @@ On the real trainer, done by the owner:
 | 3. The ride screen | The always-visible part and the elevation profile in 1.8, heart rate, pause, rider name | Built, **not yet checked on the bike**. Readable from 2 metres while pedalling |
 | 4. Full check | Fix what the earlier steps revealed; no new features | A 20 minute ride, which also completes Milestone 1, step 10 |
 
-Decided while building: hill feel starts at 50 % and is remembered on the rider's computer. The trainer's gradient changes by at most 2 % a second and starts at 0 % after every connection. The ride and its clock start with the first push on the pedals. A pause stops the clock and the rider, and takes the trainer gradually to 0 %; the ride then goes on at the same speed. On a loop, what remains is counted to the end of the lap. A climb counts from 10 m of height. The name and weights can be changed on the ride page before connecting. The owner asked for a modern look for the numbers and buttons already in step 3; the rest of the appearance stays in Milestone 9.
+Decided while building: hill feel starts at 50 % and is remembered on the rider's computer. The trainer's gradient changes by at most 2 % a second and starts at 0 % after every connection. The ride and its clock start with the first push on the pedals. A pause stops the clock and the rider, and takes the trainer gradually to 0 %; the ride then goes on at the same speed. On a loop, what remains is counted to the end of the lap. A climb counts from 10 m of height. The name and weights can be changed on the ride page before connecting. The owner asked for a modern look for the numbers and buttons already in step 3; and then to improve the graphics in small steps, before Milestone 9:
+
+1. Light and atmosphere: sunlight, shadows, sky, clouds and distant mountains. Built.
+2. Landscape: grass, plants, rocks and road surface.
+3. Rider and bike.
+4. Things to ride past: fences, signs, houses, a start and finish arch.
+
+The style stays clean and slightly simplified, not realistic. The rest of the appearance stays in Milestone 9.
 
 The generator is a first version for a single loop. Still to come from 1.6, with route import in Milestone 4: sections, bridges, hairpins at different heights, and generating around the rider in a background worker.
 

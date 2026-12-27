@@ -1,24 +1,32 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  AmbientLight, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide,
-  Float32BufferAttribute, Fog, Group, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, PerspectiveCamera, Scene,
-  TorusGeometry, WebGLRenderer, type Material,
+  BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide,
+  Float32BufferAttribute, Fog, Group, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Object3D, PCFShadowMap,
+  PerspectiveCamera, Quaternion, Scene, TorusGeometry, Vector3, WebGLRenderer, type Material,
 } from "three";
 import type { Ride, Rider } from "../core/ride/ride.ts";
 import type { Road, RoadPoint } from "../core/route/route.ts";
 import type { World } from "../world/generate.ts";
+import { HAZE, Sky, SUN_DIRECTION } from "./sky.ts";
 
 // The world uses east, north and height. In Three.js, x is east, y is up and z is south.
 
-const SKY = 0xa8d0ee;
 const VIEW_M = 1100;
+const SHADOW_M = 130; // shadows are drawn this far around a point ahead of the rider
+const SHADOW_PIXELS = 4096;
 const WHEEL_M = 0.34;
 const flat = (color: number) => new MeshLambertMaterial({ color, flatShading: true });
+
+/** How the sun looks at the world, and back. */
+const FROM_SUN_VIEW = new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(SUN_DIRECTION, new Vector3(), new Vector3(0, 1, 0)));
+const TO_SUN_VIEW = FROM_SUN_VIEW.clone().invert();
 
 /** Draws a ride. It only reads the ride and the world, and decides nothing. */
 export class RideView {
   private renderer = new WebGLRenderer({ antialias: true });
   private scene = new Scene();
+  private sky = new Sky();
+  private sun = new DirectionalLight(0xffe9c9, 3);
   private camera = new PerspectiveCamera(60, 1, 0.5, VIEW_M);
   private ride: Ride;
   private riders: { rider: Rider; model: RiderModel }[];
@@ -26,14 +34,22 @@ export class RideView {
   constructor(parent: HTMLElement, ride: Ride, world: World) {
     this.ride = ride;
     parent.append(this.renderer.domElement);
-    this.scene.background = new Color(SKY);
-    this.scene.fog = new Fog(SKY, 300, VIEW_M);
-    const sun = new DirectionalLight(0xffffff, 2.5);
-    sun.position.set(-1, 2, 1);
-    this.scene.add(sun, new AmbientLight(0xffffff, 1.2));
+    this.renderer.autoClear = false; // the sky is drawn first, and the world over it
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFShadowMap;
+    this.scene.fog = new Fog(HAZE, 250, VIEW_M);
+    const { shadow } = this.sun;
+    shadow.mapSize.set(SHADOW_PIXELS, SHADOW_PIXELS);
+    Object.assign(shadow.camera, { left: -SHADOW_M, right: SHADOW_M, bottom: -SHADOW_M, top: SHADOW_M, near: 1, far: 600 });
+    shadow.normalBias = 0.05;
+    this.sun.castShadow = true;
+    this.scene.add(this.sun, this.sun.target, new HemisphereLight(0xc4dcf5, 0x8f8a5c, 1.5));
     this.scene.add(landMesh(world.land), ...roadMeshes(ride.road, world.roadWidthM), ...treeMeshes(world.trees));
     this.riders = ride.riders.map((rider) => ({ rider, model: new RiderModel() }));
-    for (const { model } of this.riders) this.scene.add(model.group);
+    for (const { model } of this.riders) {
+      this.scene.add(model.group);
+      model.group.traverse((part) => (part.castShadow = true));
+    }
     const resize = () => {
       this.renderer.setSize(window.innerWidth, window.innerHeight);
       this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
@@ -59,7 +75,20 @@ export class RideView {
     // It looks down enough to keep the rider above the panel at the bottom of the screen.
     this.camera.position.set(behind.east, here.height + 3, -behind.north);
     this.camera.lookAt(ahead.east, here.height + 0.2 + (ahead.height - here.height) * 0.3, -ahead.north);
+    this.lightAround(road.at(followedM + SHADOW_M * 0.6));
+    this.renderer.clear();
+    this.sky.draw(this.renderer, this.camera, elapsedS);
+    this.renderer.clearDepth();
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Moves the sun along with the rider. It moves in whole shadow pixels, or the shadows' edges would shimmer. */
+  private lightAround({ east, north, height }: RoadPoint): void {
+    const pixelM = (2 * SHADOW_M) / SHADOW_PIXELS;
+    const place = new Vector3(east, height, -north).applyQuaternion(TO_SUN_VIEW);
+    place.set(Math.round(place.x / pixelM) * pixelM, Math.round(place.y / pixelM) * pixelM, place.z).applyQuaternion(FROM_SUN_VIEW);
+    this.sun.target.position.copy(place);
+    this.sun.position.copy(place).addScaledVector(SUN_DIRECTION, 300);
   }
 }
 
@@ -68,7 +97,9 @@ function mesh(positions: number[], indices: number[], material: Material): Mesh 
   geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  return new Mesh(geometry, material);
+  const made = new Mesh(geometry, material);
+  made.receiveShadow = true;
+  return made;
 }
 
 function landMesh({ east, north, cellM, columns, rows, heights }: World["land"]): Mesh {
@@ -142,6 +173,7 @@ function treeMeshes(trees: World["trees"]): InstancedMesh[] {
     place.updateMatrix();
     tops.setMatrixAt(i, place.matrix);
   });
+  for (const part of [trunks, tops]) part.castShadow = part.receiveShadow = true;
   return [trunks, tops];
 }
 
