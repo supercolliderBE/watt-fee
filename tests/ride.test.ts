@@ -144,7 +144,7 @@ describe("the world", () => {
   });
 
   test("has the snacks of its country beside the road, never on it, with room around them", () => {
-    for (const [country, kinds] of [["France", ["wine", "croissant", "cheese"]], ["Italy", ["pizza", "espresso", "gelato"]], [undefined, ["duck", "banana"]]] as const) {
+    for (const [country, kinds] of [["France", ["wine", "croissant", "cheese"]], ["Italy", ["pizza", "espresso", "gelato"]], ["Belgium", ["fries", "waffle", "beer"]], [undefined, ["duck", "banana"]]] as const) {
       const made = new World(road, 7, undefined, country);
       const stretches = made.stretches.map((_, i) => made.stretch(i));
       const treats = stretches.flatMap(({ roadside }) => roadside.treats);

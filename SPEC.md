@@ -763,7 +763,7 @@ Decided while building: hill feel starts at 50 % and is remembered on the rider'
 3. Rider and bike: a natural-looking, gender-neutral rider on a road bike, built in code without outside models. Built before 2, as the owner asked.
 4. Things to ride past: fences, signs, houses and barns, a start and finish arch (20 m after the start, so that it is in view). Built.
 
-5. A little silliness, asked for by the owner: giant snacks with eyes beside the road, about every 400 m, from the country where the route starts (France, Italy and Austria; a duck or a banana elsewhere). They are in `src/world/roadside.ts` (which and where) and `src/render/treats.ts` (how they look). Built.
+5. A little silliness, asked for by the owner: giant snacks with eyes beside the road, about every 400 m, from the country where the route starts (every country with a famous route has its own; a duck or a banana elsewhere). They are in `src/world/roadside.ts` (which and where) and `src/render/treats.ts` (how they look). Built.
 
 The style stays clean and slightly simplified, not realistic. The rest of the appearance stays in Milestone 9.
 

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  CapsuleGeometry, CatmullRomCurve3, ConeGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, LatheGeometry, Mesh, MeshLambertMaterial, Shape,
+  BoxGeometry, CapsuleGeometry, CatmullRomCurve3, ConeGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, LatheGeometry, Mesh, MeshLambertMaterial, Shape,
   SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3, type BufferGeometry,
 } from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { TreatKind } from "../world/roadside.ts";
 import { picture, write } from "./picture.ts";
 
@@ -149,11 +150,235 @@ const MODELS: Record<TreatKind, (group: Group) => void> = {
     put(group, ball(0.045), 0x5b431c, [-0.15, 0.04, 0]);
     eyes(group, 0.62, 0.13, 0.065, 0.18);
   },
+  fries(group) {
+    for (let i = 0; i < 15; i++) {
+      const [column, row] = [i % 5, Math.floor(i / 5)];
+      put(group, new BoxGeometry(0.085, 0.62, 0.085), i % 2 ? 0xf5cf57 : 0xe9b93c, [(column - 2) * 0.115, 0.6 + 0.09 * Math.sin(i * 2.4), (row - 1) * 0.11], [0.06 * Math.sin(i * 1.7), 0, (2 - column) * 0.09]);
+    }
+    const front = new Shape([new Vector2(-0.27, 0), new Vector2(0.27, 0), new Vector2(0.36, 0.6), new Vector2(0, 0.5), new Vector2(-0.36, 0.6)]);
+    put(group, new ExtrudeGeometry(front, { depth: 0.4, bevelEnabled: false }), 0xc8322b, [0, 0, -0.2]);
+    eyes(group, 0.34, 0.2, 0.085);
+  },
+  waffle(group) {
+    put(group, new BoxGeometry(0.72, 0.92, 0.1), 0xb87430, [0, 0.47, -0.03]);
+    for (let i = 0; i <= 4; i++) put(group, new BoxGeometry(0.05, 0.92, 0.09), 0xdca04a, [-0.335 + i * 0.1675, 0.47, 0.05]);
+    for (let i = 0; i <= 5; i++) put(group, new BoxGeometry(0.72, 0.05, 0.09), 0xdca04a, [0, 0.035 + i * 0.174, 0.05]);
+    for (const [x, y, size] of [[0, 0.98, 0.15], [-0.15, 0.93, 0.12], [0.15, 0.93, 0.12]] as const) put(group, ball(size), 0xfffbf0, [x, y, 0.02]);
+    put(group, ball(0.07), 0xc8242f, [0, 1.15, 0.02]);
+    eyes(group, 0.62, 0.12);
+  },
+  chocolate(group) {
+    put(group, new BoxGeometry(0.62, 1, 0.09), 0x4d2a18, [0, 0.52, 0]);
+    for (let i = 0; i < 12; i++) put(group, new BoxGeometry(0.17, 0.2, 0.06), 0x633a22, [((i % 3) - 1) * 0.197, 0.16 + Math.floor(i / 3) * 0.24, 0.06]);
+    put(group, new BoxGeometry(0.66, 0.4, 0.17), 0xc8242f, [0, 0.2, 0.01]);
+    put(group, new BoxGeometry(0.2, 0.065, 0.02), 0xffffff, [0, 0.2, 0.1]);
+    put(group, new BoxGeometry(0.065, 0.2, 0.02), 0xffffff, [0, 0.2, 0.1]);
+    eyes(group, 0.68, 0.11);
+  },
+  sushi(group) {
+    put(group, new CapsuleGeometry(0.24, 0.6, 8, 20), 0xf7f5ee, [0, 0.24, 0], [0, 0, Math.PI / 2]).scale.set(1, 1, 0.95);
+    put(group, new CapsuleGeometry(0.23, 0.72, 8, 20), 0xf47f4f, [0, 0.47, 0], [0, 0, Math.PI / 2]).scale.set(0.55, 1, 1.05);
+    for (const x of [-0.42, -0.24, 0.26, 0.42]) put(group, new TorusGeometry(0.185, 0.014, 8, 24), 0xfcc7a4, [x, 0.47, 0], [0, Math.PI / 2 + 0.3, 0]).scale.set(1.3, 0.7, 1);
+    put(group, new CylinderGeometry(0.262, 0.262, 0.17, 28), 0x1f3328, [0, 0.32, 0], [0, 0, Math.PI / 2]).scale.set(1.12, 1, 1);
+    eyes(group, 0.62, 0.22);
+  },
+  onigiri(group) {
+    const rice = new Shape();
+    rice.moveTo(-0.3, 0.06);
+    rice.lineTo(0.3, 0.06);
+    rice.quadraticCurveTo(0.5, 0.08, 0.4, 0.28);
+    rice.lineTo(0.13, 0.78);
+    rice.quadraticCurveTo(0, 0.96, -0.13, 0.78);
+    rice.lineTo(-0.4, 0.28);
+    rice.quadraticCurveTo(-0.5, 0.08, -0.3, 0.06);
+    put(group, new ExtrudeGeometry(rice, { depth: 0.2, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 4 }), 0xf7f5ee, [0, 0, -0.1]);
+    put(group, new BoxGeometry(0.3, 0.32, 0.36), 0x1f3328, [0, 0.16, 0]);
+    eyes(group, 0.52, 0.16);
+  },
+  paella(group) {
+    // The pan stands on its edge, or a rider would not see what is in it.
+    put(group, new CylinderGeometry(0.48, 0.42, 0.12, 36), 0x2c2f33, [0, 0.5, -0.02], [Math.PI / 2, 0, 0]);
+    put(group, new CylinderGeometry(0.43, 0.43, 0.03, 36), 0xeeb02f, [0, 0.5, 0.05], [Math.PI / 2, 0, 0]);
+    for (const side of [-1, 1]) put(group, new TorusGeometry(0.09, 0.025, 8, 20), 0xc8322b, [side * 0.52, 0.5, 0]);
+    for (const angle of [0.5, 1.7, 2.7, 3.7, 4.7, 5.6]) put(group, new TorusGeometry(0.065, 0.028, 8, 16, 4.4), 0xf07a4a, [0.29 * Math.cos(angle), 0.5 + 0.29 * Math.sin(angle), 0.08], [0, 0, angle]);
+    for (let i = 0; i < 14; i++) put(group, ball(0.022), 0x4c9a3b, [0.36 * Math.cos(i * 2.4) * ((i % 3) + 1) / 3, 0.5 + 0.36 * Math.sin(i * 2.4) * ((i % 3) + 1) / 3, 0.07]);
+    eyes(group, 0.55, 0.09, 0.085);
+  },
+  sangria(group) {
+    put(group, round([0, 0], [0.2, 0], [0.31, 0.2], [0.3, 0.42], [0.2, 0.62], [0.2, 0.74]), 0x9c1f35);
+    put(group, round([0.2, 0.74], [0.24, 0.9], [0.22, 0.9], [0.18, 0.74]), 0xe3eef0);
+    put(group, new TorusGeometry(0.2, 0.035, 10, 24), 0xe3eef0, [0.3, 0.58, 0]);
+    const slice = put(group, new CylinderGeometry(0.17, 0.17, 0.04, 28), 0xf39a26, [-0.18, 0.92, 0.05], [Math.PI / 2, 0, 0]);
+    slice.add(new Mesh(new CylinderGeometry(0.14, 0.14, 0.05, 28), paint(0xffc566)));
+    put(group, new CylinderGeometry(0.018, 0.018, 0.6, 8), 0xf4f1ea, [0.1, 0.95, 0], [0, 0, -0.25]);
+    eyes(group, 0.42, 0.28, 0.085);
+  },
+  teapot(group) {
+    put(group, ball(0.36), 0x2e5c8a, [0, 0.36, 0]).scale.set(1, 0.92, 1);
+    put(group, round([0, 0], [0.22, 0], [0.24, 0.06]), 0xf4f1ea);
+    put(group, new CylinderGeometry(0.17, 0.2, 0.05, 28), 0xf4f1ea, [0, 0.68, 0]);
+    put(group, ball(0.055), 0xf4f1ea, [0, 0.75, 0]);
+    put(group, tube([[-0.28, 0.26, 0], [-0.46, 0.34, 0], [-0.52, 0.52, 0], [-0.62, 0.62, 0]], 0.06), 0x2e5c8a);
+    put(group, new TorusGeometry(0.17, 0.04, 10, 24), 0x2e5c8a, [0.4, 0.4, 0]);
+    for (let i = 0; i < 9; i++) put(group, ball(0.032), 0xf4f1ea, [0.35 * Math.sin(i * 0.32 - 1.28), 0.22, 0.35 * Math.cos(i * 0.32 - 1.28)]);
+    eyes(group, 0.45, 0.33, 0.085);
+  },
+  egg(group) {
+    // Sunny side forward.
+    for (const [x, y, size] of [[0, 0.45, 0.4], [-0.25, 0.36, 0.26], [0.27, 0.4, 0.26], [0.1, 0.2, 0.2], [-0.12, 0.72, 0.2]] as const) put(group, ball(size), 0xfcfaf3, [x, y, 0]).scale.set(1, 1, 0.16);
+    put(group, ball(0.21), 0xf7ab1e, [0, 0.46, 0.05]).scale.set(1, 1, 0.6);
+    for (const [x, turn] of [[-0.55, 0.12], [0.58, -0.1]] as const) {
+      put(group, new BoxGeometry(0.13, 0.85, 0.05), 0xb8433a, [x, 0.43, -0.02], [0, 0, turn]);
+      put(group, new BoxGeometry(0.035, 0.85, 0.06), 0xf3d3c0, [x, 0.43, -0.01], [0, 0, turn]);
+    }
+    eyes(group, 0.5, 0.17, 0.07);
+  },
+  salmon(group) {
+    put(group, ball(0.27), 0xef7d5b, [0, 0.6, 0]).scale.set(0.95, 1.55, 0.7); // it stands on its tail
+    put(group, ball(0.23), 0xf6d9c6, [0, 0.56, 0.05]).scale.set(0.8, 1.45, 0.68);
+    for (const side of [-1, 1]) {
+      put(group, new ConeGeometry(0.12, 0.3, 4), 0xd8603f, [side * 0.12, 0.1, 0], [0, 0, side * 0.75]).scale.set(1, 1, 0.3);
+      put(group, new ConeGeometry(0.08, 0.26, 4), 0xd8603f, [side * 0.3, 0.52, 0], [0, 0, side * 2.2]).scale.set(1, 1, 0.3);
+    }
+    put(group, new TorusGeometry(0.055, 0.022, 8, 18), 0xb8472c, [0, 0.68, 0.18]);
+    eyes(group, 0.82, 0.16);
+  },
+  cake(group) {
+    // A cream cake from Bled: crust, custard, cream, crust.
+    for (const [y, high, color] of [[0.05, 0.08, 0xc98a3c], [0.27, 0.36, 0xf6d566], [0.56, 0.22, 0xfffbf0], [0.71, 0.08, 0xd79c4b]] as const) put(group, new BoxGeometry(0.76, high, 0.62), color, [0, y, 0]);
+    for (let i = 0; i < 12; i++) put(group, ball(0.03), 0xffffff, [((i % 4) - 1.5) * 0.19, 0.755, (Math.floor(i / 4) - 1) * 0.2]);
+    eyes(group, 0.38, 0.31, 0.095);
+  },
+  honey(group) {
+    put(group, round([0, 0], [0.27, 0], [0.33, 0.07], [0.33, 0.55], [0.26, 0.64], [0.26, 0.7]), 0xe8991c);
+    put(group, new CylinderGeometry(0.29, 0.29, 0.12, 32), 0xf4f1ea, [0, 0.74, 0]);
+    const label = picture(384, 192, (pen) => {
+      pen.fillStyle = "#fff6dc";
+      pen.fillRect(0, 0, 384, 192);
+      write(pen, "MED", 192, 100, 120, "#7a4a12"); // "honey"
+    });
+    put(group, new CylinderGeometry(0.335, 0.335, 0.22, 24, 1, true, -0.7, 1.4), label, [0, 0.17, 0]);
+    // The bee on top is the one who worked for it.
+    put(group, ball(0.1), 0xf2b632, [0, 0.92, 0]).scale.set(1.35, 1, 1);
+    for (const x of [-0.06, 0.05]) put(group, new TorusGeometry(0.092, 0.016, 8, 20), 0x1c1a17, [x, 0.92, 0], [0, Math.PI / 2, 0]);
+    for (const side of [-1, 1]) put(group, ball(0.08), 0xe8f2f6, [0, 1.04, side * 0.07], [side * 0.6, 0, 0]).scale.set(0.7, 1, 0.25);
+    eyes(group, 0.42, 0.31, 0.085);
+  },
+  sausage(group) {
+    put(group, new CapsuleGeometry(0.2, 0.42, 8, 20), 0xe0ab5e, [0, 0.36, -0.08]);
+    put(group, new CapsuleGeometry(0.13, 0.82, 8, 20), 0xa8482a, [0, 0.56, 0.08]);
+    put(group, tube(Array.from({ length: 12 }, (_, i): Spot => [i % 2 ? 0.06 : -0.06, 0.12 + i * 0.045, 0.21]), 0.022), 0xf2c21e);
+    eyes(group, 0.84, 0.18);
+  },
+  burger(group) {
+    put(group, new CylinderGeometry(0.44, 0.4, 0.16, 36), 0xd18f41, [0, 0.09, 0]);
+    put(group, new CylinderGeometry(0.46, 0.46, 0.13, 36), 0x5d3320, [0, 0.24, 0]);
+    put(group, new BoxGeometry(0.76, 0.03, 0.76), 0xf6b92c, [0, 0.32, 0], [0, 0.6, 0]);
+    for (let i = 0; i < 14; i++) put(group, ball(0.11), 0x6aaf3c, [0.4 * Math.cos((i * Math.PI) / 7), 0.37 + 0.02 * (i % 2), 0.4 * Math.sin((i * Math.PI) / 7)]).scale.set(1, 0.35, 1);
+    put(group, new CylinderGeometry(0.43, 0.43, 0.06, 36), 0xcf3a2c, [0, 0.42, 0]);
+    put(group, new SphereGeometry(0.46, 32, 14, 0, 2 * Math.PI, 0, Math.PI / 2), 0xdc9a48, [0, 0.45, 0]).scale.set(1, 0.85, 1);
+    for (let i = 0; i < 16; i++) {
+      const [around, up] = [i * 2.4, 0.35 + 0.75 * (i / 16)];
+      put(group, ball(0.022), 0xfbeecb, [0.46 * Math.sin(up) * Math.cos(around), 0.45 + 0.4 * Math.cos(up), 0.46 * Math.sin(up) * Math.sin(around)]);
+    }
+    eyes(group, 0.6, 0.43, 0.085);
+  },
+  donut(group) {
+    put(group, new TorusGeometry(0.31, 0.18, 18, 40), 0xd39a52, [0, 0.49, 0]);
+    put(group, new TorusGeometry(0.31, 0.175, 18, 40), 0xf08bb4, [0, 0.49, 0.03]);
+    const colors = [0xffffff, 0x4fb3d9, 0xf7d23c, 0x67b84f];
+    for (let i = 0; i < 26; i++) {
+      const [angle, away] = [i * 2.4, 0.22 + 0.18 * ((i % 5) / 4)];
+      put(group, new CapsuleGeometry(0.013, 0.05, 3, 6), colors[i % 4]!, [away * Math.cos(angle), 0.49 + away * Math.sin(angle), 0.03 + Math.sqrt(0.175 ** 2 - (away - 0.31) ** 2)], [0, 0, i]);
+    }
+    eyes(group, 0.79, 0.2);
+  },
+  pineapple(group) {
+    put(group, ball(0.3), 0xdf9a1f, [0, 0.38, 0]).scale.set(1, 1.25, 1);
+    for (let row = 0; row < 6; row++) {
+      const up = (row - 2.5) / 3.2;
+      const wide = 0.3 * Math.sqrt(1 - up ** 2);
+      for (let i = 0; i < 12; i++) {
+        const angle = ((i + (row % 2) / 2) * Math.PI) / 6;
+        put(group, new ConeGeometry(0.05, 0.06, 4), 0xb9731a, [wide * Math.cos(angle), 0.38 + 0.375 * up, wide * Math.sin(angle)], [0, -angle, -Math.PI / 2]);
+      }
+    }
+    for (let i = 0; i < 14; i++) {
+      const [angle, lean] = [i * 2.4, 0.15 + 0.045 * i];
+      const leaf = put(group, new ConeGeometry(0.05, 0.42, 6), i % 2 ? 0x3f8a3a : 0x57a344, [Math.cos(angle) * lean * 0.22, 0.9 - 0.008 * i, Math.sin(angle) * lean * 0.22]);
+      leaf.rotation.set(Math.sin(angle) * lean, 0, -Math.cos(angle) * lean);
+    }
+    eyes(group, 0.5, 0.31, 0.085);
+  },
+  bean(group) {
+    for (const side of [-1, 1]) put(group, ball(0.33), 0x5a321c, [side * 0.035, 0.5, 0], [0, 0, 0]).scale.set(0.98, 1.45, 0.75);
+    put(group, tube([[0.03, 0.08, 0.13], [-0.05, 0.3, 0.235], [0.05, 0.55, 0.255], [-0.03, 0.8, 0.17], [0, 0.95, 0.06]], 0.022), 0x2e180d);
+    eyes(group, 0.64, 0.23, 0.085);
+  },
+  avocado(group) {
+    for (const [size, color, z] of [[1, 0x39512a, 0], [0.92, 0xa9c45a, 0.035], [0.8, 0xe3e08a, 0.06]] as const) {
+      put(group, ball(0.36 * size), color, [0, 0.36, z]).scale.set(1, 1, 0.42);
+      put(group, ball(0.24 * size), color, [0, 0.72, z]).scale.set(1, 1.1, 0.6);
+      put(group, new CylinderGeometry(0.235 * size, 0.33 * size, 0.28, 24), color, [0, 0.58, z]).scale.set(1, 1, 0.46);
+    }
+    put(group, ball(0.16), 0x7d4a26, [0, 0.33, 0.16]);
+    eyes(group, 0.7, 0.18);
+  },
+  pie(group) {
+    put(group, new CylinderGeometry(0.47, 0.36, 0.36, 36), 0xc98a3f, [0, 0.19, 0]);
+    put(group, new SphereGeometry(0.46, 32, 12, 0, 2 * Math.PI, 0, Math.PI / 2), 0xe0a754, [0, 0.37, 0]).scale.set(1, 0.42, 1);
+    for (let i = 0; i < 22; i++) put(group, ball(0.07), 0xd3964a, [0.46 * Math.cos((i * Math.PI) / 11), 0.38, 0.46 * Math.sin((i * Math.PI) / 11)]);
+    for (const [x, z, size] of [[0, 0, 0.15], [0.07, 0.1, 0.11], [-0.08, 0.08, 0.1]] as const) put(group, ball(size), 0xb3221c, [x, 0.56, z]).scale.set(1, 0.4, 1); // tomato sauce
+    put(group, new CylinderGeometry(0.015, 0.015, 0.45, 8), 0xf4f1ea, [-0.2, 0.7, 0]);
+    put(group, new BoxGeometry(0.24, 0.15, 0.015), 0x2b6b4a, [-0.07, 0.85, 0]);
+    eyes(group, 0.24, 0.4, 0.09);
+  },
+  lamington(group) {
+    put(group, new BoxGeometry(0.72, 0.36, 0.62), 0x4a2818, [0, 0.19, 0]);
+    put(group, new BoxGeometry(0.72, 0.36, 0.62), 0x4a2818, [0, 0.62, 0]);
+    put(group, new BoxGeometry(0.76, 0.09, 0.66), 0xfffbf0, [0, 0.405, 0]);
+    // Coconut on all sides that show.
+    for (let i = 0; i < 90; i++) {
+      const [a, b] = [((i * 0.618) % 1) - 0.5, ((i * 0.414) % 1) - 0.5];
+      const at: Spot = i % 3 === 0 ? [a * 0.68, 0.805, b * 0.58] : i % 3 === 1 ? [a * 0.68, 0.41 + b * 0.76, 0.315] : [(i % 2 ? 0.365 : -0.365), 0.41 + a * 0.76, b * 0.58];
+      put(group, new BoxGeometry(0.05, 0.014, 0.014), 0xfbf7ea, at, [0, 0, i]);
+    }
+    eyes(group, 0.63, 0.31, 0.095);
+  },
+  boerewors(group) {
+    // One long sausage, rolled up.
+    put(group, tube(Array.from({ length: 60 }, (_, i): Spot => {
+      const [angle, away] = [i * 0.31, 0.03 + i * 0.0066];
+      return [away * Math.cos(angle), 0.49 + away * Math.sin(angle), 0];
+    }), 0.062), 0x8e3f28);
+    put(group, new CylinderGeometry(0.014, 0.014, 1.15, 8), 0xd8b98a, [0, 0.49, 0], [0, 0, Math.PI / 2 - 0.35]);
+    eyes(group, 0.6, 0.07, 0.085);
+  },
+  potjie(group) {
+    // An iron pot on three legs.
+    put(group, ball(0.38), 0x2b2d30, [0, 0.45, 0]).scale.set(1, 0.85, 1);
+    for (const angle of [0.5, 2.6, 4.7]) put(group, new CylinderGeometry(0.045, 0.03, 0.3, 10), 0x2b2d30, [0.24 * Math.cos(angle), 0.14, 0.24 * Math.sin(angle)]);
+    put(group, new TorusGeometry(0.31, 0.035, 10, 36), 0x3b3e42, [0, 0.69, 0], [Math.PI / 2, 0, 0]);
+    put(group, new SphereGeometry(0.31, 28, 10, 0, 2 * Math.PI, 0, Math.PI / 2), 0x35383c, [0.05, 0.76, 0], [0, 0, -0.2]).scale.set(1, 0.35, 1);
+    put(group, ball(0.045), 0xc9ccd0, [0.08, 0.9, 0]);
+    for (const [x, y, size] of [[-0.3, 0.72, 0.06], [-0.23, 0.74, 0.07], [-0.31, 0.62, 0.04]] as const) put(group, ball(size), 0xb0622b, [x, y, 0.13]); // it boils over
+    eyes(group, 0.5, 0.35, 0.095);
+  },
 };
 
 export function treatModel(kind: TreatKind, sizeM: number): Group {
+  const parts = new Group();
+  MODELS[kind](parts);
+  parts.updateMatrixWorld(true);
+  // All parts of one colour become one, which is much quicker to draw.
+  const shapes = new Map<MeshLambertMaterial, BufferGeometry[]>();
+  parts.traverse((part) => {
+    if (!(part instanceof Mesh)) return;
+    const shape = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry;
+    shapes.set(part.material, [...(shapes.get(part.material) ?? []), shape.applyMatrix4(part.matrixWorld)]);
+  });
   const model = new Group();
-  MODELS[kind](model);
+  for (const [material, same] of shapes) model.add(new Mesh(mergeGeometries(same), material));
   model.scale.setScalar(sizeM);
   // The front looks back at the rider who comes.
   model.rotation.y = -Math.PI / 2;

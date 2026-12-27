@@ -18,7 +18,10 @@ export interface Roadside {
   treats: Treat[];
 }
 
-export type TreatKind = "wine" | "croissant" | "cheese" | "pizza" | "espresso" | "gelato" | "pretzel" | "beer" | "cowbell" | "duck" | "banana";
+export type TreatKind =
+  | "wine" | "croissant" | "cheese" | "pizza" | "espresso" | "gelato" | "pretzel" | "beer" | "cowbell" | "duck" | "banana"
+  | "fries" | "waffle" | "chocolate" | "sushi" | "onigiri" | "paella" | "sangria" | "teapot" | "egg" | "salmon" | "cake" | "honey"
+  | "sausage" | "burger" | "donut" | "pineapple" | "bean" | "avocado" | "pie" | "lamington" | "boerewors" | "potjie";
 export type Treat = Place & { kind: TreatKind };
 
 /** What a country is known for, with a wink. */
@@ -26,6 +29,18 @@ const TREATS: Record<string, TreatKind[]> = {
   France: ["wine", "croissant", "cheese"],
   Italy: ["pizza", "espresso", "gelato"],
   Austria: ["pretzel", "beer", "cowbell"],
+  Belgium: ["fries", "waffle", "beer"],
+  Switzerland: ["chocolate", "cheese", "cowbell"],
+  Germany: ["sausage", "pretzel", "beer"],
+  Spain: ["paella", "sangria"],
+  "United Kingdom": ["teapot", "egg"],
+  Norway: ["salmon", "waffle"],
+  Slovenia: ["cake", "honey"],
+  "United States": ["pineapple", "burger", "donut"],
+  Colombia: ["bean", "avocado"],
+  Japan: ["sushi", "onigiri"],
+  Australia: ["pie", "lamington"],
+  "South Africa": ["boerewors", "potjie"],
 };
 const OTHER_TREATS: TreatKind[] = ["duck", "banana"];
 

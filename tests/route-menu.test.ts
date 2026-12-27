@@ -4,6 +4,7 @@ import { countryAt, flagAt } from "../src/adapters/places/country.ts";
 import { FAMOUS_ROUTES } from "../src/app/famous-routes.ts";
 import { FIRST_ROUTE } from "../src/core/route/first-route.ts";
 import { Road } from "../src/core/route/route.ts";
+import { World } from "../src/world/generate.ts";
 import { groupRoutes } from "../src/ui/route-menu.ts";
 
 test("knows countries, also close to a border", () => {
@@ -31,6 +32,14 @@ const KNOWN: Record<string, [country: string, km: number, topM: number]> = {
   Haleakalā: ["United States", 56.8, 3055], "Alto de Letras": ["Colombia", 80, 3679], "Mount Fuji Subaru Line": ["Japan", 24, 2305],
   "Mount Hotham": ["Australia", 29.5, 1840], "Chapman's Peak Drive": ["South Africa", 9.4, 156],
 };
+
+test("the country of every famous route has snacks of its own", () => {
+  for (const { location, segments } of FAMOUS_ROUTES) {
+    const country = countryAt(location!.latitude, location!.longitude)!;
+    const world = new World(new Road(segments[0]!.points, segments[0]!.isLoop), 1, undefined, country);
+    expect(world.stretch(0).roadside.treats.map(({ kind }) => kind), country).not.toContain("duck");
+  }
+});
 
 test("all famous routes are there", () => {
   expect(FAMOUS_ROUTES.map(({ name }) => name).sort()).toEqual(Object.keys(KNOWN).sort());
