@@ -746,7 +746,7 @@ On the real trainer, done by the owner:
 Decided while building: hill feel starts at 50 % and is remembered on the rider's computer. The trainer's gradient changes by at most 2 % a second and starts at 0 % after every connection. The ride and its clock start with the first push on the pedals. A pause stops the clock and the rider, and takes the trainer gradually to 0 %; the ride then goes on at the same speed. On a loop, what remains is counted to the end of the lap. A climb counts from 10 m of height. The name and weights can be changed on the ride page before connecting. The owner asked for a modern look for the numbers and buttons already in step 3; and then to improve the graphics in small steps, before Milestone 9:
 
 1. Light and atmosphere: sunlight, shadows, sky, clouds and distant mountains. Built.
-2. Landscape: grass, plants and rocks. The tarmac is built; other road surfaces come later (the owner's choice).
+2. Landscape: four kinds of trees, bushes, rocks, flowers, grass and tarmac. Built. Other road surfaces come later (the owner's choice).
 3. Rider and bike: a natural-looking, gender-neutral rider on a road bike, built in code without outside models. Built before 2, as the owner asked.
 4. Things to ride past: fences, signs, houses, a start and finish arch.
 

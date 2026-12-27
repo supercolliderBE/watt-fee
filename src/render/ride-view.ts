@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  BufferGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide,
-  Float32BufferAttribute, Fog, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Object3D, PCFShadowMap,
-  PerspectiveCamera, Quaternion, Scene, Vector3, WebGLRenderer, type Material,
+  BufferGeometry, DirectionalLight, DoubleSide, Float32BufferAttribute, Fog, HemisphereLight, Matrix4, Mesh, MeshLambertMaterial,
+  PCFShadowMap, PerspectiveCamera, Quaternion, Scene, Vector3, WebGLRenderer, type Material, type Texture,
 } from "three";
 import type { Ride, Rider } from "../core/ride/ride.ts";
 import type { Road, RoadPoint } from "../core/route/route.ts";
 import type { World } from "../world/generate.ts";
+import { Landscape } from "./landscape.ts";
 import { RiderModel } from "./rider-model.ts";
+import { grainTexture } from "./shading.ts";
 import { HAZE, Sky, SUN_DIRECTION } from "./sky.ts";
 import { tarmacMaterial } from "./tarmac.ts";
 
@@ -16,7 +17,6 @@ import { tarmacMaterial } from "./tarmac.ts";
 const VIEW_M = 1100;
 const SHADOW_M = 130; // shadows are drawn this far around a point ahead of the rider
 const SHADOW_PIXELS = 4096;
-const flat = (color: number) => new MeshLambertMaterial({ color, flatShading: true });
 
 /** How the sun looks at the world, and back. */
 const FROM_SUN_VIEW = new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(SUN_DIRECTION, new Vector3(), new Vector3(0, 1, 0)));
@@ -29,6 +29,7 @@ export class RideView {
   private sky = new Sky();
   private sun = new DirectionalLight(0xffe9c9, 3);
   private camera = new PerspectiveCamera(60, 1, 0.5, VIEW_M);
+  private landscape: Landscape;
   private ride: Ride;
   private riders: { rider: Rider; model: RiderModel }[];
 
@@ -45,7 +46,9 @@ export class RideView {
     shadow.normalBias = 0.05;
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target, new HemisphereLight(0xc4dcf5, 0x8f8a5c, 1.5));
-    this.scene.add(landMesh(world.land), ...roadMeshes(ride.road, world.roadWidthM, this.renderer.capabilities.getMaxAnisotropy()), ...treeMeshes(world.trees));
+    const grain = grainTexture(this.renderer.capabilities.getMaxAnisotropy());
+    this.landscape = new Landscape(world, grain);
+    this.scene.add(this.landscape.group, ...roadMeshes(ride.road, world.roadWidthM, grain));
     this.riders = ride.riders.map((rider) => ({ rider, model: new RiderModel() }));
     for (const { model } of this.riders) {
       this.scene.add(model.group);
@@ -81,6 +84,7 @@ export class RideView {
     // It looks down enough to keep the rider above the panel at the bottom of the screen.
     this.camera.position.set(behind.east, here.height + 2.5, -behind.north);
     this.camera.lookAt(ahead.east, here.height + 0.2 + (ahead.height - here.height) * 0.3, -ahead.north);
+    this.landscape.update(this.camera.position, elapsedS);
     this.lightAround(road.at(followedM + SHADOW_M * 0.6));
     this.renderer.clear();
     this.sky.draw(this.renderer, this.camera, elapsedS);
@@ -108,33 +112,7 @@ function mesh(positions: number[], indices: number[], material: Material): Mesh 
   return made;
 }
 
-function landMesh({ east, north, cellM, columns, rows, heights }: World["land"]): Mesh {
-  const positions: number[] = [];
-  const indices: number[] = [];
-  for (let row = 0; row < rows; row++) {
-    for (let column = 0; column < columns; column++) {
-      positions.push(east + column * cellM, heights[row * columns + column]!, -(north + row * cellM));
-      if (row === rows - 1 || column === columns - 1) continue;
-      const corner = row * columns + column;
-      // The same two triangles as in heightAt().
-      indices.push(corner, corner + 1, corner + columns, corner + 1, corner + columns + 1, corner + columns);
-    }
-  }
-  const land = mesh(positions, indices, new MeshLambertMaterial({ vertexColors: true, flatShading: true }));
-  // Steep land is rock, high land is dry grass, and the rest is green.
-  const [green, dry, rock, color] = [new Color(0x7da453), new Color(0xb3a45e), new Color(0x8d8578), new Color()];
-  const lowest = heights.reduce((a, b) => Math.min(a, b));
-  const normals = land.geometry.getAttribute("normal");
-  const colors = Array.from(heights).flatMap((height, i) => {
-    color.copy(green).lerp(dry, Math.min(1, Math.max(0, (height - lowest - 25) / 90)));
-    color.lerp(rock, Math.min(1, Math.max(0, (0.93 - normals.getY(i)) / 0.08)));
-    return color.toArray();
-  });
-  land.geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
-  return land;
-}
-
-function roadMeshes(road: Road, widthM: number, anisotropy: number): Mesh[] {
+function roadMeshes(road: Road, widthM: number, grain: Texture): Mesh[] {
   const { samples } = road;
   /** A strip along the road, from `left` to `right` of its middle, at heights above it. */
   const strip = (left: number, leftUp: number, right: number, rightUp: number, material: Material, isShown = (_: number) => true) => {
@@ -160,7 +138,7 @@ function roadMeshes(road: Road, widthM: number, anisotropy: number): Mesh[] {
   const paint = new MeshLambertMaterial({ color: 0xe9e9e4, side: DoubleSide });
   const verge = new MeshLambertMaterial({ color: 0x8a8264, side: DoubleSide });
   return [
-    strip(-half, 0, half, 0, tarmacMaterial(widthM, anisotropy)),
+    strip(-half, 0, half, 0, tarmacMaterial(widthM, road.lengthM, grain)),
     strip(-half - 0.8, -0.8, -half, 0, verge), // the sides, down into the land
     strip(half, 0, half + 0.8, -0.8, verge),
     strip(-0.08, 0.03, 0.08, 0.03, paint, (i) => i % 3 === 0),
@@ -172,20 +150,3 @@ function roadMeshes(road: Road, widthM: number, anisotropy: number): Mesh[] {
 const beside = ({ east, north, heading }: RoadPoint, rightM: number) => ({
   east: east + Math.sin(heading) * rightM, north: north - Math.cos(heading) * rightM,
 });
-
-function treeMeshes(trees: World["trees"]): InstancedMesh[] {
-  const trunks = new InstancedMesh(new CylinderGeometry(0.04, 0.05, 0.3, 5), flat(0x6b4d33), trees.length);
-  const tops = new InstancedMesh(new ConeGeometry(0.22, 0.8, 6), flat(0x3d6e3a), trees.length);
-  const place = new Object3D();
-  trees.forEach(({ east, north, height, sizeM }, i) => {
-    place.scale.setScalar(sizeM);
-    place.position.set(east, height + 0.1 * sizeM, -north);
-    place.updateMatrix();
-    trunks.setMatrixAt(i, place.matrix);
-    place.position.y = height + 0.6 * sizeM;
-    place.updateMatrix();
-    tops.setMatrixAt(i, place.matrix);
-  });
-  for (const part of [trunks, tops]) part.castShadow = part.receiveShadow = true;
-  return [trunks, tops];
-}

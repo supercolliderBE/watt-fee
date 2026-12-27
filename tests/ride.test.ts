@@ -5,7 +5,7 @@ import { FIRST_ROUTE } from "../src/core/route/first-route.ts";
 import { Elevation } from "../src/core/route/elevation.ts";
 import { Road } from "../src/core/route/route.ts";
 import { LIMITS } from "../src/core/trainer.ts";
-import { generateWorld, heightAt } from "../src/world/generate.ts";
+import { generateWorld, GRASS_FIELDS, heightAt } from "../src/world/generate.ts";
 
 const road = new Road(FIRST_ROUTE.segments[0]!.points);
 const everyMetre = Array.from({ length: Math.floor(road.lengthM) }, (_, d) => d);
@@ -92,6 +92,29 @@ describe("the world", () => {
       const distance = Math.min(...road.samples.map((s) => Math.hypot(s.east - tree.east, s.north - tree.north)));
       expect(distance).toBeGreaterThan(8);
     }
+  });
+
+  test("nothing else grows or lies on the road either, and everything stands on the land", () => {
+    const tufts = Array.from({ length: world.grass.length / GRASS_FIELDS }, (_, i) => {
+      const [east, north, height] = world.grass.subarray(i * GRASS_FIELDS);
+      return { east: east!, north: north!, height: height! };
+    }).filter((_, i) => i % 50 === 0);
+    for (const places of [world.bushes, world.rocks, world.flowers, tufts]) {
+      expect(places.length).toBeGreaterThan(300);
+      for (const { east, north, height } of places) {
+        const distance = Math.min(...road.samples.map((s) => Math.hypot(s.east - east, s.north - north)));
+        expect(distance).toBeGreaterThan(world.roadWidthM / 2 + 0.5);
+        expect(Math.abs(height - heightAt(world.land, east, north))).toBeLessThan(0.01);
+      }
+    }
+  });
+
+  test("has every kind of tree, with more conifers higher up", () => {
+    const partConifers = (trees: typeof world.trees) => trees.filter(({ kind }) => kind === "spruce" || kind === "pine").length / trees.length;
+    expect(new Set(world.trees.map((tree) => tree.kind)).size).toBe(4);
+    const byHeight = world.trees.toSorted((a, b) => a.height - b.height);
+    const half = byHeight.length / 2;
+    expect(partConifers(byHeight.slice(half))).toBeGreaterThan(partConifers(byHeight.slice(0, half)) + 0.1);
   });
 
   test("is the same every time, and different with another seed", () => {

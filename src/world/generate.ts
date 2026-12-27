@@ -14,8 +14,27 @@ export interface World {
     /** Row by row, from the south. */
     heights: Float32Array;
   };
-  trees: { east: number; north: number; height: number; sizeM: number }[];
+  trees: (Place & { kind: TreeKind })[];
+  bushes: Place[];
+  rocks: Place[];
+  /** In patches of one kind. */
+  flowers: (Place & { kind: FlowerKind })[];
+  /** Tufts beside the road. There are very many, so they are kept as plain numbers: GRASS_FIELDS for each. */
+  grass: Float32Array;
 }
+
+export interface Place {
+  east: number;
+  north: number;
+  height: number;
+  sizeM: number;
+  /** Which way it is turned, in radians. */
+  turn: number;
+}
+
+export type TreeKind = "spruce" | "pine" | "oak" | "birch";
+export type FlowerKind = "daisy" | "buttercup" | "poppy" | "bellflower";
+export const GRASS_FIELDS = 5; // east, north, height, sizeM, turn
 
 const ROAD_WIDTH_M = 7;
 const CELL_M = 10;
@@ -23,7 +42,14 @@ const MARGIN_M = 700;
 const SHELF_M = 18; // flat land beside the road; wider than a cell, so that no slope cuts through the road
 const BLEND_M = 60;
 const BELOW_ROAD_M = 0.3;
-const TREES = 2600;
+const TREES = 6500; // places that are tried; in open meadows most stay empty
+const BUSHES = 2600;
+const ROCKS = 1500;
+const FLOWERS = 26000;
+const TUFTS_PER_M = 26; // for each metre of road
+const GRASS_FROM_M = 4.1; // from the middle of the road
+const GRASS_WIDTH_M = 24;
+const SIZES: Record<TreeKind, [min: number, more: number]> = { spruce: [7, 10], pine: [8, 7], oak: [6, 6], birch: [6, 5] };
 const TREE_CLEAR_M = 9; // from the middle of the road
 
 /** Invents land and trees around a road. The same road and seed always give the same world. */
@@ -44,18 +70,64 @@ export function generateWorld(road: Road, seed: number): World {
   const land = { east, north, cellM: CELL_M, columns, rows, heights };
 
   const random = randomNumbers(seed);
+  const isClear = clearOf(samples);
+  /** Somewhere beside the road, or undefined if that is on the road: in a bend, or where the road comes back. */
+  const beside = (clearM: number, awayM: number, index = Math.floor(random() * samples.length)): Place | undefined => {
+    const sample = samples[index]!;
+    const away = (clearM + awayM) * (random() < 0.5 ? -1 : 1);
+    const along = (random() - 0.5) * 6;
+    const placeEast = sample.east - Math.sin(sample.heading) * away + Math.cos(sample.heading) * along;
+    const placeNorth = sample.north + Math.cos(sample.heading) * away + Math.sin(sample.heading) * along;
+    if (!isClear(placeEast, placeNorth, clearM)) return undefined;
+    return { east: placeEast, north: placeNorth, height: heightAt(land, placeEast, placeNorth), sizeM: 1, turn: random() * 2 * Math.PI };
+  };
+  const woods = (place: Place) => noise(seed + 5, place.east / 130, place.north / 130) + 0.5 * noise(seed + 6, place.east / 45, place.north / 45);
+  const lowest = heights.reduce((a, b) => Math.min(a, b));
+  const highest = heights.reduce((a, b) => Math.max(a, b));
+
   const trees: World["trees"] = [];
   for (let i = 0; i < TREES; i++) {
-    // Most trees stand near the road, where they are seen and show how fast the rider goes.
-    const beside = samples[Math.floor(random() * samples.length)]!;
-    const away = (TREE_CLEAR_M + 250 * random() ** 2) * (random() < 0.5 ? -1 : 1);
-    const tree = { east: beside.east - Math.sin(beside.heading) * away, north: beside.north + Math.cos(beside.heading) * away };
-    const sizeM = 4 + random() * 6;
-    // In a bend, or where the road comes back, it could still be on the road.
-    if (nearest(samples, tree.east, tree.north).distanceM < TREE_CLEAR_M) continue;
-    trees.push({ ...tree, height: heightAt(land, tree.east, tree.north), sizeM });
+    // Most stand near the road, where they show how fast the rider goes. The others make the hills green.
+    const place = beside(TREE_CLEAR_M, random() < 0.6 ? 220 * random() ** 2 : 600 * random());
+    if (!place || random() > 0.3 + 1.1 * woods(place)) continue;
+    const isHigh = (place.height - lowest) / (highest - lowest) > 0.35 + 0.3 * random();
+    const conifers = noise(seed + 7, place.east / 180, place.north / 180) + (random() - 0.5) * 0.7 > 0 || isHigh;
+    const kind: TreeKind = conifers ? (random() < 0.7 ? "spruce" : "pine") : random() < 0.6 ? "oak" : "birch";
+    const [min, more] = SIZES[kind];
+    trees.push({ ...place, kind, sizeM: min + more * random() });
   }
-  return { roadWidthM: ROAD_WIDTH_M, land, trees };
+
+  const bushes: Place[] = [];
+  for (let i = 0; i < BUSHES; i++) {
+    const place = beside(6.5, 160 * random() ** 2);
+    if (place && random() < 0.4 + woods(place)) bushes.push({ ...place, sizeM: 0.6 + 1.1 * random() });
+  }
+  const rocks: Place[] = [];
+  for (let i = 0; i < ROCKS; i++) {
+    const place = beside(5.5, 260 * random() ** 1.5);
+    // More of them high up.
+    if (place && random() < 0.15 + 0.9 * ((place.height - lowest) / (highest - lowest))) rocks.push({ ...place, sizeM: 0.25 + 1.5 * random() ** 3 });
+  }
+  const flowers: World["flowers"] = [];
+  for (let i = 0; i < FLOWERS; i++) {
+    const place = beside(GRASS_FROM_M + 0.3, 30 * random() ** 1.5);
+    if (!place || noise(seed + 8, place.east / 14, place.north / 14) < 0.25 + 0.3 * random()) continue;
+    const which = noise(seed + 9, place.east / 60, place.north / 60) + 0.15 * (random() - 0.5);
+    const kind: FlowerKind = which < -0.3 ? "poppy" : which < 0 ? "daisy" : which < 0.3 ? "buttercup" : "bellflower";
+    flowers.push({ ...place, kind, sizeM: 0.25 + 0.2 * random() });
+  }
+
+  const grass: number[] = [];
+  const spacingM = road.lengthM / samples.length;
+  for (let i = 0; i < samples.length; i++) {
+    for (let j = 0; j < TUFTS_PER_M * spacingM; j++) {
+      const place = beside(GRASS_FROM_M, GRASS_WIDTH_M * random() ** 1.6, i);
+      if (!place) continue;
+      const lush = 1 + 0.5 * noise(seed + 10, place.east / 7, place.north / 7);
+      grass.push(place.east, place.north, place.height, (0.16 + 0.2 * random()) * lush, place.turn);
+    }
+  }
+  return { roadWidthM: ROAD_WIDTH_M, land, trees, bushes, rocks, flowers, grass: new Float32Array(grass) };
 }
 
 /** The height of the land as it is drawn: each cell is two flat triangles. */
@@ -81,6 +153,28 @@ function nearest(samples: Samples, east: number, north: number): { distanceM: nu
     if (squared < best) [best, height] = [squared, sample.height];
   }
   return { distanceM: Math.sqrt(best), height };
+}
+
+/** Returns a quick check whether a place is at least some metres, at most 20, from the middle of the road. */
+function clearOf(samples: Samples): (east: number, north: number, clearM: number) => boolean {
+  const BLOCK_M = 20;
+  const blocks = new Map<string, Samples[number][]>();
+  const keyOf = (column: number, row: number) => `${column} ${row}`;
+  for (const sample of samples) {
+    const key = keyOf(Math.floor(sample.east / BLOCK_M), Math.floor(sample.north / BLOCK_M));
+    blocks.set(key, [...(blocks.get(key) ?? []), sample]);
+  }
+  return (east, north, clearM) => {
+    const [column, row] = [Math.floor(east / BLOCK_M), Math.floor(north / BLOCK_M)];
+    for (let c = column - 1; c <= column + 1; c++) {
+      for (let r = row - 1; r <= row + 1; r++) {
+        for (const sample of blocks.get(keyOf(c, r)) ?? []) {
+          if ((sample.east - east) ** 2 + (sample.north - north) ** 2 < clearM ** 2) return false;
+        }
+      }
+    }
+    return true;
+  };
 }
 
 function landHeight(samples: Samples, seed: number, east: number, north: number): number {
