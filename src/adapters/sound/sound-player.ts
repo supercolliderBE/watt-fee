@@ -17,7 +17,7 @@ export class SoundPlayer {
         const loud = context.createGain();
         loud.gain.value = loudness(this.volume);
         loud.connect(context.createDynamicsCompressor()).connect(context.destination); // keeps the loudest moments clean
-        this.playing = { context, loud, mix: new SoundMix(context, loud) };
+        this.playing = { context, loud, mix: new SoundMix(context, loud, onProblem) };
         this.playOrWait();
       } catch (error) {
         onProblem(error);

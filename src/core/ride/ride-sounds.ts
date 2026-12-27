@@ -6,8 +6,8 @@ export const DEFAULT_VOLUME = 0.6;
 
 /** What there is to hear at a moment of a ride. Amounts go from 0 to 1. */
 export interface RideSounds {
-  tyres: number;
-  /** The same tyres on a rough road. */
+  tarmac: number;
+  /** The same tyres on a rough road. Only one of the three is heard at a time. */
   cobbles: number;
   gravel: number;
   wind: number;
@@ -28,7 +28,7 @@ export function rideSounds({ speedMps, powerW, cadenceRpm, birds, surface }: { s
   const pedals = cadenceRpm === undefined ? (powerW ?? 0) > 0 : cadenceRpm > 0;
   const tyres = moves ? between(0, LOUDEST_TYRES_MPS, speedMps) : 0;
   return {
-    tyres,
+    tarmac: surface === "tarmac" ? tyres : 0,
     cobbles: surface === "cobbles" ? tyres : 0,
     gravel: surface === "gravel" ? tyres : 0,
     wind: between(QUIET_WIND_MPS, LOUDEST_WIND_MPS, speedMps) ** 2,

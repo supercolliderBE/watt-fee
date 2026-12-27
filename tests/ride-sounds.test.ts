@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { birdSong } from "../src/adapters/sound/bird-song.ts";
 import type { Cover } from "../src/core/route/location.ts";
 import { rideSounds } from "../src/core/ride/ride-sounds.ts";
-import { gravelSound } from "../src/adapters/sound/gravel.ts";
+import { nextPiece, type Piece } from "../src/adapters/sound/surface-sound.ts";
 import type { Surface } from "../src/core/route/surface.ts";
 import { Road } from "../src/core/route/route.ts";
 import { World } from "../src/world/generate.ts";
@@ -14,10 +14,10 @@ const listen = (speedMps: number, cadenceRpm: number | undefined = 85, powerW: n
 
 test("tyres and wind are louder at speed, and silent when the rider stands still", () => {
   const [still, slow, fast] = [listen(0), listen(4), listen(15)];
-  expect([still.tyres, still.wind, still.freewheelTurns]).toEqual([0, 0, 0]);
-  expect(slow.tyres).toBeGreaterThan(0);
+  expect([still.tarmac, still.wind, still.freewheelTurns]).toEqual([0, 0, 0]);
+  expect(slow.tarmac).toBeGreaterThan(0);
   expect(slow.wind).toBe(0);
-  expect(fast.tyres).toBeGreaterThan(slow.tyres);
+  expect(fast.tarmac).toBeGreaterThan(slow.tarmac);
   expect(fast.wind).toBeGreaterThan(0.3);
 });
 
@@ -64,11 +64,17 @@ test("bird songs are short, and can be heard by people", () => {
   }
 });
 
-test("gravel is separate stones, not a hiss, and repeats without a click", () => {
-  const sound = gravelSound(24000, 2, randomNumbers(3));
-  const power = (from: number, to: number) => sound.slice(from, to).reduce((sum, value) => sum + value ** 2, 0) / (to - from);
-  const loudest = sound.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
-  expect(loudest / Math.sqrt(power(0, sound.length))).toBeGreaterThan(5); // a hiss stays below about 4
-  expect(loudest).toBeLessThan(2);
-  expect(Math.abs(sound[0]! - sound.at(-1)!)).toBeLessThan(0.1);
+test("random pieces of a recording always fit in it, and never start where the last one did", () => {
+  const random = randomNumbers(3);
+  let last: Piece | undefined;
+  const starts = new Set<number>();
+  for (let i = 0; i < 2000; i++) {
+    const piece = nextPiece(14, last, random);
+    const isInside = piece.fromS >= 0 && piece.fromS + piece.lengthS * piece.rate * 1.15 <= 14; // 1.15 at the highest speed
+    expect(isInside, JSON.stringify(piece)).toBe(true);
+    if (last) expect(Math.abs(piece.fromS - last.fromS)).toBeGreaterThan(1.5);
+    starts.add(Math.round(piece.fromS * 100));
+    last = piece;
+  }
+  expect(starts.size).toBeGreaterThan(700);
 });

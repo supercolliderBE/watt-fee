@@ -51,7 +51,7 @@ Some roads have cobbles or gravel. You see and hear them, and they are slower. O
 
 ## Sound
 
-You hear the tyres, the wind, the freewheel and the birds. “Sound” in the menu makes it louder, softer or silent.
+You hear the tyres (recordings of real bikes on tarmac, gravel and cobbles), the wind, the freewheel and the birds. “Sound” in the menu makes it louder, softer or silent.
 
 ## Libraries
 

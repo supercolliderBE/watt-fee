@@ -1,40 +1,36 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { RideSounds } from "../../core/ride/ride-sounds.ts";
-import { gravelSound } from "./gravel.ts";
 import { birdSong, type Note } from "./bird-song.ts";
+import { SurfaceSound } from "./surface-sound.ts";
 
 const NOISE_S = 5; // long enough that nobody hears it start again
 const TEETH = 24; // clicks of the freewheel in one turn of the wheel
-const [TYRES, COBBLES, GRAVEL, WIND, FREEWHEEL, BIRD] = [0.7, 2.4, 1.2, 1, 1.6, 0.25]; // how loud each is, compared to the others
+const [TARMAC, COBBLES, GRAVEL, WIND, FREEWHEEL, BIRD] = [0.7, 1, 1, 1, 1.6, 0.25]; // how loud each is, compared to the others
 const FOLLOW_S = 0.15; // sounds follow the ride smoothly
 const BIRD_EVERY_S = 3; // on average, where there are most birds
 const LONGEST_WAIT_S = 0.1; // so that a page that was hidden does not catch up on its birds
 
-/** Makes the sounds of a ride. Nothing is a recording: it is all worked out from noise and whistles. */
+/** Makes the sounds of a ride. The road is made of recordings, and the rest is worked out from noise and whistles. */
 export class SoundMix {
   private context: BaseAudioContext;
   private output: AudioNode;
   private noise: AudioBuffer;
-  private tyres: { gain: GainNode; filter: BiquadFilterNode };
-  private cobbles: { gain: GainNode; filter: BiquadFilterNode };
-  private gravel: { gain: GainNode; source: AudioBufferSourceNode };
+  private tarmac: SurfaceSound;
+  private cobbles: SurfaceSound;
+  private gravel: SurfaceSound;
   private wind: { gain: GainNode; filter: BiquadFilterNode };
   private freewheel: { gain: GainNode; source: AudioBufferSourceNode };
   private untilBirdS = 1;
 
-  constructor(context: BaseAudioContext, output: AudioNode) {
+  constructor(context: BaseAudioContext, output: AudioNode, onProblem: (error: unknown) => void) {
     this.context = context;
     this.output = output;
     this.noise = this.buffer(NOISE_S, () => Math.random() * 2 - 1);
-    this.tyres = this.hiss("lowpass", 0.5);
     this.wind = this.hiss("lowpass", 0.7);
-    this.cobbles = this.hiss("bandpass", 1.2); // a deep rumble
-    const stones = this.buffer(NOISE_S, () => 0);
-    stones.copyToChannel(gravelSound(context.sampleRate, NOISE_S, Math.random), 0);
-    const gravel = this.loop(stones);
-    const gravelGain = this.gain(this.output);
-    gravel.connect(gravelGain);
-    this.gravel = { gain: gravelGain, source: gravel };
+    const road = (address: URL) => new SurfaceSound(context, output, load(context, address), onProblem);
+    this.tarmac = road(new URL("./recordings/tarmac.mp3", import.meta.url));
+    this.cobbles = road(new URL("./recordings/cobbles.mp3", import.meta.url));
+    this.gravel = road(new URL("./recordings/gravel.mp3", import.meta.url));
 
     // One turn of the wheel. Played faster, the clicks come faster, and the filters keep their tone the same.
     const everySamples = Math.floor(context.sampleRate / TEETH);
@@ -46,13 +42,10 @@ export class SoundMix {
   }
 
   /** `elapsedS` is the time since the last update. */
-  update({ tyres, cobbles, gravel, wind, freewheelTurns, birds }: RideSounds, elapsedS: number): void {
-    this.follow(this.tyres.gain.gain, TYRES * Math.sqrt(tyres));
-    this.follow(this.tyres.filter.frequency, 450 + 900 * tyres);
-    this.follow(this.cobbles.gain.gain, COBBLES * Math.sqrt(cobbles));
-    this.follow(this.cobbles.filter.frequency, 70 + 130 * cobbles);
-    this.follow(this.gravel.gain.gain, GRAVEL * Math.sqrt(gravel));
-    this.follow(this.gravel.source.playbackRate, 0.75 + 0.5 * gravel); // much more would change how the stones sound
+  update({ tarmac, cobbles, gravel, wind, freewheelTurns, birds }: RideSounds, elapsedS: number): void {
+    this.tarmac.update(TARMAC * Math.sqrt(tarmac), tarmac);
+    this.cobbles.update(COBBLES * Math.sqrt(cobbles), cobbles);
+    this.gravel.update(GRAVEL * Math.sqrt(gravel), gravel);
     // Gusts, which never come at the same moments.
     const now = this.context.currentTime;
     const gust = 1 + 0.25 * Math.sin(now * 0.9) + 0.2 * Math.sin(now * 2.3 + 1);
@@ -106,7 +99,7 @@ export class SoundMix {
     const source = this.context.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
-    source.start(0, Math.random() * buffer.duration); // or the tyres and the wind would be the same noise
+    source.start();
     return source;
   }
 
@@ -132,4 +125,10 @@ export class SoundMix {
     buffer.getChannelData(0).forEach((_, i, data) => (data[i] = valueAt(i)));
     return buffer;
   }
+}
+
+async function load(context: BaseAudioContext, address: URL): Promise<AudioBuffer> {
+  const answer = await fetch(address);
+  if (!answer.ok) throw new Error(`The sound ${address.pathname} could not be loaded (${answer.status})`);
+  return context.decodeAudioData(await answer.arrayBuffer());
 }
