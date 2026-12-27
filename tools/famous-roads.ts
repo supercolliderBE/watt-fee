@@ -18,7 +18,7 @@ export interface FamousRoad {
   highestM?: number;
 }
 
-/** The roads that come with the game, by country. */
+/** The roads that come with the game, by country: at least five for each. */
 export const FAMOUS_ROADS: Record<string, FamousRoad[]> = {
   Australia: [
     { id: "hotham", name: "Mount Hotham", from: [-36.889, 147.0644], to: [-36.97419, 147.13229], road: /^B500$/, km: 29.5, highestM: 1840 },
@@ -54,6 +54,8 @@ export const FAMOUS_ROADS: Record<string, FamousRoad[]> = {
     { id: "tourmalet", name: "Col du Tourmalet", from: [42.872, -0.003], to: [42.9083, 0.1451], road: /^D ?918$/, topM: 2115, km: 18.8, highestM: 2115 },
     { id: "galibier", name: "Col du Galibier", from: [45.1650, 6.4296], to: [45.0641, 6.4079], road: /^D ?902( B)?$/, topM: 2642, km: 18.0, highestM: 2642 },
     { id: "izoard", name: "Col d'Izoard", from: [44.8984, 6.6436], to: [44.8197, 6.7350], road: /^D ?902$/, topM: 2360, km: 17.6, highestM: 2359 },
+    { id: "iseran", name: "Col de l'Iseran", from: [45.6180, 6.7690], to: [45.4172, 7.0309], road: /^D ?902$/, topM: 2764, steepest: 0.14, km: 47.2, highestM: 2763 },
+    { id: "bonette", name: "Cime de la Bonette", from: [44.4125, 6.7315], to: [44.32045, 6.80690], road: /^(D ?64|M 2205)$|Bonette/, topM: 2802, km: 22.5, highestM: 2800 },
   ],
   Germany: [
     { id: "schauinsland", name: "Schauinsland", from: [47.9682, 7.853], to: [47.90826, 7.89205], road: /^L 124$/, km: 14.9, highestM: 1200 },
@@ -110,6 +112,7 @@ export const FAMOUS_ROADS: Record<string, FamousRoad[]> = {
     { id: "grimsel", name: "Grimsel Pass", from: [46.7054, 8.2286], to: [46.5615, 8.3377], road: /^6$/, topM: 2164, km: 26.3, highestM: 2163 },
     { id: "susten", name: "Susten Pass", from: [46.7068, 8.5996], to: [46.7299, 8.4471], road: /^11$/, topM: 2224, km: 17.7, highestM: 2226 },
     { id: "klausen", name: "Klausen Pass", from: [46.8821, 8.6414], to: [46.8682, 8.8554], road: /^17$/, topM: 1948, km: 23.9, highestM: 1947 },
+    { id: "great-st-bernard", name: "Great St Bernard Pass", from: [46.0826, 7.0598], to: [45.8690, 7.1705], road: /^21$/, topM: 2469, km: 40.4, highestM: 2468 },
   ],
   "United Kingdom": [
     { id: "bealach-na-ba", name: "Bealach na Bà", from: [57.4183, -5.6026], to: [57.41158, -5.70075], road: /^C1087$/, topM: 626, steepest: 0.2, km: 9, highestM: 626 },

@@ -23,17 +23,17 @@ The game needs the browser to pass on Bluetooth. Chrome, Edge and Opera do; Fire
 
 ## 3. Finish the famous roads
 
-- [x] All 75 are made: five for each of the fifteen countries
+- [x] At least five for each of the fifteen countries: 78 in all
 - [ ] Ride them, and correct what does not look right
 
 ## 4. Ten collections
 
 1. [x] French Grand Tour 2026
-2. [ ] European Divide: from the north of Norway to the south-west of Portugal, about 7,600 km in 37 stages. Ask its makers first whether the route may be used
+2. [ ] European Divide: from the north of Norway to the south-west of Portugal, about 7,600 km in 37 stages. Its maker has to agree first: the route is marked as theirs. They have a contact form at https://europeandividetrail.com/contact/. If they say no, the EuroVelo routes are open data (ODbL)
 3. [ ] Italian Grand Tour
 4. [ ] Spanish Grand Tour
 5. [ ] Cobbled classics of Belgium and northern France
-6. [ ] Giants of the Alps
+6. [x] Giants of the Alps: 16 climbs
 7. [ ] Across the Pyrenees, from sea to sea
 8. [ ] Volcanoes of the world
 9. [ ] Coast roads

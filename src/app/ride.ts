@@ -42,7 +42,7 @@ import { fileNameOf, saveFile } from "../ui/save-file.ts";
 import { SessionLog } from "../ui/session-log.ts";
 import { cleanWorkoutName, showWorkoutMenu } from "../ui/workout-menu.ts";
 import { showWorkoutPanel } from "../ui/workout-panel.ts";
-import { COLLECTIONS, loadFromCollection } from "./collections.ts";
+import { COLLECTIONS, loadStage } from "./collections.ts";
 import { DEFAULT_ROUTE_ID, FAMOUS_ROUTES, loadFamous } from "./famous-routes.ts";
 import { dataReader, findRider } from "./find-rider.ts";
 import { World } from "../world/generate.ts";
@@ -78,7 +78,7 @@ const ownRoutes = await routeStore.list().catch((error: unknown): Route[] => {
   return [];
 });
 const routeId = store.loadRouteId();
-const loadBuiltIn = async (id: string | undefined) => (await loadFromCollection(id)) ?? (await loadFamous(id));
+const loadBuiltIn = async (id: string | undefined) => (await loadStage(id)) ?? (await loadFamous(id));
 const chosen = ownRoutes.find(({ id }) => id === routeId) ?? await loadBuiltIn(routeId).catch((error: unknown) => {
   log.add(`The route could not be loaded: ${error}`);
   return undefined;

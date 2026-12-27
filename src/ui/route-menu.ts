@@ -79,7 +79,7 @@ export function showRouteMenu(panel: HTMLElement, builtIn: RouteSummary[], stand
   const showCollections = (shown?: RouteSummary) => {
     showTabs("Collections");
     for (const { name, about, routes } of collections) {
-      addGroup(name, about, routes, shown !== undefined && routes.includes(shown), (item, route) => describe(item, route, hereNote(route)), (route) => showSummary(route, "Back to the collection", showCollections));
+      addGroup(name, about, routes, shown !== undefined && routes.includes(shown), (item, route) => describe(item, route, [route.country, hereNote(route)].filter(Boolean).join(" · ")), (route) => showSummary(route, "Back to the collection", showCollections));
     }
   };
 

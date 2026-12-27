@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect, test } from "vitest";
 import { countryAt, flagAt } from "../src/adapters/places/country.ts";
-import { COLLECTIONS, loadFromCollection } from "../src/app/collections.ts";
+import { COLLECTIONS, loadStage } from "../src/app/collections.ts";
 import { DEFAULT_ROUTE_ID, FAMOUS_ROUTES, loadFamous } from "../src/app/famous-routes.ts";
 import { FIRST_ROUTE } from "./first-route.ts";
+import { Elevation } from "../src/core/route/elevation.ts";
 import { Road } from "../src/core/route/route.ts";
 import { World } from "../src/world/generate.ts";
 import { groupRoutes } from "../src/ui/route-menu.ts";
@@ -27,8 +28,8 @@ test("groups routes by name of country, with unknown ones last", () => {
 
 const ROADS = Object.entries(FAMOUS_ROADS).flatMap(([country, roads]) => roads.flatMap(({ km, highestM, ...road }) => (km && highestM ? [{ ...road, km, highestM, country }] : [])));
 
-test("five famous routes are planned for every country, and the menu knows all that are made", () => {
-  for (const [country, roads] of Object.entries(FAMOUS_ROADS)) expect(roads.length, country).toBe(5);
+test("at least five famous routes are planned for every country, and the menu knows all that are made", () => {
+  for (const [country, roads] of Object.entries(FAMOUS_ROADS)) expect(roads.length, country).toBeGreaterThanOrEqual(5);
   expect(FAMOUS_ROUTES.map(({ id, name, country }) => [id, name, country])).toEqual(ROADS.map(({ id, name, country }) => [`famous-${id}`, name, country]));
   expect(new Set(FAMOUS_ROUTES.map(({ id }) => id)).size).toBe(FAMOUS_ROUTES.length);
   expect(FAMOUS_ROUTES.some(({ id }) => id === DEFAULT_ROUTE_ID)).toBe(true);
@@ -61,7 +62,7 @@ test("the French Grand Tour 2026 has all its stages, in their order", () => {
 
 test.each(TOUR_2026.map((km, i) => ({ stage: i + 1, km })))("stage $stage is about as long as the real one, and can be ridden", async ({ stage, km }) => {
   const summary = COLLECTIONS[0]!.routes[stage - 1]!;
-  const route = (await loadFromCollection(summary.id))!;
+  const route = (await loadStage(summary.id))!;
   expect(route.name).toBe(summary.name);
   const road = new Road(route.segments[0]!.points, route.segments[0]!.isLoop);
   expect(Math.abs(road.lengthM - summary.lengthM)).toBeLessThan(1);
@@ -69,8 +70,22 @@ test.each(TOUR_2026.map((km, i) => ({ stage: i + 1, km })))("stage $stage is abo
   expect(road.samples.reduce((most, { gradientPercent }) => Math.max(most, Math.abs(gradientPercent)), 0)).toBeLessThan(18);
 });
 
-test("only routes of a collection are loaded from it", async () => {
-  expect(await loadFromCollection(undefined)).toBeUndefined();
-  expect(await loadFromCollection("famous-ventoux")).toBeUndefined();
+test("the climb at the end of a one-way road is not there at its start", async () => {
+  const { points, isLoop } = (await loadFamous("famous-bonette"))!.segments[0]!;
+  const elevation = new Elevation(new Road(points, isLoop));
+  expect(elevation.toTopM(0)).toBeUndefined();
+  expect(elevation.toTopM(100)).toBeGreaterThan(20_000);
+});
+
+test("the Giants of the Alps are famous routes that can be ridden, and none is there twice", () => {
+  const { routes } = COLLECTIONS.find(({ name }) => name === "Giants of the Alps")!;
+  expect(routes.every((route) => FAMOUS_ROUTES.includes(route))).toBe(true);
+  expect(new Set(routes).size).toBe(routes.length);
+  expect(new Set(routes.map(({ country }) => country))).toEqual(new Set(["Austria", "France", "Italy", "Switzerland"]));
+});
+
+test("only the stages of the tour are loaded as stages", async () => {
+  expect(await loadStage(undefined)).toBeUndefined();
+  expect(await loadStage("famous-ventoux")).toBeUndefined();
   expect(await loadFamous("tour-2026-stage-01")).toBeUndefined();
 });

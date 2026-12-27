@@ -3,7 +3,7 @@ import summary from "../../routes/famous/summary.json";
 import type { RouteSummary } from "../core/route/collection.ts";
 import { isRoute, type Route } from "../core/route/route.ts";
 
-/** Real roads that come with the game, up to five for each country. See routes/README.md. */
+/** Real roads that come with the game, at least five for each country. See routes/README.md. */
 export const FAMOUS_ROUTES: RouteSummary[] = summary;
 
 /** Short, not too steep, and beside the sea. */

@@ -51,8 +51,8 @@ export class Elevation {
   toTopM(distanceM: number): number | undefined {
     for (const { startM, lengthM } of this.climbs) {
       const lapM = this.road.lengthM;
-      const onClimbM = (((distanceM - startM) % lapM) + lapM) % lapM;
-      if (onClimbM < lengthM) return lengthM - onClimbM;
+      const onClimbM = this.road.isLoop ? (((distanceM - startM) % lapM) + lapM) % lapM : distanceM - startM;
+      if (onClimbM >= 0 && onClimbM < lengthM) return lengthM - onClimbM;
     }
     return undefined;
   }
