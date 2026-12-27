@@ -9,12 +9,15 @@
     "test": "tsc && vitest run --reporter=verbose",
     "sim": "node src/app/sim.ts",
     "dev": "vite --strictPort",
-    "build": "vite build"
+    "build": "vite build",
+    "app": "node desktop/build.ts"
   },
   "devDependencies": {
+    "@electron/packager": "^20.3.1",
     "@types/node": "^26.6.12",
     "@types/three": "^0.188.0",
     "@types/web-bluetooth": "^0.0.22",
+    "electron": "^45.8.2",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"

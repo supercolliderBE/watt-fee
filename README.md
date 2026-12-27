@@ -23,6 +23,7 @@ You need [Node.js](https://nodejs.org) 22.18 or newer (even-numbered versions). 
 | `npm run sim` | Starts the simulated trainer in the terminal. Type `q` to stop |
 | `npm run dev` | Starts the pages below. Press Ctrl+C to stop |
 | `npm run build` | Makes the files for the website, in `dist`. GitHub does this after every push |
+| `npm run app` | Makes the desktop app for this computer, in `app` |
 
 Pages, to open in Chrome while `npm run dev` runs:
 
@@ -45,6 +46,10 @@ Trainers that use the standard FTMS protocol should also work, but **none has be
 
 Every ride is recorded once per second, the same as the most detailed setting of Garmin devices, and kept in your browser. Menu, My rides saves it as a FIT file for Garmin Connect, Strava and other training websites. Estimated power is left out.
 
+## Desktop app
+
+`npm run app` makes the game into an app for this computer, in the folder `app/`. It needs no Chrome. It is new, and not yet tested with a real trainer. The app keeps its own riders and rides: to bring yours, use “Save my profile to a file” in the browser, and load that file in the app.
+
 ## Road surfaces
 
 Some roads have cobbles or gravel. You see and hear them, and they are slower. On a Tacx Neo you should feel them too: “Road feel” in the menu makes it stronger, softer or silent. It is off during a training program that sets your power. Try the Koppenberg.
@@ -66,6 +71,7 @@ Used for development only:
 - `vitest`: runs the tests.
 - `@types/node`: tells TypeScript about Node.js, for the terminal program.
 - `vite`: serves the page on your own computer.
+- `electron` and `@electron/packager`: make the desktop app.
 - `@types/web-bluetooth`: tells TypeScript about the browser's Bluetooth functions.
 - `@types/three`: tells TypeScript about `three`.
 

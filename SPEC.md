@@ -447,7 +447,7 @@ tests/
 | New ride mode | `core/ride/` and its screen |
 | New landscape type | `world/`, `render/` |
 | New art style or 3D engine | `render/` |
-| Desktop app | `app/`, `adapters/` |
+| Desktop app | `desktop/`, `app/`, `adapters/` |
 
 If a change needs edits far outside its row, stop and tell the owner before continuing.
 
@@ -819,7 +819,12 @@ The route menu groups routes by the country they start in, found with borders th
 - Files are recognised by what is in them. Steps in percent follow the rider's FTP; steps in watts are used as they are, unless an ERG file says for which FTP it was made. A range of power becomes its middle, and a zone the middle of the usual zone. FIT steps without a fixed time are refused, with an explanation.
 - Not built yet: connecting to an Intervals.icu account, making programs in the game, an FTP test, and sharing.
 
-**Milestone 5: desktop app.** Package the same code for macOS and Windows.
+**Milestone 5: desktop app.** Package the same code for macOS and Windows. Started on the owner's request in December 2026, before Milestone 4 was finished, because Safari and Firefox cannot use Bluetooth.
+
+1. The app on the owner's own Mac. Built with Electron (`desktop/`, `npm run app`), and waits for a check with the real trainer. Electron shows no list of Bluetooth devices, so `desktop/preload.cjs` does. The app keeps its own data, apart from the browser's: a profile moves with "Save my profile to a file".
+2. The maps of the routes that come with the game inside the app, so that they start at once and without internet. All 130 routes need about 160 MB, and the famous roads alone about 70 MB (measured in December 2026).
+3. A download for others, from GitHub Releases. Without a paid Apple developer account, a Mac warns that the maker is unknown.
+4. Windows.
 
 **Milestone 6: community library.** Anonymous profiles, reserved usernames, age confirmation, publishing and browsing routes and plans, reporting and moderation. Direct Strava upload (1.5). This is the first milestone with a server.
 
