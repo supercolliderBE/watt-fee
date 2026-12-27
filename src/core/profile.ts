@@ -2,7 +2,7 @@
 
 /** What the app remembers about the rider (SPEC.md 1.7). It never leaves their computer. */
 export interface RiderProfile {
-  /** Shown on screen. Absent if the rider did not give one. */
+  /** Tells riders apart, also in a file. Only absent if it was saved before a name was asked. */
   name?: string | undefined;
   riderKg: number;
   bikeKg: number;

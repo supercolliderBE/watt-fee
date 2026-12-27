@@ -16,6 +16,15 @@ export async function findRider(riders: Riders): Promise<{ slot: string; profile
     addPart(page, "apart", "p").textContent = "Do you have your data in a file, from another computer or browser?";
     showDataMenu(page, { read: dataReader(riders), isBusy: () => false });
   };
+  const save = (slot: string, profile: RiderProfile) => {
+    try {
+      riders.store(slot).save(profile);
+      riders.choose(slot);
+    } catch (problem) {
+      return { slot, profile, problem };
+    }
+    return { slot, profile };
+  };
   const all = riders.list();
   let slot = riders.chosen();
   if (slot === undefined && all.length > 0) {
@@ -27,7 +36,10 @@ export async function findRider(riders: Riders): Promise<{ slot: string; profile
   const known = slot === undefined ? undefined : riders.store(slot).load();
   if (slot !== undefined && known) {
     keep(() => riders.choose(slot));
-    return { slot, profile: known };
+    if (known.name) return { slot, profile: known };
+    // Saved before a name was asked.
+    const named = await askProfile(document.body, known, { title: "What is your name?", text: "It shows whose profile this is, also when you take it to another computer." }, () => {});
+    return save(slot, named);
   }
   const made = riders.newSlot();
   const profile = await askProfile(document.body, { bikeKg: DEFAULT_WEIGHT.bikeKg }, { title: "Welcome!", text: "A few questions before your first ride." }, (page) => {
@@ -40,13 +52,7 @@ export async function findRider(riders: Riders): Promise<{ slot: string; profile
       location.reload();
     });
   });
-  try {
-    riders.store(made).save(profile);
-    riders.choose(made);
-  } catch (problem) {
-    return { slot: made, profile, problem };
-  }
-  return { slot: made, profile };
+  return save(made, profile);
 }
 
 /** Without a place to keep the choice, the game asks again next time. */

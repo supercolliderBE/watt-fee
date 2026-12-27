@@ -23,8 +23,8 @@ export function askRider(root: HTMLElement, riders: readonly Rider[], remove: (s
         const row = addPart(page, "rider");
         const choose = addButton(row, "", () => resolve(rider.slot), "choice");
         addPart(choose, "", "b").textContent = nameOf(rider);
-        // Not everybody wants others to see their weight, so it is only there to tell riders without a name apart.
-        if (!rider.name) addPart(choose, "", "span").textContent = `${rider.riderKg} kg`;
+        // Not everybody wants others to see their weight, so it is only there to tell riders with the same name apart.
+        if (riders.some((other) => other !== rider && nameOf(other) === nameOf(rider))) addPart(choose, "", "span").textContent = `${rider.riderKg} kg`;
         addButton(row, "Remove", () => showRemove(rider)).setAttribute("aria-label", `Remove ${nameOf(rider)}`);
       }
       addButton(page, "New rider", () => resolve(undefined));

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect, test } from "vitest";
 import { Riders } from "../src/adapters/storage/riders.ts";
+import { fileNameOf } from "../src/ui/save-file.ts";
 
 function fake(saved: Record<string, string> = {}) {
   const items = new Map(Object.entries(saved));
@@ -39,4 +40,8 @@ test("a lonely rider is asked only on request, and nobody is known on the first 
   expect(riders.chosen()).toBeUndefined();
   const empty = new Riders(fake(), fake());
   expect([empty.list(), empty.chosen(), empty.newSlot()]).toEqual([[], undefined, ""]);
+});
+
+test("the name of a rider is safe in a file name", () => {
+  expect(["Kim", " Zoë de Vries ", "../a:b", "李", "?!", undefined].map((name) => `x-${fileNameOf(name)}1`)).toEqual(["x-Kim-1", "x-Zoë-de-Vries-1", "x-a-b-1", "x-李-1", "x-1", "x-1"]);
 });

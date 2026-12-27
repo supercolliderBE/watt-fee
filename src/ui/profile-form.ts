@@ -7,7 +7,7 @@ import { addPart } from "./ride-screen.ts";
 export function showProfileForm(parent: HTMLElement, current: Partial<RiderProfile>, onSave: (profile: RiderProfile) => void): void {
   parent.innerHTML = `
     <form class="profile-form">
-      <label>Your name, if you like <input name="name" maxlength="${LONGEST_NAME}" autocomplete="off" /></label>
+      <label>Your name or nickname <input name="name" required pattern=".*\\S.*" title="At least one letter or number" maxlength="${LONGEST_NAME}" autocomplete="off" /></label>
       <div class="weights">
         <label>Your weight <span class="with-unit"><input name="riderKg" type="number" step="0.1" required /> kg</span></label>
         <label>Your bike's weight <span class="with-unit"><input name="bikeKg" type="number" step="0.1" required /> kg</span></label>
@@ -29,7 +29,7 @@ export function showProfileForm(parent: HTMLElement, current: Partial<RiderProfi
     event.preventDefault();
     onSave({ name: cleanName(input("name").value), riderKg: input("riderKg").valueAsNumber, bikeKg: input("bikeKg").valueAsNumber });
   });
-  input(current.riderKg === undefined ? "name" : "riderKg").focus();
+  input(current.name ? "riderKg" : "name").focus();
 }
 
 /** A page of its own with a title. Returns the place for what is on it. */

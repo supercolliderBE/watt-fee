@@ -31,7 +31,7 @@ import { askProfile } from "../ui/profile-form.ts";
 import { DEVICES, showRideControls, type DeviceKind } from "../ui/ride-controls.ts";
 import { showRouteMenu } from "../ui/route-menu.ts";
 import { addPart, showRideScreen } from "../ui/ride-screen.ts";
-import { saveFile } from "../ui/save-file.ts";
+import { fileNameOf, saveFile } from "../ui/save-file.ts";
 import { SessionLog } from "../ui/session-log.ts";
 import { cleanWorkoutName, showWorkoutMenu } from "../ui/workout-menu.ts";
 import { showWorkoutPanel } from "../ui/workout-panel.ts";
@@ -325,7 +325,7 @@ const showData = showDataMenu(controls.dataMenu, {
   // Asks for the routes again, so that a problem is told to the rider and no routes are missing without a word.
   save: async () => {
     if (!store.loadRiderId()) store.saveRiderId(crypto.randomUUID());
-    saveFile(`watt-fee-data-${new Date().toISOString().slice(0, 10)}.json`, writeBackup({ data: store.loadAll(), routes: await routeStore.list() }), "application/json");
+    saveFile(`watt-fee-data-${fileNameOf(profile.name)}${new Date().toISOString().slice(0, 10)}.json`, writeBackup({ data: store.loadAll(), routes: await routeStore.list() }), "application/json");
   },
   read: dataReader(riders),
   isBusy,
