@@ -4,6 +4,7 @@ import { countryAt, flagAt } from "../src/adapters/places/country.ts";
 import { COLLECTIONS, loadStage } from "../src/app/collections.ts";
 import { DEFAULT_ROUTE_ID, FAMOUS_ROUTES, loadFamous } from "../src/app/famous-routes.ts";
 import { FIRST_ROUTE } from "./first-route.ts";
+import { toDegrees } from "../src/core/route/location.ts";
 import { Elevation } from "../src/core/route/elevation.ts";
 import { Road } from "../src/core/route/route.ts";
 import { World } from "../src/world/generate.ts";
@@ -82,6 +83,28 @@ test("the Giants of the Alps are famous routes that can be ridden, and none is t
   expect(routes.every((route) => FAMOUS_ROUTES.includes(route))).toBe(true);
   expect(new Set(routes).size).toBe(routes.length);
   expect(new Set(routes.map(({ country }) => country))).toEqual(new Set(["Austria", "France", "Italy", "Switzerland"]));
+});
+
+const RHINE = COLLECTIONS.find(({ name }) => name === "Along the Rhine")!;
+
+test("the Rhine goes from the Alps to the sea, and its source is credited", () => {
+  expect(RHINE.routes.map(({ name }) => Number(/^Stage (\d+): /.exec(name)?.[1]))).toEqual(Array.from({ length: 21 }, (_, i) => i + 1));
+  expect(RHINE.about).toContain("Contains information from EuroVelo GPX tracks");
+});
+
+test.each(RHINE.routes.map((summary, i) => ({ stage: i + 1, summary })))("stage $stage along the Rhine starts where the last one ended, and can be ridden", async ({ stage, summary }) => {
+  const placesOf = async (id: string) => {
+    const route = (await loadStage(id))!;
+    const road = new Road(route.segments[0]!.points, route.segments[0]!.isLoop);
+    return { road, isLoop: route.segments[0]!.isLoop, ends: [road.samples[0]!, road.samples.at(-1)!].map(({ east, north }) => toDegrees(route.location!, east, north)) };
+  };
+  const { road, isLoop, ends } = await placesOf(summary.id);
+  expect(isLoop).toBe(false);
+  expect(Math.abs(road.lengthM - summary.lengthM)).toBeLessThan(1);
+  expect(road.samples.reduce((most, { gradientPercent }) => Math.max(most, Math.abs(gradientPercent)), 0)).toBeLessThan(15);
+  if (stage === 1) return;
+  const before = (await placesOf(RHINE.routes[stage - 2]!.id)).ends[1]!;
+  expect(Math.hypot(before.latitude - ends[0]!.latitude, before.longitude - ends[0]!.longitude)).toBeLessThan(0.05); // sometimes a ferry goes over
 });
 
 test("only the stages of the tour are loaded as stages", async () => {

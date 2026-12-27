@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import rhine from "../../routes/rhine/collection.json";
 import tour2026 from "../../routes/tour-2026/collection.json";
 import type { RouteCollection } from "../core/route/collection.ts";
 import { isRoute, type Route } from "../core/route/route.ts";
@@ -18,11 +19,13 @@ export const COLLECTIONS: RouteCollection[] = [
     about: `The ${ALPS.length} great climbs of the Alps, from the Grossglockner in Austria to the Bonette in the south of France.`,
     routes: ALPS.map((id) => FAMOUS_ROUTES.find((route) => route.id === `famous-${id}`)!),
   },
+  rhine,
 ];
 
-/** Gets a stage of the French Grand Tour. These are long, so each is only loaded when someone rides it. */
+const has = ({ routes }: RouteCollection, id: string | undefined) => routes.some((route) => route.id === id);
+
+/** Gets a stage of a long trip. These are long, so each is only loaded when someone rides it. */
 export async function loadStage(id: string | undefined): Promise<Route | undefined> {
-  if (!tour2026.routes.some((route) => route.id === id)) return undefined;
-  const file: { default: unknown } = await import(`../../routes/tour-2026/${id}.json`);
-  return isRoute(file.default) ? file.default : undefined;
+  const file: { default: unknown } | undefined = has(tour2026, id) ? await import(`../../routes/tour-2026/${id}.json`) : has(rhine, id) ? await import(`../../routes/rhine/${id}.json`) : undefined;
+  return isRoute(file?.default) ? file.default : undefined;
 }

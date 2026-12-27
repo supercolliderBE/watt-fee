@@ -34,12 +34,13 @@ The game needs the browser to pass on Bluetooth. Chrome, Edge and Opera do; Fire
 4. [ ] Spanish Grand Tour
 5. [ ] Cobbled classics of Belgium and northern France
 6. [x] Giants of the Alps: 16 climbs
-7. [ ] Across the Pyrenees, from sea to sea
-8. [ ] Volcanoes of the world
-9. [ ] Coast roads
-10. [ ] Lunch rides: short routes of 20 to 40 minutes
+7. [x] Along the Rhine: 21 stages on the official cycle route (EuroVelo 15, open data)
+8. [ ] Across the Pyrenees, from sea to sea
+9. [ ] Volcanoes of the world
+10. [ ] Coast roads
+11. [ ] Lunch rides: short routes of 20 to 40 minutes
 
-Ideas 3 to 10 are suggestions. Names of races are often protected, so collections get names of their own.
+The others are suggestions. Names of races are often protected, so collections get names of their own.
 
 - [ ] Search in the routes menu, once there are many more
 - [ ] Gravel and cobbles, to see and perhaps to feel. The European Divide and the classics need them
