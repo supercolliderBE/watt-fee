@@ -2,7 +2,7 @@
 import { expect, test } from "vitest";
 import { countryAt, flagAt } from "../src/adapters/places/country.ts";
 import { FAMOUS_ROUTES } from "../src/app/famous-routes.ts";
-import { FIRST_ROUTE } from "../src/core/route/first-route.ts";
+import { FIRST_ROUTE } from "./first-route.ts";
 import { Road } from "../src/core/route/route.ts";
 import { World } from "../src/world/generate.ts";
 import { groupRoutes } from "../src/ui/route-menu.ts";
@@ -14,12 +14,12 @@ test("knows countries, also close to a border", () => {
   expect(countryAt(55.95, -3.2)).toBe("United Kingdom");
 });
 
-test("groups routes by name of country, with the other groups last", () => {
-  const places: Record<string, string> = { "Ride 10": "Italy", "Ride 2": "Italy", Old: "Country unknown", Hill: "Comes with the game", Coast: "Belgium" };
+test("groups routes by name of country, with unknown ones last", () => {
+  const places: Record<string, string> = { "Ride 10": "Italy", "Ride 2": "Italy", Old: "Country unknown", Coast: "Belgium" };
   const routes = Object.keys(places).map((name) => ({ ...FIRST_ROUTE, name }));
   const groups = groupRoutes(routes, ({ name }) => places[name]!);
   expect(groups.map(([name, inside]) => [name, inside.map((route) => route.name)])).toEqual([
-    ["Belgium", ["Coast"]], ["Italy", ["Ride 2", "Ride 10"]], ["Country unknown", ["Old"]], ["Comes with the game", ["Hill"]],
+    ["Belgium", ["Coast"]], ["Italy", ["Ride 2", "Ride 10"]], ["Country unknown", ["Old"]],
   ]);
 });
 

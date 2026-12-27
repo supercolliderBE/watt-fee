@@ -2,18 +2,30 @@
 import { Color, ShapeUtils, Vector2, Vector3, type BufferGeometry } from "three";
 import { areaOf } from "../core/route/building.ts";
 import type { Roadside } from "../world/roadside.ts";
-import { Faces, FLOOR_M, PLAIN, PLASTER, STONES, TILES, WINDOWS } from "./roadside.ts";
+import { COLUMN_M, Faces, FLOOR_M, GRAVEL, NO_WINDOWS, STONES, TILES, WALLS } from "./roadside.ts";
 
 type Building = Roadside["buildings"][number];
 type Flat = { east: number; north: number };
 
-const COLUMN_M = 3; // between two windows
 const LARGEST_WITH_ROOF_M2 = 900;
 const HIGHEST_WITH_ROOF_M = 17;
 const MOSTLY_FILLED = 0.7; // of the rectangle around it: then it gets a pitched roof
 const SHED_M2 = 40;
 
-const WALLS = [0xeee6d3, 0xe3c9a0, 0xf2efe8, 0xe6d3bd, 0xdcc7a8, 0xf0e3c8].map((color) => new Color(color));
+type Wall = keyof typeof WALLS;
+const COLORS: Record<Wall, Color[]> = Object.fromEntries(Object.entries({
+  plaster: [0xeee6d3, 0xe3c9a0, 0xf2efe8, 0xe8c9a8, 0xdcc7a8, 0xf0dfb4, 0xe2b99a],
+  brick: [0x9d5a45, 0xa9694f, 0x8b5343, 0xb08263],
+  wood: [0x8f4030, 0xe6dfcd, 0xc09a55, 0x7a5a3f, 0x9a7a58],
+  stone: [0xbcb09a, 0xaca595, 0xc4b494],
+}).map(([wall, colors]) => [wall, colors.map((color) => new Color(color))])) as Record<Wall, Color[]>;
+/** What walls are mostly made of. Elsewhere it is plaster. */
+const BUILT_OF: Record<string, Wall[]> = {
+  France: ["plaster", "plaster", "stone"], Italy: ["plaster", "plaster", "plaster", "stone"], Spain: ["plaster", "stone"], Belgium: ["brick", "brick", "brick", "plaster"],
+  Germany: ["plaster", "plaster", "plaster", "wood"], Austria: ["plaster", "plaster", "wood"], Switzerland: ["plaster", "plaster", "wood", "stone"], Slovenia: ["plaster", "plaster", "plaster", "wood"],
+  "United Kingdom": ["plaster", "stone"], Norway: ["wood"], "United States": ["wood", "wood", "plaster"], Australia: ["brick", "wood", "plaster"], Japan: ["plaster", "wood"],
+  Colombia: ["plaster", "plaster", "brick"],
+};
 const [RED, BROWN, GREY] = [[0xb0603f, 0xa4543a, 0xbb7250], [0x6f5240, 0x7d5b43, 0x8f5a45], [0x5d646c, 0x6a6f73, 0x4f565e]].map((colors) => colors.map((color) => new Color(color))) as [Color[], Color[], Color[]];
 /** What roofs are mostly made of. Elsewhere there is some of each. */
 const ROOFS: Record<string, Color[]> = {
@@ -29,14 +41,17 @@ export function villageShape(buildings: readonly Building[], country: string | u
   for (const building of buildings) {
     // The same building always looks the same.
     const some = Math.abs(Math.round(building.east * 7 + building.north * 13));
-    const [wall, roof] = [building.isChurch ? WHITE : WALLS[some % WALLS.length]!, roofs[(some >> 3) % roofs.length]!];
+    const kinds = BUILT_OF[country ?? ""] ?? ["plaster"];
+    const kind = building.isChurch ? "plaster" : kinds[(some >> 2) % kinds.length]!;
+    const [wall, made] = [building.isChurch ? WHITE : COLORS[kind][some % COLORS[kind].length]!, WALLS[kind]];
+    const roof = roofs[(some >> 3) % roofs.length]!;
     const box = boxAround(building.corners);
     const area = areaOf(building.corners);
     const isPlain = area > MOSTLY_FILLED * box.long * box.deep;
     faces.origin.set(box.east, building.height, -box.north);
     const footM = building.height - building.lowestM + 0.5;
-    if (area < LARGEST_WITH_ROOF_M2 && building.heightM < HIGHEST_WITH_ROOF_M && isPlain) house(faces, box, building, footM, area, wall, roof, some);
-    else block(faces, box, building, footM, wall, some);
+    if (area < LARGEST_WITH_ROOF_M2 && building.heightM < HIGHEST_WITH_ROOF_M && isPlain) house(faces, box, building, footM, area, wall, roof, some, made);
+    else block(faces, box, building, footM, wall, some, made);
     if (building.isChurch) tower(faces, box, footM, building.heightM, roof);
   }
   return faces.build();
@@ -75,22 +90,23 @@ function wallsAround(faces: Faces, corners: Vector3[], footM: number, topM: numb
     const width = a.distanceTo(b);
     if (width < 0.2) return;
     const at = (corner: Vector3, up: number) => corner.clone().setY(up);
+    const hasWindows = made < 2 * NO_WINDOWS && width >= 2.2;
     const columns = { count: Math.max(1, Math.round(width / COLUMN_M)), first: (some % 50) * 20 + (i % 4) * 5 };
-    faces.face([at(a, -footM), at(b, -footM), at(b, topM), at(a, topM)], color, width < 2.2 ? PLASTER : made, made === WINDOWS && width >= 2.2 ? columns : undefined);
+    faces.face([at(a, -footM), at(b, -footM), at(b, topM), at(a, topM)], color, hasWindows ? made : NO_WINDOWS + (made % NO_WINDOWS) + 5, hasWindows ? columns : undefined);
   });
 }
 
-function house(faces: Faces, box: Box, { heightM, isChurch }: Building, footM: number, area: number, wall: Color, roof: Color, some: number): void {
+function house(faces: Faces, box: Box, { heightM, isChurch }: Building, footM: number, area: number, wall: Color, roof: Color, some: number, made: number): void {
   const at = placesIn(box);
   const isShed = area < SHED_M2;
   const roofM = Math.min(isChurch ? 8 : 4.5, box.deep * (isChurch ? 0.6 : 0.36));
   const floors = isShed ? 1 : Math.max(1, Math.round((heightM - roofM) / FLOOR_M));
   const wallM = isShed ? 2.5 : floors * FLOOR_M + 0.25;
   const [long, deep] = [box.long / 2, box.deep / 2];
-  wallsAround(faces, [at(-long, 0, deep), at(long, 0, deep), at(long, 0, -deep), at(-long, 0, -deep)], footM, wallM, wall, some, isShed || isChurch ? PLASTER : WINDOWS);
+  wallsAround(faces, [at(-long, 0, deep), at(long, 0, deep), at(long, 0, -deep), at(-long, 0, -deep)], footM, wallM, wall, some, isShed || isChurch ? made + NO_WINDOWS : made);
   const topM = wallM + roofM;
-  faces.face([at(long, wallM, deep), at(long, wallM, -deep), at(long, topM, 0)], wall);
-  faces.face([at(-long, wallM, -deep), at(-long, wallM, deep), at(-long, topM, 0)], wall);
+  faces.face([at(long, wallM, deep), at(long, wallM, -deep), at(long, topM, 0)], wall, made + NO_WINDOWS);
+  faces.face([at(-long, wallM, -deep), at(-long, wallM, deep), at(-long, topM, 0)], wall, made + NO_WINDOWS);
   const [end, over, thick] = [long + 0.35, 0.45, 0.18];
   const eaveM = wallM - (over / deep) * roofM;
   for (const side of [1, -1]) {
@@ -105,15 +121,15 @@ function house(faces: Faces, box: Box, { heightM, isChurch }: Building, footM: n
 }
 
 /** A building with its real outline and a flat roof. */
-function block(faces: Faces, box: Box, { corners, heightM }: Building, footM: number, wall: Color, some: number): void {
+function block(faces: Faces, box: Box, { corners, heightM }: Building, footM: number, wall: Color, some: number, made: number): void {
   const outline = corners.map(({ east, north }) => new Vector3(east - box.east, 0, box.north - north));
   const wallM = Math.max(1, Math.round(heightM / FLOOR_M)) * FLOOR_M + 0.4;
-  wallsAround(faces, outline, footM, wallM, wall, some, WINDOWS);
+  wallsAround(faces, outline, footM, wallM, wall, some, made);
   const flat = outline.map(({ x, z }) => new Vector2(x, -z));
   for (const triangle of ShapeUtils.triangulateShape(flat, [])) {
     const places = triangle.map((i) => outline[i]!.clone().setY(wallM)) as [Vector3, Vector3, Vector3];
     const isUp = places[1].clone().sub(places[0]).cross(places[2].clone().sub(places[0])).y > 0;
-    faces.face(isUp ? places : places.reverse(), FLAT, PLAIN);
+    faces.face(isUp ? places : places.reverse(), FLAT, GRAVEL);
   }
 }
 

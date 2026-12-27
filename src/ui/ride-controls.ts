@@ -49,7 +49,7 @@ export function showRideControls(
     <div class="big"><button id="pause">Pause</button><button id="release">Release</button><button id="menu" aria-controls="settings">Menu</button></div>
     <p id="message" class="card" role="alert"></p>
     <div id="devices" class="card" hidden>
-      <div class="heading"><button id="back">‹ Back</button><b>Devices</b></div>
+      <div class="heading"><button id="back">‹ Back</button><b>Sensors</b></div>
       <div class="stack">
         ${KINDS.map((kind) => `
         <button id="connect-${kind}">Connect ${DEVICES[kind]}</button>
@@ -81,7 +81,7 @@ export function showRideControls(
       <p id="feel-part"><label class="slider">Hill feel <input id="feel" type="range" min="0" max="100" step="10" /> <span id="feel-value"></span></label></p>
       <p id="steady-part"><label class="slider"><span>Your power at <span id="steady-at"></span></span> <input id="steady" type="range" min="${start.steadyPower.min}" max="${start.steadyPower.max}" step="10" /> <span id="steady-value"></span></label></p>
       <div class="stack">
-        <button id="change-rider">Change name or weight</button>
+        <button id="change-rider">User settings</button>
         <button id="save-log">Save the log</button>
         <button id="open-credits">Credits</button>
       </div>
@@ -180,7 +180,7 @@ export function showRideControls(
       const connected = KINDS.filter((kind) => devices[kind].connection === "connected");
       if (hasStarted && !hadStarted) show(undefined);
       else if (connectedBefore.some((kind) => !connected.includes(kind))) show("devices");
-      const count = connected.length === 0 ? "Connect devices" : connected.length === 1 ? "1 device connected" : `${connected.length} devices connected`;
+      const count = connected.length === 0 ? "Connect sensors" : connected.length === 1 ? "1 sensor connected" : `${connected.length} sensors connected`;
       if (openDevices.textContent !== count) openDevices.textContent = count;
       openDevices.classList.toggle("primary", connected.length === 0);
       hadStarted = hasStarted;

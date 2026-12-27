@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { BufferGeometry, Color, Float32BufferAttribute, Mesh, Vector3, type Material } from "three";
+import { BufferGeometry, Color, Float32BufferAttribute, Mesh, MeshLambertMaterial, Vector3, type Material, type Texture } from "three";
 import type { World } from "../world/generate.ts";
 import { CELL_M } from "../world/land.ts";
 import { alongLand, type Flat } from "../world/shapes.ts";
@@ -7,6 +7,7 @@ import type { Span } from "../world/spans.ts";
 import { Ways, type PlacedWay } from "../world/ways.ts";
 import { DECK_M, TUBE, TUNNEL_HALF_M, TUNNEL_HIGH_M } from "./road-mesh.ts";
 import { Faces, PLAIN, STONES } from "./roadside.ts";
+import { extend, SPOTS } from "./shading.ts";
 
 const COLORS = { street: new Color(0x5b5c5f), track: new Color(0xa3906b), path: new Color(0xb9a987), water: new Color(0x4f7f95) };
 const STONE = new Color(0xaaa397);
@@ -20,20 +21,44 @@ export function wayMeshes(world: World, stretch: number, origin: Flat, dry: Mate
   const { ways, land } = world;
   const lines = ways?.lines(stretch, land) ?? [];
   return [false, true].flatMap((isWater) => {
-    const [positions, colors, normals]: [number[], number[], number[]] = [[], [], []];
-    for (const way of lines) {
+    const [positions, colors, normals, places]: [number[], number[], number[], number[]] = [[], [], [], []];
+    // Where they cross, the later one is on top.
+    const order = ["path", "track", "street", "water"];
+    for (const way of lines.toSorted((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))) {
       if ((way.kind === "water") !== isWater || way.isBridge) continue;
       const color = COLORS[way.kind];
-      const edges = edgesOf(way);
+      const half = way.widthM / 2;
+      const edges = edgesOf(way).map(({ left, right }, i) => {
+        const shown = way.line[i]!.isEnd ? 0 : 1;
+        return { left: { ...left, side: -half, shown }, right: { ...right, side: half, shown } };
+      });
       for (let i = 1; i < edges.length; i++) {
         const [a, b] = [edges[i - 1]!, edges[i]!];
-        for (const part of alongLand([a.right, b.right, b.left, a.left], CELL_M)) {
-          const places = part.map((place) => [place.east - origin.east, (isWater ? land.heightAt(place.east, place.north) : ways!.heightAt(place, land)) + ABOVE_LAND_M, origin.north - place.north]);
-          for (let k = 2; k < places.length; k++) {
-            for (const place of [places[0]!, places[k - 1]!, places[k]!]) {
-              positions.push(...place);
-              colors.push(color.r, color.g, color.b);
-              normals.push(0, 1, 0);
+        for (const [p, q, r] of [[a.right, b.right, b.left], [a.right, b.left, a.left]] as const) {
+          const size = (q.east - p.east) * (r.north - p.north) - (r.east - p.east) * (q.north - p.north);
+          if (size < 1e-6) continue; // the inside of a sharp corner
+          for (const part of alongLand([p, q, r], CELL_M)) {
+            const corners = part.map((place) => {
+              const { east, north } = place;
+              const v = ((east - p.east) * (r.north - p.north) - (r.east - p.east) * (north - p.north)) / size;
+              const w = ((q.east - p.east) * (north - p.north) - (east - p.east) * (q.north - p.north)) / size;
+              const mix = (key: "side" | "shown") => p[key] * (1 - v - w) + q[key] * v + r[key] * w;
+              const height = isWater ? land.heightAt(east, north) : ways!.heightAt(place, land);
+              // The same light as the land around it.
+              const [x, z] = [land.heightAt(east - CELL_M, north) - land.heightAt(east + CELL_M, north), land.heightAt(east, north + CELL_M) - land.heightAt(east, north - CELL_M)];
+              const steep = Math.hypot(x, 2 * CELL_M, z);
+              return {
+                position: [east - origin.east, height + ABOVE_LAND_M, origin.north - north],
+                normal: isWater ? [0, 1, 0] : [x / steep, (2 * CELL_M) / steep, z / steep], place: [mix("side"), half, mix("shown")],
+              };
+            });
+            for (let k = 2; k < corners.length; k++) {
+              for (const corner of [corners[0]!, corners[k - 1]!, corners[k]!]) {
+                positions.push(...corner.position);
+                normals.push(...corner.normal);
+                places.push(...corner.place, order.indexOf(way.kind));
+                colors.push(color.r, color.g, color.b);
+              }
             }
           }
         }
@@ -44,13 +69,41 @@ export function wayMeshes(world: World, stretch: number, origin: Flat, dry: Mate
     geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
     geometry.setAttribute("normal", new Float32BufferAttribute(normals, 3));
     geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
-    const count = positions.length / 3;
-    if (isWater) geometry.setAttribute("water", new Float32BufferAttribute(new Float32Array(count).fill(1), 1));
-    else geometry.setAttribute("surface", new Float32BufferAttribute(new Float32Array(count * 3), 3)); // plain
+    if (isWater) geometry.setAttribute("water", new Float32BufferAttribute(new Float32Array(positions.length / 3).fill(1), 1));
+    else geometry.setAttribute("way", new Float32BufferAttribute(places, 4));
     const mesh = new Mesh(geometry, isWater ? wet : dry);
     mesh.position.set(origin.east, 0, -origin.north);
     mesh.receiveShadow = true;
     return [mesh];
+  });
+}
+
+/**
+ * Tarmac, or the gravel of a track or path. Grass grows over its edges, and between the wheels of a track. The shape
+ * needs an attribute `way`: metres from its middle, half its width, how much of it is there (0 to 1), and 0 for a path,
+ * 1 for a track and 2 for a street.
+ */
+export function wayMaterial(grain: Texture): MeshLambertMaterial {
+  return extend(new MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false }), { grain: { value: grain } }, {
+    common: "attribute vec4 way;\nvarying vec4 vWay;\nvarying vec2 vPlace;",
+    begin_vertex: "vWay = way;\nvPlace = vec2(position.x + modelMatrix[3].x, -position.z - modelMatrix[3].z);",
+  }, {
+    common: `uniform sampler2D grain;\nvarying vec4 vWay;\nvarying vec2 vPlace;\n${SPOTS}`,
+    color_fragment: `
+      float stones = texture2D(grain, vPlace / 3.7).r - 0.5;
+      float larger = texture2D(grain, vec2(vPlace.x * 0.8 - vPlace.y * 0.6, vPlace.x * 0.6 + vPlace.y * 0.8) / 8.3).r - 0.5;
+      float uneven = spots(vPlace / 9.0) + 0.6 * spots(vPlace / 2.3 + 30.0);
+      bool isStreet = vWay.w > 1.5;
+      if (isStreet) {
+        float tone = 0.335 + 0.022 * uneven + 0.34 * stones + 0.16 * larger;
+        diffuseColor.rgb = pow(max(tone, 0.0) * vec3(1.0, 1.01, 1.03), vec3(2.2));
+      } else diffuseColor.rgb *= 1.0 + 0.14 * uneven + 1.3 * stones + 0.8 * larger;
+      float soft = fwidth(vWay.x);
+      float ragged = 0.16 * spots(vPlace * 1.3) + 0.1 * spots(vPlace * 4.7) + 0.06 * spots(vPlace * 13.0);
+      float inside = vWay.y - abs(vWay.x) - 0.2 + ragged * (isStreet ? 0.8 : 1.3);
+      diffuseColor.a = smoothstep(-0.1 - soft, 0.12 + soft, inside);
+      if (vWay.w > 0.5 && !isStreet) diffuseColor.a *= 1.0 - 0.75 * (1.0 - smoothstep(0.2, 0.5, abs(vWay.x) + ragged));
+      diffuseColor.a *= smoothstep(0.1, 0.7, vWay.z + 0.25 * spots(vPlace * 0.9));`,
   });
 }
 

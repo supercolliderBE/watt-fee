@@ -11,6 +11,10 @@ const STEP_M = 10;
 const NEAR_M = 30;
 const SAME_ROAD_M = 10; // a road beside ours, in the same direction, is ours
 const EDGE_M = 1.8; // from the middle of our road; a side road begins here, just below our tarmac
+const MERGE_M = 40; // a road that joins ours may go beside it this long
+const STUB_M = 60; // shorter roads that end nowhere, such as those to a garage, are left out
+const ISLAND_M = 200; // as are shorter ones without any connection
+const LONG_TUNNEL_M = 150;
 const BANK_M = 5; // and a stream here
 const ROOM_M = 5.2; // to ride below a bridge
 const JOIN_M = [4.5, 10] as const; // here a side road comes up to the height of ours
@@ -18,14 +22,17 @@ const BELOW_TARMAC_M = 0.09;
 
 type Kind = Way["kind"];
 /** `isBridge`: it goes straight from the height of its one end to that of the other. */
-export interface PlacedWay { kind: Kind; widthM: number; line: Flat[]; isBridge: boolean }
+export interface PlacedWay { kind: Kind; widthM: number; line: (Flat & { /** It just stops here. */ isEnd?: boolean })[]; isBridge: boolean }
+/** `index` is the nearest part of `road.drawn`. */
+type Run = Omit<PlacedWay, "line"> & { line: (PlacedWay["line"][number] & { index: number })[] };
+interface Piece { a: Flat; b: Flat; halfM: number }
 
 /** The real side roads, paths and rivers around a road, sorted by the part of the road that they belong to. */
 export class Ways {
   private byStretch = new Map<number, PlacedWay[]>();
   private road: Road;
   private roadFinder: RoadFinder;
-  private pieces: { a: Flat; b: Flat; halfM: number }[] = [];
+  private pieces: Piece[] = [];
   private finder: RoadFinder;
 
   constructor(ways: readonly Way[], road: Road, spans: Spans, stretchSamples: number) {
@@ -40,60 +47,119 @@ export class Ways {
       else this.byStretch.set(stretch, [way]);
       way.line.slice(1).forEach((b, i) => this.pieces.push({ a: way.line[i]!, b, halfM: way.widthM / 2 }));
     };
+    const nearestOf = ({ east, north }: Flat) => this.roadFinder.nearest(east, north, SEEN_M, (i) => !drawn[i]!.isRepeat);
+    const runs: Run[] = [];
     for (const { kind, widthM, line, on } of ways) {
-      if (on === "tunnel") continue;
-      let part: Flat[] = [];
-      let stretch = -1;
-      const finish = () => {
-        add(stretch, { kind, widthM, line: part, isBridge: false });
-        part = [];
-      };
-      const places = this.divided(line);
+      const isWater = kind === "water";
+      if (on === "tunnel" && (isWater || lengthOf(line) > LONG_TUNNEL_M)) continue; // short ones go on over the land
+      const places = this.divided(line).map((place) => ({ ...place, near: nearestOf(place.place) }));
+      const isBeside = places.map(({ heading, near }) => near !== undefined && near.awayM < SAME_ROAD_M && isAlong(heading, drawn[near.index]!.heading));
       if (on === "bridge") {
-        const nearest = places.map(({ place }) => this.roadFinder.nearest(place.east, place.north, SEEN_M, (i) => !drawn[i]!.isRepeat));
-        const ours = places.filter(({ heading }, i) => nearest[i] && nearest[i].awayM < SAME_ROAD_M && isAlong(heading, drawn[nearest[i].index]!.heading));
-        if (nearest[0] && ours.length < places.length / 3) add(stretchOf(nearest[0].index), { kind, widthM, line: places.map(({ place }) => place), isBridge: true });
+        const run = places.flatMap(({ place, near }) => (near ? [{ ...place, index: near.index }] : []));
+        if (run.length > 1 && isBeside.filter(Boolean).length < places.length / 3) runs.push({ kind, widthM, line: run, isBridge: true });
         continue;
       }
-      for (const { place, heading } of places) {
-        const near = this.roadFinder.nearest(place.east, place.north, SEEN_M, (i) => !drawn[i]!.isRepeat);
-        let isShown = near !== undefined;
-        if (near && near.awayM < SAME_ROAD_M) {
-          const span = spans.at(near.index);
-          const isApart = span && (span.kind === "tunnel" || gullyM(span, near.index) > 1.5); // it goes below our bridge, or over our tunnel
-          if (kind !== "water" && isAlong(heading, drawn[near.index]!.heading)) isShown = false;
-          else if (near.awayM < (kind === "water" ? BANK_M : EDGE_M)) isShown = isApart === true;
+      // Only what goes beside our road for a while is the same road. Others just join it at a sharp angle.
+      const isOurs = isBeside.map((beside, i) => {
+        if (!beside || isWater) return false;
+        const [first, last] = [isBeside.lastIndexOf(false, i) + 1, isBeside.indexOf(false, i)];
+        const end = last < 0 ? places.length - 1 : last - 1;
+        return (first === 0 && end === places.length - 1) || lengthOf(places.slice(first, end + 1).map(({ place }) => place)) > MERGE_M;
+      });
+      let run: Run["line"] = [];
+      let startsCut = false;
+      const finish = (isCut: boolean) => {
+        const isScrap = startsCut && isCut && lengthOf(run) < STUB_M; // a path that only leaves our road for a moment
+        if (run.length > 1 && !isScrap) {
+          // What was cut off beside our road goes on to it.
+          if (startsCut) run.unshift(...this.joinTo(run[0]!));
+          if (isCut) run.push(...this.joinTo(run.at(-1)!));
+          runs.push({ kind, widthM, line: run, isBridge: false });
         }
-        if (!isShown || !near) {
-          finish();
-          continue;
-        }
-        part.push(place);
-        const here = stretchOf(near.index);
-        if (part.length > 1 && here !== stretch) {
-          finish();
-          part = [place];
-        }
-        stretch = here;
-      }
-      finish();
+        run = [];
+        startsCut = isCut;
+      };
+      places.forEach(({ place, near }, i) => {
+        const span = near && near.awayM < SAME_ROAD_M ? spans.at(near.index) : undefined;
+        const isApart = span !== undefined && (span.kind === "tunnel" || gullyM(span, near!.index) > 1.5); // it goes below our bridge, or over our tunnel
+        const isOnRoad = near !== undefined && near.awayM < (isWater ? BANK_M : EDGE_M) && !isApart;
+        if (near && !isOurs[i] && !isOnRoad) run.push({ ...place, index: near.index });
+        else finish(isOurs[i] === true);
+      });
+      finish(false);
     }
-    this.finder = new RoadFinder(this.pieces.map(({ a, b }) => ({ east: (a.east + b.east) / 2, north: (a.north + b.north) / 2 })), 25);
+    for (const run of this.withoutStubs(runs)) {
+      if (run.isBridge) {
+        add(stretchOf(run.line[0]!.index), run);
+        continue;
+      }
+      let from = 0;
+      for (let i = 1; i <= run.line.length; i++) {
+        if (i < run.line.length && stretchOf(run.line[i]!.index) === stretchOf(run.line[from + 1]!.index)) continue;
+        add(stretchOf(run.line[Math.min(from + 1, run.line.length - 1)]!.index), { ...run, line: run.line.slice(from, i) });
+        from = i - 1;
+      }
+    }
+    this.finder = finderOf(this.pieces);
+  }
+
+  /** From a place beside our road straight to its edge. */
+  private joinTo(place: Run["line"][number]): Run["line"] {
+    const { east, north } = this.road.drawn[place.index]!;
+    const awayM = Math.hypot(east - place.east, north - place.north);
+    if (awayM > 1.6 * SAME_ROAD_M || awayM < EDGE_M) return [];
+    const part = 1 - EDGE_M / awayM;
+    return [{ east: place.east + (east - place.east) * part, north: place.north + (north - place.north) * part, index: place.index }];
+  }
+
+  /** Leaves out short roads and paths that end nowhere, and small groups that are not joined to anything. The other loose ends are joined to our road if it is close, or else fade. */
+  private withoutStubs(all: Run[]): Run[] {
+    let runs = all;
+    const looseEnds = (): Map<Run, [boolean, boolean]> => {
+      const pieces = runs.flatMap((run) => run.line.slice(1).map((b, i) => ({ a: run.line[i]!, b, halfM: run.widthM / 2, run })));
+      const finder = finderOf(pieces);
+      const isLoose = (run: Run, end: Run["line"][number]) => {
+        const awayM = this.roadFinder.nearest(end.east, end.north, SEEN_M)?.awayM ?? SEEN_M;
+        if (awayM < EDGE_M + 1.5 || awayM > SEEN_M - 50) return false;
+        const reach = STEP_M / 2 + 6;
+        return finder.within(end.east - reach, end.north - reach, end.east + reach, end.north + reach)
+          .every((i) => pieces[i]!.run === run || awayFrom(pieces[i]!, end) > pieces[i]!.halfM + 1);
+      };
+      return new Map(runs.filter(({ kind }) => kind !== "water").map((run) => [run, [isLoose(run, run.line[0]!), isLoose(run, run.line.at(-1)!)]]));
+    };
+    for (let round = 0; round < 4; round++) {
+      const loose = looseEnds();
+      const kept = runs.filter((run) => {
+        const ends = loose.get(run);
+        if (!ends || (!ends[0] && !ends[1])) return true;
+        return lengthOf(run.line) > (ends[0] && ends[1] ? ISLAND_M : STUB_M);
+      });
+      if (kept.length === runs.length) break;
+      runs = kept;
+    }
+    for (const [run, [first, last]] of looseEnds()) {
+      const [start, end] = [run.line[0]!, run.line.at(-1)!];
+      const [toStart, toEnd] = [this.joinTo(start), this.joinTo(end)]; // if our road is close
+      if (first && toStart.length === 0) run.line[0] = { ...start, isEnd: true };
+      if (last && toEnd.length === 0) run.line[run.line.length - 1] = { ...end, isEnd: true };
+      if (first) run.line.unshift(...toStart);
+      if (last) run.line.push(...toEnd);
+    }
+    return runs;
   }
 
   /** `land` is only needed here: working it out for a whole route would take long. */
   lines(stretch: number, land: Land): PlacedWay[] {
-    return (this.byStretch.get(stretch) ?? []).filter((way) => !way.isBridge || this.hasRoom(way, land));
+    // The map does not tell how high a bridge is. One that would be in the way of the rider becomes a crossing.
+    return (this.byStretch.get(stretch) ?? []).map((way) => (way.isBridge && !this.hasRoom(way, land) ? { ...way, isBridge: false } : way));
   }
 
   /** Whether there is room for something this wide. */
   isFree(east: number, north: number, wideM: number): boolean {
     const reach = STEP_M / 2 + 5 + wideM;
     return this.finder.within(east - reach, north - reach, east + reach, north + reach).every((i) => {
-      const { a, b, halfM } = this.pieces[i]!;
-      const [dx, dy] = [b.east - a.east, b.north - a.north];
-      const part = Math.max(0, Math.min(1, ((east - a.east) * dx + (north - a.north) * dy) / (dx * dx + dy * dy || 1)));
-      return Math.hypot(a.east + dx * part - east, a.north + dy * part - north) > halfM + wideM;
+      const piece = this.pieces[i]!;
+      return awayFrom(piece, { east, north }) > piece.halfM + wideM;
     });
   }
 
@@ -115,7 +181,7 @@ export class Ways {
     return line.map((_, i) => first + ((last - first) * i) / (line.length - 1) + 0.1);
   }
 
-  /** A bridge that would be in the way of the rider is not shown: the map does not tell how high it is. */
+  /** Whether the rider can pass below or above a bridge. */
   private hasRoom(way: PlacedWay, land: Land): boolean {
     const deck = Ways.deck(way, land);
     return way.line.every(({ east, north }, i) => {
@@ -142,4 +208,15 @@ export class Ways {
       return places;
     });
   }
+}
+
+const lengthOf = (line: readonly Flat[]) => line.slice(1).reduce((sum, b, i) => sum + Math.hypot(b.east - line[i]!.east, b.north - line[i]!.north), 0);
+
+const finderOf = (pieces: readonly Piece[]) => new RoadFinder(pieces.map(({ a, b }) => ({ east: (a.east + b.east) / 2, north: (a.north + b.north) / 2 })), 25);
+
+/** From the middle of a piece of road to a place. */
+function awayFrom({ a, b }: Piece, { east, north }: Flat): number {
+  const [dx, dy] = [b.east - a.east, b.north - a.north];
+  const part = Math.max(0, Math.min(1, ((east - a.east) * dx + (north - a.north) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(a.east + dx * part - east, a.north + dy * part - north);
 }

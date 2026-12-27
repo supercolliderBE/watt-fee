@@ -13,7 +13,7 @@ import { roadMeshes, roadsideMaterial } from "./road-mesh.ts";
 import { RoadsideModels } from "./roadside.ts";
 import { extend, SPOTS } from "./shading.ts";
 import { tarmacMaterial } from "./tarmac.ts";
-import { holesFor, stoneworks, wayMeshes, type Hole } from "./ways.ts";
+import { holesFor, stoneworks, wayMaterial, wayMeshes, type Hole } from "./ways.ts";
 
 // In Three.js, x is east, y is up and z is south.
 
@@ -58,7 +58,7 @@ export class Landscape {
   private painted = roadsideMaterial();
   private landMaterial: MeshLambertMaterial;
   /** For what lies on the land. */
-  private wayMaterial = onLand(roadsideMaterial());
+  private wayMaterial: MeshLambertMaterial;
   private riverMaterial: MeshLambertMaterial;
   private tiles = new Map<string, { mesh: Mesh; colors: Color[] }>();
   private pieces = new Map<number, Piece>();
@@ -73,6 +73,7 @@ export class Landscape {
     this.roadside = new RoadsideModels(ROAD_WIDTH_M, routeName, world.country);
     this.tarmac = tarmacMaterial(ROAD_WIDTH_M, world.road.isLoop ? world.road.lengthM : 1e9, grain);
     this.landMaterial = landMaterial(grain, this.time);
+    this.wayMaterial = onLand(wayMaterial(grain));
     this.riverMaterial = onLand(landMaterial(grain, this.time));
 
     // Shadows come from the simplest form of a tree. Leaves get no shadows themselves: that would be slow, and

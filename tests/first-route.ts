@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { Route } from "./route.ts";
+import type { Route } from "../src/core/route/route.ts";
 
-/** The built-in route: a flat start, a rolling part, one climb and its descent. */
+/** A made-up route, for tests: a flat start, a rolling part, one climb and its descent. */
 export const FIRST_ROUTE: Route = {
   format: "watt-fee-route",
   version: 1,

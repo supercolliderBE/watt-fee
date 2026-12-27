@@ -170,8 +170,115 @@ function fenceModel(posts: Post[], wood: MeshLambertMaterial): InstancedMesh {
 }
 
 // What a surface is made of. The material below draws it.
-export const [PLAIN, TILES, PLANKS, PLASTER, STONES, WINDOWS] = [0, 1, 2, 3, 4, 5];
+export const [PLAIN, TILES, PLANKS, PLASTER, STONES] = [0, 1, 2, 3, 4];
+/** Walls of real buildings: these with windows, and 5 more without. */
+export const WALLS = { plaster: 5, brick: 6, wood: 7, stone: 8 };
+export const NO_WINDOWS = 5;
+export const GRAVEL = 14;
+export const COLUMN_M = 3; // about, between two windows
 export const FLOOR_M = 2.8;
+
+const COLUMN_M_GLSL = COLUMN_M.toFixed(1);
+const WALL = /* glsl */ `
+// The wall of a building, at \`q\` metres across and up: plaster, bricks, boards or rough stones.
+vec3 wall(vec3 color, vec2 q, float kind, inout float relief) {
+  float pixel = max(fwidth(q.x), fwidth(q.y));
+  float near = clamp(1.4 - 9.0 * pixel, 0.0, 1.0);
+  float close = clamp(1.4 - 30.0 * pixel, 0.0, 1.0);
+  // Years of sun and rain.
+  color *= 0.98 + 0.05 * spots(q * 0.45) + 0.04 * spots(vec2(q.x * 2.6, q.y * 0.3)) + 0.03 * spots(q * 2.1 + 9.0);
+  if (kind < 0.5) {
+    float rough = spots(q * 7.0) + 0.7 * spots(q * 19.0 + 5.0);
+    relief = near * 0.004 * rough + close * 0.0025 * spots(q * 55.0);
+    return color * (1.0 + near * 0.035 * rough + close * 0.05 * spots(q * 60.0));
+  }
+  if (kind < 1.5) {
+    float row = floor(q.y / 0.085);
+    vec2 cell = vec2(q.x / 0.25 + 0.5 * mod(row, 2.0), q.y / 0.085);
+    vec2 edge = min(fract(cell), 1.0 - fract(cell)) * vec2(0.25, 0.085);
+    float body = smoothstep(0.003, 0.012, min(edge.x, edge.y));
+    relief = close * 0.008 * body;
+    color *= 1.0 + 0.45 * near * (chance(floor(cell)) - 0.5);
+    return mix(color, vec3(0.42, 0.38, 0.33), mix(0.2, 0.85 * (1.0 - body), near));
+  }
+  if (kind < 2.5) {
+    float board = q.y / 0.19;
+    float at = fract(board);
+    relief = near * 0.02 * (1.0 - at);
+    color *= 1.0 + near * (0.16 * (chance(vec2(floor(board), 3.0)) - 0.5) + 0.07 * spots(vec2(q.x * 1.2, q.y * 45.0)));
+    return color * (1.0 - near * 0.45 * (1.0 - smoothstep(0.0, 0.1, at)));
+  }
+  vec2 bent = q + 0.07 * vec2(spots(q * 2.3), spots(q * 2.3 + 40.0));
+  float row = floor(bent.y / 0.27);
+  vec2 cell = vec2(bent.x / (0.36 + 0.2 * chance(vec2(row, 5.0))) + 0.5 * chance(vec2(row, 8.0)), bent.y / 0.27);
+  vec2 edge = min(fract(cell), 1.0 - fract(cell));
+  float body = smoothstep(0.02, 0.17, min(edge.x * 1.6, edge.y));
+  relief = near * (0.035 * body + 0.006 * spots(q * 12.0));
+  color *= 1.0 + near * 0.42 * (chance(floor(cell)) - 0.5);
+  return color * mix(1.0, 0.68 + 0.36 * body, near);
+}
+
+// A window in each column on each floor, and here and there a door. \`on\` counts columns across, and metres up.
+vec3 openings(vec3 color, vec2 on, inout float relief) {
+  float floorAt = floor(on.y / ${FLOOR_M.toFixed(1)});
+  vec2 cell = vec2(floor(on.x), floorAt);
+  vec2 p = vec2((fract(on.x) - 0.5) * ${COLUMN_M_GLSL}, on.y - floorAt * ${FLOOR_M.toFixed(1)});
+  float some = chance(cell);
+  bool isDoor = floorAt < 0.5 && some < 0.16;
+  if (!isDoor && some < 0.24) return color;
+  float house = floor(on.x / 20.0);
+  float choice = chance(vec2(house, 7.0));
+  vec3 paint = choice < 0.25 ? vec3(0.05, 0.17, 0.12) : choice < 0.5 ? vec3(0.24, 0.07, 0.04) : choice < 0.75 ? vec3(0.1, 0.17, 0.26) : vec3(0.23, 0.14, 0.07);
+  bool hasShutters = chance(vec2(house, 21.0)) > 0.35;
+  float near = clamp(1.4 - 9.0 * max(fwidth(p.x), fwidth(p.y)), 0.0, 1.0);
+  float side = abs(p.x);
+  vec3 white = vec3(0.78, 0.76, 0.7);
+  if (isDoor) {
+    if (p.y > 2.25 || side > 0.62) return color;
+    if (side > 0.5 || p.y > 2.12) {
+      relief = near * 0.04;
+      return white * 0.85;
+    }
+    // Two panels, and glass above them.
+    vec2 panel = vec2(side - 0.24, abs(p.y - (p.y < 0.95 ? 0.52 : 1.3)) - (p.y < 0.95 ? 0.3 : 0.22));
+    float inPanel = 1.0 - smoothstep(-0.03, 0.01, max(abs(panel.x) - 0.15, panel.y));
+    if (p.y > 1.68 && p.y < 2.02 && side < 0.4) return vec3(0.04, 0.06, 0.08);
+    relief = -near * 0.025 * inPanel;
+    return paint * (1.25 - 0.25 * inPanel) * (1.0 - 0.45 * smoothstep(1.95, 2.12, p.y)) + 0.5 * (1.0 - smoothstep(0.02, 0.035, length(p - vec2(0.41, 1.02))));
+  }
+  float up = p.y - 1.5; // from the middle of the window
+  if (side < 0.64 && up > -0.76 && up < -0.65) {
+    relief = near * 0.07;
+    return white * 0.9; // the sill
+  }
+  if (side < 0.5 && abs(up) < 0.65) {
+    bool isFrame = side > 0.43 || abs(up) > 0.58 || side < 0.03 || abs(up - 0.22) < 0.022;
+    float shade = 1.0 - 0.55 * smoothstep(0.42, 0.65, up) - 0.25 * smoothstep(0.3, 0.5, p.x); // from the wall around it
+    if (isFrame) {
+      relief = -near * 0.03;
+      return white * shade;
+    }
+    relief = -near * 0.05;
+    // Rooms are dark, some have curtains, and the sky shows in the glass.
+    vec3 glass = mix(vec3(0.02, 0.03, 0.04), vec3(0.2, 0.29, 0.37), clamp(0.3 + 0.45 * up + 0.35 * spots(vec2(p.x * 1.3 + some * 40.0, up * 0.8)), 0.0, 0.8));
+    float curtain = chance(cell + 31.0) > 0.45 ? smoothstep(0.2, 0.26, side + 0.05 * up) : 0.0;
+    return mix(glass, vec3(0.42, 0.4, 0.36) * (0.85 + 0.15 * sin(p.x * 60.0)), 0.6 * curtain) * shade;
+  }
+  if (hasShutters && side > 0.52 && side < 0.98 && abs(up) < 0.67) {
+    float rim = max(abs(side - 0.75) - 0.17, max(abs(up) - 0.6, 0.04 - abs(up)));
+    float slat = fract(up / 0.075);
+    relief = near * (0.05 + (rim > 0.0 ? 0.012 : 0.012 * slat));
+    return paint * (rim > 0.0 ? 1.5 : mix(1.25, 0.8 + 0.8 * slat, near));
+  }
+  // The shadows of the sill and the shutters on the wall.
+  float wide = hasShutters ? 1.0 : 0.66;
+  float below = -0.7 - up;
+  float shadow = side < wide && below > 0.0 ? 0.4 * (1.0 - smoothstep(0.0, 0.22, below)) : 0.0;
+  // Rain washes dirt down from the ends of the sill.
+  shadow += 0.12 * near * smoothstep(0.14, 0.0, abs(side - 0.6)) * step(0.0, below) * (1.0 - smoothstep(0.0, 1.0, below));
+  return color * (1.0 - shadow);
+}
+`;
 
 /** For things with stones, planks or tiles, given by `surface`: metres across and up, and what it is made of. */
 export function builtMaterial(side: Side = FrontSide): MeshLambertMaterial {
@@ -179,36 +286,32 @@ export function builtMaterial(side: Side = FrontSide): MeshLambertMaterial {
     common: "attribute vec3 surface;\nvarying vec3 vSurface;",
     begin_vertex: "vSurface = surface;",
   }, {
-    common: `${SPOTS}\nvarying vec3 vSurface;`,
+    common: `${SPOTS}\nvarying vec3 vSurface;\n${WALL}`,
     // Lines fade where they would be thinner than a pixel, or they would shimmer.
     color_fragment: `
       vec2 on = vSurface.xy;
       float sharp = clamp(1.3 - 5.0 * max(fwidth(on.x), fwidth(on.y)), 0.0, 1.0);
       float made = vSurface.z;
-      if (made > 4.5) {
-        // Plaster with a window in each column on each floor, and here and there a door. Its foot is stone.
-        float floorAt = floor(on.y / ${FLOOR_M.toFixed(1)});
-        vec2 cell = vec2(floor(on.x), floorAt);
-        vec2 p = vec2(fract(on.x) - 0.5, on.y - floorAt * ${FLOOR_M.toFixed(1)});
-        float some = chance(cell);
-        float look = clamp(1.5 - 1.4 * fwidth(on.y), 0.0, 1.0);
-        diffuseColor.rgb *= 0.97 + 0.05 * spots(on * vec2(3.0, 1.1));
-        bool isDoor = floorAt < 0.5 && some < 0.16;
-        float bottom = isDoor ? 0.0 : 0.85;
-        if (on.y > 0.0 && p.y > bottom && p.y < 2.15 && (isDoor || some > 0.24)) {
-          float side = abs(p.x);
-          vec3 paint = mix(vec3(0.03, 0.14, 0.1), vec3(0.2, 0.05, 0.03), step(0.5, chance(vec2(floor(on.x / 20.0), 7.0))));
-          vec3 glass = vec3(0.035, 0.06, 0.09);
-          vec3 part = diffuseColor.rgb;
-          if (side < 0.15) part = isDoor ? paint : side < 0.012 || p.y < bottom + 0.07 || side > 0.132 ? vec3(0.85) : glass;
-          else if (side < 0.27 && !isDoor) part = paint * 1.6;
-          diffuseColor.rgb = mix(diffuseColor.rgb, part, look);
+      float relief = 0.0; // metres that a place sticks out
+      if (made > 13.5) {
+        diffuseColor.rgb *= 0.95 + 0.1 * spots(on * 0.4) + 0.3 * sharp * (chance(floor(on * 14.0)) - 0.5);
+      } else if (made > 4.5) {
+        bool hasWindows = made < 9.5;
+        float kind = made - (hasWindows ? 5.0 : 10.0);
+        vec2 q = hasWindows ? vec2(on.x * ${COLUMN_M_GLSL}, on.y) : on; // metres
+        if (q.y < 0.0) {
+          diffuseColor.rgb = vec3(0.34, 0.31, 0.27);
+          kind = 3.0;
         }
-        if (on.y < 0.0) diffuseColor.rgb = vec3(0.3, 0.28, 0.25) * (0.9 + 0.2 * spots(on * vec2(6.0, 3.0)));
+        diffuseColor.rgb = wall(diffuseColor.rgb, q, kind, relief);
+        if (q.y > 0.0) diffuseColor.rgb *= 0.84 + 0.16 * smoothstep(0.0, 0.8, q.y + 0.2 * spots(vec2(q.x * 1.5, 2.0))); // splashes from the ground
+        if (hasWindows && q.y > 0.0) diffuseColor.rgb = openings(diffuseColor.rgb, on, relief);
       } else if (made > 3.5) {
         vec2 cell = vec2(on.x / 0.55 + 0.5 * mod(floor(on.y / 0.28), 2.0), on.y / 0.28);
         vec2 edge = min(fract(cell), 1.0 - fract(cell));
-        diffuseColor.rgb *= 1.0 + sharp * (0.3 * (chance(floor(cell)) - 0.5) - 0.3 * (1.0 - smoothstep(0.03, 0.12, min(edge.x * 2.0, edge.y))));
+        float body = smoothstep(0.02, 0.16, min(edge.x * 2.0, edge.y));
+        diffuseColor.rgb *= 1.0 + 0.1 * spots(on * 0.7) + sharp * (0.3 * (chance(floor(cell)) - 0.5) - 0.3 * (1.0 - body));
+        relief = sharp * (0.025 * body + 0.006 * spots(on * 11.0));
       } else if (made > 2.5) {
         diffuseColor.rgb *= 0.97 + 0.05 * spots(on * 1.1) + 0.03 * sharp * spots(on * 9.0);
         diffuseColor.rgb *= 0.86 + 0.14 * smoothstep(0.0, 0.9, on.y); // splashes from the ground
@@ -218,7 +321,15 @@ export function builtMaterial(side: Side = FrontSide): MeshLambertMaterial {
       } else if (made > 0.5) {
         vec2 tile = vec2(on.x / 0.3 + 0.5 * mod(floor(on.y / 0.34), 2.0), on.y / 0.34);
         diffuseColor.rgb *= 1.0 + 0.08 * spots(on * 0.8) + sharp * (0.26 * (chance(floor(tile)) - 0.5) - 0.38 * (1.0 - smoothstep(0.0, 0.22, fract(tile.y))) - 0.15 * (1.0 - smoothstep(0.0, 0.12, fract(tile.x))));
+        relief = sharp * (0.035 * (1.0 - fract(tile.y)) + 0.02 * sin(3.14 * fract(tile.x)));
       }`,
+    normal_fragment_maps: `
+      // Turns the light on what sticks out, as if it were really there.
+      vec3 toRight = dFdx(-vViewPosition), toTop = dFdy(-vViewPosition);
+      vec3 r1 = cross(toTop, normal), r2 = cross(normal, toRight);
+      float turned = dot(toRight, r1);
+      vec3 bent = abs(turned) * normal - sign(turned) * (dFdx(relief) * r1 + dFdy(relief) * r2);
+      if (dot(bent, bent) > 0.0) normal = normalize(mix(normal, normalize(bent), 0.75));`,
   });
 }
 

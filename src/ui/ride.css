@@ -112,6 +112,10 @@ div.choice { margin-top: 0.8rem; }
 #credits a { color: inherit; }
 #credits ul { padding-left: 1.1rem; }
 .loading { position: fixed; inset: 0; display: grid; place-content: center; margin: 0; background: #d3e2ea; color: #22334d; font: 600 1.4rem system-ui, sans-serif; }
+/* A ride of your own, with all there is to know about it */
+.upload { display: grid; margin-top: 0.8rem; padding: 0.7rem; border: 1px solid var(--line); border-radius: 0.8rem; background: rgb(255 255 255 / 6%); font-size: 0.85rem; }
+.upload .primary { font-size: 0.95rem; }
+.upload details { margin-top: 0.5rem; }
 #routes .privacy { font-size: 0.85rem; color: var(--soft); }
 #routes .message { color: var(--power); }
 #routes .message:empty { display: none; }

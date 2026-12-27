@@ -16,7 +16,6 @@ import { LoadControl } from "../core/load-control.ts";
 import { RecentAverage } from "../core/recent-average.ts";
 import { DEFAULT_HILL_FEEL, HillControl } from "../core/ride/hill-control.ts";
 import { Ride } from "../core/ride/ride.ts";
-import { FIRST_ROUTE } from "../core/route/first-route.ts";
 import type { Route } from "../core/route/route.ts";
 import { RouteProblem, routeFromTrack } from "../core/route/track.ts";
 import { DEFAULT_WEIGHT, type Sensor, type Trainer } from "../core/trainer.ts";
@@ -59,8 +58,9 @@ const ownRoutes = await routeStore.list().catch((error: unknown): Route[] => {
   log.add(`Saved routes could not be read: ${error}`);
   return [];
 });
+const DEFAULT_ROUTE = FAMOUS_ROUTES.find(({ id }) => id === "famous-chapmans-peak") ?? FAMOUS_ROUTES[0]!; // short, not too steep, and beside the sea
 const routeId = store.loadRouteId();
-const route = [...ownRoutes, ...FAMOUS_ROUTES].find(({ id }) => id === routeId) ?? FIRST_ROUTE;
+const route = [...ownRoutes, ...FAMOUS_ROUTES].find(({ id }) => id === routeId) ?? DEFAULT_ROUTE;
 
 const countryOf = ({ location }: Route) => location && countryAt(location.latitude, location.longitude);
 
@@ -219,7 +219,7 @@ const controls = showRideControls(document.body, { hillFeel, steadyPowerW, stead
   saveLog: () => log.save(),
   openRoutes: () => showAllRoutes(),
 });
-const showAllRoutes = showRouteMenu(controls.routeMenu, [FIRST_ROUTE, ...FAMOUS_ROUTES], ownRoutes, route, {
+const showAllRoutes = showRouteMenu(controls.routeMenu, [DEFAULT_ROUTE, ...FAMOUS_ROUTES.filter((famous) => famous !== DEFAULT_ROUTE)], ownRoutes, route, {
   read: async (file) => {
     if (file.size > LARGEST_FILE_BYTES) throw new RouteProblem("This file is too large to be a normal ride.");
     const { name, points } = readGpx(await file.text());

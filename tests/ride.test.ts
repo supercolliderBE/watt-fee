@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, test } from "vitest";
 import { Ride } from "../src/core/ride/ride.ts";
-import { FIRST_ROUTE } from "../src/core/route/first-route.ts";
+import { FIRST_ROUTE } from "./first-route.ts";
 import { Elevation } from "../src/core/route/elevation.ts";
 import { Road } from "../src/core/route/route.ts";
 import { LIMITS } from "../src/core/trainer.ts";
