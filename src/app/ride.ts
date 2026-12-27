@@ -4,7 +4,7 @@ import { HeartRateMonitor } from "../adapters/devices/heart-rate-monitor.ts";
 import { SimulatedTrainer } from "../adapters/devices/simulated-trainer.ts";
 import { SpeedCadenceSensor } from "../adapters/devices/speed-cadence-sensor.ts";
 import { LARGEST_FILE_BYTES, readGpx } from "../adapters/files/gpx.ts";
-import { countryAt } from "../adapters/places/country.ts";
+import { countryAt, flagAt } from "../adapters/places/country.ts";
 import { BrowserStorage } from "../adapters/storage/browser-storage.ts";
 import { RouteStorage } from "../adapters/storage/route-storage.ts";
 import { TerrainTiles } from "../adapters/terrain/terrain-tiles.ts";
@@ -79,7 +79,7 @@ if (route.location) {
   loading.remove();
 }
 const view = new RideView(document.body, ride, new World(ride.road, route.seed, ground), route.name);
-const updateScreen = showRideScreen(document.body, ride, { name: route.name, country: countryOf(route) }, profile.name);
+const updateScreen = showRideScreen(document.body, ride, { name: route.name, country: countryOf(route), flag: route.location && flagAt(route.location.latitude, route.location.longitude) }, profile.name);
 const power = new LatestValue();
 const shownPower = new RecentAverage();
 const heartRate = new LatestValue();

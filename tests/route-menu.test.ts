@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect, test } from "vitest";
-import { countryAt } from "../src/adapters/places/country.ts";
+import { countryAt, flagAt } from "../src/adapters/places/country.ts";
 import { FAMOUS_ROUTES } from "../src/app/famous-routes.ts";
 import { FIRST_ROUTE } from "../src/core/route/first-route.ts";
 import { Road } from "../src/core/route/route.ts";
@@ -8,6 +8,7 @@ import { groupRoutes } from "../src/ui/route-menu.ts";
 
 test("knows countries, also close to a border", () => {
   expect(countryAt(46.5286, 10.453)).toBe("Italy"); // the Stelvio pass, 2 km from Switzerland
+  expect(flagAt(46.5286, 10.453)).toBe("🇮🇹");
   expect(countryAt(46.6, 10.42)).toBe("Switzerland");
   expect(countryAt(55.95, -3.2)).toBe("United Kingdom");
 });

@@ -14,7 +14,7 @@ export interface RideNumbers {
 }
 
 /** Shows the numbers of a ride over the 3D view. Returns a function that updates them. */
-export function showRideScreen(root: HTMLElement, ride: Ride, route: { name: string; country: string | undefined }, riderName: string | undefined): (numbers: RideNumbers) => void {
+export function showRideScreen(root: HTMLElement, ride: Ride, route: { name: string; country: string | undefined; flag: string | undefined }, riderName: string | undefined): (numbers: RideNumbers) => void {
   document.title = DISPLAY_NAME;
   const effort = addPart(root, "card effort");
   if (riderName) addPart(effort, "rider").textContent = riderName;
@@ -34,7 +34,7 @@ export function showRideScreen(root: HTMLElement, ride: Ride, route: { name: str
   const bottom = addPart(root, "card route");
   const title = addPart(bottom, "title");
   addPart(title, "name-of-route", "b").textContent = route.name;
-  if (route.country) addPart(title, "country-of-route", "span").textContent = route.country;
+  if (route.country) addPart(title, "country-of-route", "span").textContent = [route.flag, route.country].filter(Boolean).join(" ");
   // Only while paused, when there is time to read them.
   const details = addPart(bottom, "details");
   const showLap = addNumber(details, "", { label: ride.road.isLoop ? "Lap" : "Length" });
