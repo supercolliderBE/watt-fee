@@ -27,7 +27,7 @@ test("the settings of the file win, and training programs are added once", () =>
   const store = browser({ version: 1, profile: { riderKg: 60, bikeKg: 9 }, settings: { hillFeel: 1, steadyPowerW: 150 }, workouts: [program("two"), program("three")] });
   store.addAll(old);
   store.addAll(old);
-  expect(store.load()).toEqual({ name: "Sam", riderKg: 70, bikeKg: 8 });
+  expect(store.load()).toEqual({ name: "Sam", riderKg: 70, bikeKg: 8, ftpW: 210 });
   expect(store.loadFtp()).toBe(210);
   expect([store.loadHillFeel(), store.loadSteadyPower()]).toEqual([0.3, 150]);
   expect(store.loadWorkouts().map(({ id }) => id)).toEqual(["two", "three", "one"]);

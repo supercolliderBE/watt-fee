@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { DISPLAY_NAME } from "../core/name.ts";
 import { cleanName, LONGEST_NAME, PROFILE_LIMITS, type RiderProfile } from "../core/profile.ts";
+import { FTP_W } from "../core/workout/workout.ts";
 import { addPart } from "./ride-screen.ts";
 
 /** Shows the questions in `parent`, and calls `onSave` with valid answers only. */
@@ -13,6 +14,8 @@ export function showProfileForm(parent: HTMLElement, current: Partial<RiderProfi
         <label>Your bike's weight <span class="with-unit"><input name="bikeKg" type="number" step="0.1" required /> kg</span></label>
       </div>
       <p class="hint">Your weight decides how fast you go uphill, and how heavy hills feel.</p>
+      <label>Your FTP, if you know it <span class="with-unit"><input name="ftpW" type="number" step="1" min="${FTP_W.min}" max="${FTP_W.max}" /> watts</span></label>
+      <p class="hint">FTP is the power you can hold for about an hour. Training programs use it to set the right power for you, so take the same number as on your training website.</p>
       <button class="primary">Save</button>
       <p class="hint">Everything stays in this browser, on this computer. There is no account. Only the weights are sent anywhere: to your trainer.</p>
     </form>`;
@@ -24,10 +27,11 @@ export function showProfileForm(parent: HTMLElement, current: Partial<RiderProfi
     input(name).value = String(current[name] ?? "");
   }
   input("name").value = current.name ?? "";
+  input("ftpW").value = String(current.ftpW ?? "");
   // The browser itself checks the limits before it submits.
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    onSave({ name: cleanName(input("name").value), riderKg: input("riderKg").valueAsNumber, bikeKg: input("bikeKg").valueAsNumber });
+    onSave({ name: cleanName(input("name").value), riderKg: input("riderKg").valueAsNumber, bikeKg: input("bikeKg").valueAsNumber, ftpW: input("ftpW").valueAsNumber || undefined });
   });
   input(current.name ? "riderKg" : "name").focus();
 }

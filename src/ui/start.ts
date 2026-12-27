@@ -5,12 +5,12 @@ import { CREDITS } from "./credits.ts";
 const POSSIBLE = [
   ["🏔️", "Ride real roads", "Climb Mont Ventoux before breakfast. The hills, woods, water and villages around the road come from real maps."],
   ["📍", "Bring your own ride", "Add a GPX file of a ride you did outside, and do it again without the rain."],
-  ["🎯", "Follow a training program", "Load a ZWO, ERG, MRC or FIT file. A smart trainer holds the right power for you, on any route you like."],
+  ["🎯", "Follow a training program", "Load a ZWO, ERG, MRC or FIT file. A smart trainer holds the right power for your FTP, on any route you like."],
   ["🥐", "Meet a giant croissant", "Many countries have their own snacks beside the road. They have eyes. We cannot explain it."],
 ];
 
 const STEPS = [
-  ["Launch the game", "The first time, it asks for your name and weights. After that, it remembers you."],
+  ["Launch the game", "The first time, it asks for your name and weights, and your FTP if you know it. After that, it remembers you."],
   ["Connect your sensors", "Wake your trainer by turning the pedals, close other cycling apps, then open Menu and click Connect sensors. Choose yours from the list."],
   ["Choose a route", "Open Menu, then Routes. If you want, choose a training program too."],
   ["Start pedalling", "The ride starts when you do. Pause stops the clock, and Release makes the trainer easy at once."],
@@ -24,7 +24,7 @@ const NEEDS = [
 
 const PRIVACY = [
   "There is no account, no advertising and no tracking.",
-  "Your name, weights, routes and training programs are kept in this browser, on this computer. They are not sent to us or to other riders.",
+  "Your name, weights, FTP, routes and training programs are kept in this browser, on this computer. They are not sent to us or to other riders.",
   "To draw the real land, the game asks for maps of the area around a route: hills from Amazon, woods and water from Microsoft, buildings and roads from OpenFreeMap. They can see your internet address and roughly where the route is, but not who you are or how you ride.",
   "Like any website, the one that this page comes from can see your internet address.",
   "Going to another computer? Save your profile to a file under Menu, Profiles, and load it there.",

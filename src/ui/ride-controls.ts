@@ -53,7 +53,7 @@ export interface ControlsState {
 
 /** The buttons of a ride. Returns functions that update them and show a message. */
 export function showRideControls(
-  root: HTMLElement, start: { rider: RiderProfile; hillFeel: number; steadyPowerW: number; steadyPower: { min: number; max: number } }, actions: Actions,
+  root: HTMLElement, start: { rider: () => RiderProfile; hillFeel: number; steadyPowerW: number; steadyPower: { min: number; max: number } }, actions: Actions,
 ) {
   const panel = document.createElement("div");
   panel.className = "controls";
@@ -125,9 +125,11 @@ export function showRideControls(
   const workoutMenu = find("#workouts");
   const dataMenu = find("#data");
   const credits = find("#credits");
-  const { rider } = start;
-  find(".me b").textContent = nameOf(rider);
-  find(".me span").textContent = `${rider.riderKg} kg · bike ${rider.bikeKg} kg`;
+  const showRider = () => {
+    const rider = start.rider();
+    find(".me b").textContent = nameOf(rider);
+    find(".me span").textContent = `${rider.riderKg} kg · bike ${rider.bikeKg} kg · FTP ${rider.ftpW ? `${rider.ftpW} W` : "not set"}`;
+  };
   /** Shows one of the menus, or none. */
   const show = (open: "settings" | "devices" | "routes" | "workouts" | "data" | "credits" | undefined) => {
     credits.hidden = open !== "credits";
@@ -144,7 +146,10 @@ export function showRideControls(
     openMenu.addEventListener("click", () => {
       if (menuName === "routes") actions.openRoutes();
       if (menuName === "workouts") actions.openWorkouts();
-      if (menuName === "data") actions.openData();
+      if (menuName === "data") {
+        showRider();
+        actions.openData();
+      }
       show(menuName);
       back.focus();
     });

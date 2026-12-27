@@ -26,6 +26,19 @@ test("saving keeps the version and everything it does not know", () => {
   expect(JSON.parse(storage.items.get(KEY)!)).toEqual({ version: 2, theme: "dark", profile: { riderKg: 71, bikeKg: 8, ftpW: 210 } });
 });
 
+test("the FTP is a part of the profile, and can be changed and taken away", () => {
+  const store = new BrowserStorage(fakeStorage('{"version":1,"profile":{"riderKg":70,"bikeKg":8,"ftpW":210}}'));
+  expect(store.load()?.ftpW).toBe(210);
+  store.save({ riderKg: 70, bikeKg: 8, ftpW: 220 });
+  expect(store.loadFtp()).toBe(220);
+  store.saveFtp(230); // when a training program starts
+  expect(store.load()?.ftpW).toBe(230);
+  store.save({ riderKg: 70, bikeKg: 8, ftpW: undefined });
+  expect(store.loadFtp()).toBeUndefined();
+  store.saveFtp(5000);
+  expect(store.load()).toEqual({ riderKg: 70, bikeKg: 8 }); // impossible, but the rest is fine
+});
+
 test("damaged or impossible data means asking again, and can be replaced", () => {
   for (const bad of ["", "{", "null", "[]", '{"profile":null}', '{"profile":{"riderKg":"70","bikeKg":8}}', '{"profile":{"riderKg":0,"bikeKg":8}}']) {
     const storage = fakeStorage(bad);

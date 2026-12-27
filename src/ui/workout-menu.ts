@@ -83,7 +83,7 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], routeName: s
       Object.assign(ftp, { type: "number", min: FTP_W.min, max: FTP_W.max, step: 1, required: true, value: String(actions.ftpW() ?? "") });
       if (needsFtp(workout)) {
         add(body, "label", "Your FTP in watts", "name").append(ftp);
-        add(body, "p", "FTP is the power you can hold for about an hour. Every step is a part of it, so use the same number as on your training website.", "privacy");
+        add(body, "p", "FTP is the power you can hold for about an hour. Every step is a part of it, so use the same number as on your training website. It is saved in your profile.", "privacy");
       } else add(body, "p", "The steps of this program are in watts, so they do not depend on your FTP.", "privacy");
       const limit = add(body, "p", "", "message");
       const highestW = () => Math.max(...workout.steps.map(({ power }) => (power ? Math.max(power.from, power.to) * (power.isWatts ? 1 : ftp.valueAsNumber || 0) : 0)));

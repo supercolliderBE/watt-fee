@@ -6,6 +6,8 @@ export interface RiderProfile {
   name?: string | undefined;
   riderKg: number;
   bikeKg: number;
+  /** The power that they can hold for about an hour. Training programs are a part of it. Absent if they do not know it. */
+  ftpW?: number | undefined;
 }
 
 export const LONGEST_NAME = 20;

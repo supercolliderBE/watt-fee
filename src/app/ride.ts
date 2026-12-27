@@ -59,6 +59,8 @@ const { slot, profile, problem } = await findRider(riders);
 if (problem) log.add(`Not saved in this browser: ${problem}`);
 const store = riders.store(slot);
 const routeStore = riders.routes(slot);
+/** The FTP can change during a ride, when a training program starts. */
+const riderNow = () => store.load() ?? profile;
 document.body.replaceChildren();
 document.body.style.cssText = "margin: 0; overflow: hidden";
 
@@ -199,7 +201,7 @@ setHillFeel(hillFeel);
 
 let steadyPowerW = store.loadSteadyPower() ?? STEADY_POWER.usual;
 
-const controls = showRideControls(document.body, { rider: profile, hillFeel, steadyPowerW, steadyPower: STEADY_POWER }, {
+const controls = showRideControls(document.body, { rider: riderNow, hillFeel, steadyPowerW, steadyPower: STEADY_POWER }, {
   connect: bluetoothSetup && sensors && ((kind) => {
     if (kind !== "main") return sensors[kind].connect();
     current = bluetoothSetup;
@@ -219,7 +221,7 @@ const controls = showRideControls(document.body, { rider: profile, hillFeel, ste
     return pretend.connect();
   },
   changeRider: () => {
-    void askProfile(document.body, profile, { title: "User settings" }, (page) => {
+    void askProfile(document.body, riderNow(), { title: "User settings" }, (page) => {
       const cancel = addPart(page, "wide", "button");
       cancel.textContent = "Cancel";
       cancel.addEventListener("click", () => location.reload());

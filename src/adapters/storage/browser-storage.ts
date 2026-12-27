@@ -24,7 +24,7 @@ export class BrowserStorage implements ProfileStore {
 
   load(): RiderProfile | undefined {
     const { profile } = this.read();
-    return isProfile(profile) ? { name: cleanName(profile.name), riderKg: profile.riderKg, bikeKg: profile.bikeKg } : undefined;
+    return isProfile(profile) ? { name: cleanName(profile.name), riderKg: profile.riderKg, bikeKg: profile.bikeKg, ftpW: this.loadFtp() } : undefined;
   }
 
   /** Keeps everything it does not know, because a newer version of the app may have saved it. */

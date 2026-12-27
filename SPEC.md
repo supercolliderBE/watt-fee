@@ -795,7 +795,7 @@ The route menu groups routes by the country they start in, found with borders th
 
 **The rider moves** with the ride: leans into bends (more than in reality, or it would hardly show on a climb), steers, rocks a little with each push, stands up now and then on climbs of 6 % and more, bends low above 40 km/h, and holds the pedals still when rolling.
 
-**Training programs** are the first part of Milestone 4 that is built, on the owner's request. A rider adds a ZWO, ERG, MRC or FIT file (Intervals.icu exports all four), gives their FTP, and starts it on any route. Decisions:
+**Training programs** are the first part of Milestone 4 that is built, on the owner's request. A rider adds a ZWO, ERG, MRC or FIT file (Intervals.icu exports all four), gives their FTP (in their profile, or when the program starts: it is the same number), and starts it on any route. Decisions:
 
 - The trainer holds the target power and the hills are scenery. In a step without power, and after the end, the hills are back.
 - The clock of the program only runs while the rider pedals: it starts after 3 seconds of steady pedalling, and waits when they stop, pause or press Release.
