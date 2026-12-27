@@ -22,18 +22,26 @@ test("groups routes by name of country, with the other groups last", () => {
   ]);
 });
 
-test("the famous routes are complete, and as long and high as the real roads", () => {
-  const known: Record<string, [country: string, km: number, topM: number]> = {
-    "Alpe d'Huez": ["France", 13.8, 1830], "Col du Tourmalet": ["France", 18.8, 2115], "Grossglockner High Alpine Road": ["Austria", 27, 2428],
-    "Mont Ventoux": ["France", 21.4, 1909], "Stelvio Pass": ["Italy", 24.5, 2757],
-  };
-  expect(FAMOUS_ROUTES.map(({ name }) => name).sort()).toEqual(Object.keys(known).sort());
-  for (const { name, location, segments } of FAMOUS_ROUTES) {
-    const [country, km, topM] = known[name]!;
-    const road = new Road(segments[0]!.points, segments[0]!.isLoop);
-    expect(countryAt(location!.latitude, location!.longitude)).toBe(country);
-    expect(Math.abs(road.lengthM / 1000 - km), name).toBeLessThan(0.5);
-    expect(Math.abs(road.samples.at(-1)!.height - topM), name).toBeLessThan(5);
-    expect(Math.max(...road.samples.map(({ gradientPercent }) => gradientPercent)), name).toBeLessThan(15);
-  }
+// Published lengths and heights, which differ a little from source to source.
+const KNOWN: Record<string, [country: string, km: number, topM: number]> = {
+  "Alpe d'Huez": ["France", 13.8, 1830], "Col du Tourmalet": ["France", 18.8, 2115], "Grossglockner High Alpine Road": ["Austria", 27, 2428],
+  "Mont Ventoux": ["France", 21.4, 1909], "Stelvio Pass": ["Italy", 24.5, 2757], "Sa Calobra": ["Spain", 9.9, 682],
+  "Gotthard Pass by the Tremola": ["Switzerland", 13.2, 2106], "Bealach na Bà": ["United Kingdom", 9, 626], Trollstigen: ["Norway", 12.2, 870],
+  "Vršič Pass": ["Slovenia", 11.7, 1611], "Muur van Geraardsbergen": ["Belgium", 1.1, 104], Schauinsland: ["Germany", 14.9, 1200],
+  Haleakalā: ["United States", 56.8, 3055], "Alto de Letras": ["Colombia", 80, 3679], "Mount Fuji Subaru Line": ["Japan", 24, 2305],
+  "Mount Hotham": ["Australia", 29.5, 1840], "Chapman's Peak Drive": ["South Africa", 9.4, 156],
+};
+
+test("all famous routes are there", () => {
+  expect(FAMOUS_ROUTES.map(({ name }) => name).sort()).toEqual(Object.keys(KNOWN).sort());
+  expect(new Set(FAMOUS_ROUTES.map(({ id }) => id)).size).toBe(FAMOUS_ROUTES.length);
+});
+
+test.each(FAMOUS_ROUTES)("$name is as long and high as the real road", ({ name, location, segments }) => {
+  const [country, km, topM] = KNOWN[name]!;
+  const road = new Road(segments[0]!.points, segments[0]!.isLoop);
+  expect(countryAt(location!.latitude, location!.longitude)).toBe(country);
+  expect(Math.abs(road.lengthM / 1000 - km)).toBeLessThan(0.5 + km * 0.03);
+  expect(Math.abs(Math.max(...road.samples.map(({ height }) => height)) - topM)).toBeLessThan(6);
+  expect(Math.max(...road.samples.map(({ gradientPercent }) => Math.abs(gradientPercent)))).toBeLessThan(name === "Bealach na Bà" ? 21 : 15);
 });

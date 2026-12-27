@@ -2,7 +2,7 @@
 
 A free, original indoor cycling game: ride through a 3D world, where your power moves the rider and the hills change the resistance of a smart trainer.
 
-Early development. There is a first 3D loop to ride with a trainer, or with a pretend rider, and you can turn your own rides (GPX files) into routes. Imported routes stay in your browser. They get the real hills and mountains of the place where you rode. Five famous climbs come with the game. The plan is in [SPEC.md](SPEC.md).
+Early development. There is a first 3D loop to ride with a trainer, or with a pretend rider, and you can turn your own rides (GPX files) into routes. Imported routes stay in your browser. They get the real hills and mountains of the place where you rode. Seventeen famous roads from fifteen countries come with the game. The plan is in [SPEC.md](SPEC.md).
 
 ## Commands
 
