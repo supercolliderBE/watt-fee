@@ -5,10 +5,10 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { RouteCollection, RouteSummary } from "../src/core/route/collection.ts";
+import type { RouteCollection } from "../src/core/route/collection.ts";
 import { Elevation } from "../src/core/route/elevation.ts";
 import { Road, type Route } from "../src/core/route/route.ts";
-import { askRoads, isBuilt, makeRoute, metres, type Place, type RoadLine, type Way } from "./road-maker.ts";
+import { askRoads, isBuilt, makeRoute, metres, type Place, type RoadLine, type Way, summaryOfRoute } from "./road-maker.ts";
 
 interface Stop {
   name: string;
@@ -31,7 +31,6 @@ const KINDS: Record<string, number> = {
   motorway_link: 3, trunk_link: 1.6, primary_link: 1.1, secondary_link: 1.1, tertiary_link: 1.1,
 };
 const WRONG_WAY = 2; // the race may ride against the traffic
-const HEIGHTS = 250; // in the summary
 
 const folder = new URL("../routes/tour-2026/", import.meta.url);
 const stages = JSON.parse(readFileSync(new URL("tour-2026.json", import.meta.url), "utf8")) as Stage[];
@@ -224,12 +223,7 @@ for (const stage of stages) {
 }
 
 if (!isTrial) {
-  const routes = readdirSync(folder).filter((file) => file.startsWith("tour-2026-")).sort().map((file): RouteSummary => {
-    const { id, name, segments } = JSON.parse(readFileSync(new URL(file, folder), "utf8")) as Route;
-    const road = new Road(segments[0]!.points, segments[0]!.isLoop);
-    const heights = Array.from({ length: HEIGHTS + 1 }, (_, i) => Math.round(road.at((i / HEIGHTS) * road.lengthM).height));
-    return { id, name, lengthM: Math.round(road.lengthM), climbM: Math.round(new Elevation(road).climbPerLapM), heights };
-  });
+  const routes = readdirSync(folder).filter((file) => file.startsWith("tour-2026-")).sort().map((file) => summaryOfRoute(JSON.parse(readFileSync(new URL(file, folder), "utf8")) as Route));
   const collection: RouteCollection = { name: "French Grand Tour 2026", about: "All 21 stages, over the real roads.", routes };
   writeFileSync(new URL("collection.json", folder), `${JSON.stringify(collection)}\n`);
 }

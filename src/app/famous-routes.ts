@@ -1,27 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import alpeDhuez from "../../routes/alpe-dhuez.json";
-import bealachNaBa from "../../routes/bealach-na-ba.json";
-import chapmansPeak from "../../routes/chapmans-peak.json";
-import fuji from "../../routes/fuji.json";
-import grossglockner from "../../routes/grossglockner.json";
-import haleakala from "../../routes/haleakala.json";
-import hotham from "../../routes/hotham.json";
-import letras from "../../routes/letras.json";
-import muur from "../../routes/muur.json";
-import saCalobra from "../../routes/sa-calobra.json";
-import schauinsland from "../../routes/schauinsland.json";
-import stelvio from "../../routes/stelvio.json";
-import tourmalet from "../../routes/tourmalet.json";
-import tremola from "../../routes/tremola.json";
-import trollstigen from "../../routes/trollstigen.json";
-import ventoux from "../../routes/ventoux.json";
-import vrsic from "../../routes/vrsic.json";
-import { isRoute } from "../core/route/route.ts";
+import summary from "../../routes/famous/summary.json";
+import type { RouteSummary } from "../core/route/collection.ts";
+import { isRoute, type Route } from "../core/route/route.ts";
 
-const files: unknown[] = [
-  alpeDhuez, bealachNaBa, chapmansPeak, fuji, grossglockner, haleakala, hotham, letras, muur,
-  saCalobra, schauinsland, stelvio, tourmalet, tremola, trollstigen, ventoux, vrsic,
-];
+/** Real roads that come with the game, up to five for each country. See routes/README.md. */
+export const FAMOUS_ROUTES: RouteSummary[] = summary;
 
-/** Real roads that come with the game. See routes/README.md. */
-export const FAMOUS_ROUTES = files.filter(isRoute);
+/** Short, not too steep, and beside the sea. */
+export const DEFAULT_ROUTE_ID = "famous-chapmans-peak";
+
+/** Gets one of these routes. Each is only loaded when someone rides it. */
+export async function loadFamous(id: string | undefined): Promise<Route | undefined> {
+  if (!FAMOUS_ROUTES.some((route) => route.id === id)) return undefined;
+  const file: { default: unknown } = await import(`../../routes/${id!.replace("famous-", "")}.json`);
+  return isRoute(file.default) ? file.default : undefined;
+}

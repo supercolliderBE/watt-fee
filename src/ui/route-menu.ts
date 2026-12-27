@@ -21,11 +21,11 @@ interface Actions {
 
 const UNKNOWN = "Country unknown";
 
-const byName = (a: Route, b: Route) => a.name.localeCompare(b.name, "en", { numeric: true });
+const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "en", { numeric: true });
 
 /** Puts routes in groups. Countries and the routes in them go by name, and routes without one come last. */
-export function groupRoutes(routes: Route[], groupOf: (route: Route) => string): [name: string, routes: Route[]][] {
-  const groups = new Map<string, Route[]>();
+export function groupRoutes<T extends { name: string }>(routes: T[], groupOf: (route: T) => string): [name: string, routes: T[]][] {
+  const groups = new Map<string, T[]>();
   for (const route of routes.toSorted(byName)) {
     const name = groupOf(route);
     groups.set(name, [...(groups.get(name) ?? []), route]);
@@ -34,19 +34,16 @@ export function groupRoutes(routes: Route[], groupOf: (route: Route) => string):
 }
 
 /**
- * Lets the rider choose a route from a country or from a collection, or make one of a ride they did. `own` are the routes that they made. The first of `builtIn` is used when theirs is gone.
+ * Lets the rider choose a route from a country or from a collection, or make one of a ride they did. `own` are the routes that they made. `standard` is used when theirs is gone.
  * Returns a function that goes back to the list of all routes.
  */
-export function showRouteMenu(panel: HTMLElement, builtIn: Route[], own: Route[], collections: RouteCollection[], current: Route, actions: Actions): () => void {
+export function showRouteMenu(panel: HTMLElement, builtIn: RouteSummary[], standard: RouteSummary, own: Route[], collections: RouteCollection[], current: Route, actions: Actions): () => void {
   const body = document.createElement("div");
   panel.append(body);
   const picker = document.createElement("input");
   Object.assign(picker, { type: "file", accept: ".gpx,application/gpx+xml" });
 
-  const groupOf = (route: Route) => actions.countryOf(route) ?? UNKNOWN;
-
-  /** The country is only said where the list does not. */
-  const noteOn = (route: Route) => [own.includes(route) ? groupOf(route) : "", hereNote(route)].filter(Boolean).join(" · ");
+  const noteOn = (route: Route) => [actions.countryOf(route) ?? UNKNOWN, hereNote(route)].filter(Boolean).join(" · ");
   const hereNote = ({ id }: { id: string }) => (id === current.id ? "You are here" : "");
 
   const showTabs = (chosen: "Countries" | "Collections" | "My routes") => {
@@ -82,14 +79,14 @@ export function showRouteMenu(panel: HTMLElement, builtIn: Route[], own: Route[]
   const showCollections = (shown?: RouteSummary) => {
     showTabs("Collections");
     for (const { name, about, routes } of collections) {
-      addGroup(name, about, routes, shown !== undefined && routes.includes(shown), (item, route) => describe(item, route, hereNote(route)), showSummary);
+      addGroup(name, about, routes, shown !== undefined && routes.includes(shown), (item, route) => describe(item, route, hereNote(route)), (route) => showSummary(route, "Back to the collection", showCollections));
     }
   };
 
-  const showSummary = (route: RouteSummary) => {
+  const showSummary = (route: RouteSummary, back: string, goBack: (shown: RouteSummary) => void) => {
     body.replaceChildren();
     describe(add(body, "div", "", "choice"), route, hereNote(route));
-    add(addRideButton(route), "button", "Back to the collection").addEventListener("click", () => showCollections(route));
+    add(addRideButton(route), "button", back).addEventListener("click", () => goBack(route));
   };
 
   /** Adds the place for the buttons of a route, with the first of them unless the rider is on it already. */
@@ -102,11 +99,11 @@ export function showRouteMenu(panel: HTMLElement, builtIn: Route[], own: Route[]
   };
 
   /** Shows the routes that come with the game. All countries are closed, unless the rider comes back from `shown`. */
-  const showCountries = (shown?: Route) => {
+  const showCountries = (shown?: RouteSummary) => {
     showTabs("Countries");
     addUpload();
-    for (const [name, routes] of groupRoutes(builtIn, groupOf)) {
-      addGroup(name, "", routes, shown !== undefined && routes.includes(shown), (item, route) => describeRoute(item, route, noteOn(route)), showRoute);
+    for (const [name, routes] of groupRoutes(builtIn, ({ country }) => country ?? UNKNOWN)) {
+      addGroup(name, "", routes, shown !== undefined && routes.includes(shown), (item, route) => describe(item, route, hereNote(route)), (route) => showSummary(route, "All routes", showCountries));
     }
   };
 
@@ -124,8 +121,6 @@ export function showRouteMenu(panel: HTMLElement, builtIn: Route[], own: Route[]
       item.addEventListener("click", () => showRoute(route));
     }
   };
-
-  const showWith = (route: Route) => (own.includes(route) ? showOwn() : showCountries(route));
 
   const addUpload = (message = "") => {
     const text = add(body, "p", message, "message");
@@ -164,19 +159,19 @@ export function showRouteMenu(panel: HTMLElement, builtIn: Route[], own: Route[]
     body.replaceChildren();
     describeRoute(add(body, "div", "", "choice"), route, noteOn(route));
     const buttons = addRideButton(route);
-    if (own.includes(route)) add(buttons, "button", "Delete this route").addEventListener("click", () => showDelete(route));
-    add(buttons, "button", "All routes").addEventListener("click", () => showWith(route));
+    add(buttons, "button", "Delete this route").addEventListener("click", () => showDelete(route));
+    add(buttons, "button", "All routes").addEventListener("click", () => showOwn());
   };
 
   const showDelete = (route: Route) => {
     body.replaceChildren();
     const isCurrent = route.id === current.id;
     add(body, "p", `Delete “${route.name}”? This cannot be undone, but you can import the ride again.`);
-    if (isCurrent) add(body, "p", `You are on this route now. ${actions.isBusy() ? "Your ride ends, you will have to connect your sensors again, and the" : "The"} game goes to ${builtIn[0]!.name}.`);
+    if (isCurrent) add(body, "p", `You are on this route now. ${actions.isBusy() ? "Your ride ends, you will have to connect your sensors again, and the" : "The"} game goes to ${standard.name}.`);
     const buttons = add(body, "div", "", "stack");
     add(buttons, "button", "Yes, delete it").addEventListener("click", () => {
       actions.remove(route).then(() => {
-        if (isCurrent) return actions.ride(builtIn[0]!);
+        if (isCurrent) return actions.ride(standard);
         own.splice(own.indexOf(route), 1);
         showOwn();
       }, (error: unknown) => showOwn(`The route could not be deleted: ${reasonOf(error)}`));

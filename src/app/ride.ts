@@ -41,7 +41,7 @@ import { SessionLog } from "../ui/session-log.ts";
 import { cleanWorkoutName, showWorkoutMenu } from "../ui/workout-menu.ts";
 import { showWorkoutPanel } from "../ui/workout-panel.ts";
 import { COLLECTIONS, loadFromCollection } from "./collections.ts";
-import { FAMOUS_ROUTES } from "./famous-routes.ts";
+import { DEFAULT_ROUTE_ID, FAMOUS_ROUTES, loadFamous } from "./famous-routes.ts";
 import { dataReader, findRider } from "./find-rider.ts";
 import { World } from "../world/generate.ts";
 import { Ground } from "../world/ground.ts";
@@ -75,13 +75,13 @@ const ownRoutes = await routeStore.list().catch((error: unknown): Route[] => {
   log.add(`Saved routes could not be read: ${error}`);
   return [];
 });
-const DEFAULT_ROUTE = FAMOUS_ROUTES.find(({ id }) => id === "famous-chapmans-peak") ?? FAMOUS_ROUTES[0]!; // short, not too steep, and beside the sea
 const routeId = store.loadRouteId();
-const collected = await loadFromCollection(routeId).catch((error: unknown) => {
+const loadBuiltIn = async (id: string | undefined) => (await loadFromCollection(id)) ?? (await loadFamous(id));
+const chosen = ownRoutes.find(({ id }) => id === routeId) ?? await loadBuiltIn(routeId).catch((error: unknown) => {
   log.add(`The route could not be loaded: ${error}`);
   return undefined;
 });
-const route = collected ?? [...ownRoutes, ...FAMOUS_ROUTES].find(({ id }) => id === routeId) ?? DEFAULT_ROUTE;
+const route = chosen ?? (await loadFamous(DEFAULT_ROUTE_ID))!;
 
 const countryOf = ({ location }: Route) => location && countryAt(location.latitude, location.longitude);
 
@@ -341,7 +341,7 @@ const showWorkouts = showWorkoutMenu(controls.workoutMenu, workouts, route.name,
   chooseRoute: openRoutes,
 });
 const isBusy = () => hasStarted || [current.trainer, ...Object.values(sensors ?? {})].some(({ state }) => state !== "disconnected");
-const showAllRoutes = showRouteMenu(controls.routeMenu, [DEFAULT_ROUTE, ...FAMOUS_ROUTES.filter((famous) => famous !== DEFAULT_ROUTE)], ownRoutes, COLLECTIONS, route, {
+const showAllRoutes = showRouteMenu(controls.routeMenu, FAMOUS_ROUTES, FAMOUS_ROUTES.find(({ id }) => id === DEFAULT_ROUTE_ID)!, ownRoutes, COLLECTIONS, route, {
   read: async (file) => {
     if (file.size > LARGEST_FILE_BYTES) throw new RouteProblem("This file is too large to be a normal ride.");
     const { name, points } = readGpx(await file.text());

@@ -2,11 +2,12 @@
 import { expect, test } from "vitest";
 import { countryAt, flagAt } from "../src/adapters/places/country.ts";
 import { COLLECTIONS, loadFromCollection } from "../src/app/collections.ts";
-import { FAMOUS_ROUTES } from "../src/app/famous-routes.ts";
+import { DEFAULT_ROUTE_ID, FAMOUS_ROUTES, loadFamous } from "../src/app/famous-routes.ts";
 import { FIRST_ROUTE } from "./first-route.ts";
 import { Road } from "../src/core/route/route.ts";
 import { World } from "../src/world/generate.ts";
 import { groupRoutes } from "../src/ui/route-menu.ts";
+import { FAMOUS_ROADS } from "../tools/famous-roads.ts";
 
 test("knows countries, also close to a border", () => {
   expect(countryAt(46.5286, 10.453)).toBe("Italy"); // the Stelvio pass, 2 km from Switzerland
@@ -24,42 +25,29 @@ test("groups routes by name of country, with unknown ones last", () => {
   ]);
 });
 
-// Published lengths and heights, which differ a little from source to source.
-const KNOWN: Record<string, [country: string, km: number, topM: number]> = {
-  "Alpe d'Huez": ["France", 13.8, 1830], "Col du Tourmalet": ["France", 18.8, 2115], "Grossglockner High Alpine Road": ["Austria", 27, 2428],
-  "Mont Ventoux": ["France", 21.4, 1909], "Stelvio Pass": ["Italy", 24.5, 2757], "Sa Calobra": ["Spain", 9.9, 682],
-  "Gotthard Pass by the Tremola": ["Switzerland", 13.2, 2106], "Bealach na Bà": ["United Kingdom", 9, 626], Trollstigen: ["Norway", 12.2, 870],
-  "Vršič Pass": ["Slovenia", 11.7, 1611], "Muur van Geraardsbergen": ["Belgium", 1.1, 104], Schauinsland: ["Germany", 14.9, 1200],
-  Haleakalā: ["United States", 56.8, 3055], "Alto de Letras": ["Colombia", 80, 3679], "Mount Fuji Subaru Line": ["Japan", 24, 2305],
-  "Mount Hotham": ["Australia", 29.5, 1840], "Chapman's Peak Drive": ["South Africa", 9.4, 156],
-};
+const ROADS = Object.entries(FAMOUS_ROADS).flatMap(([country, roads]) => roads.flatMap(({ km, highestM, ...road }) => (km && highestM ? [{ ...road, km, highestM, country }] : [])));
 
-test("the country of every famous route has snacks of its own", () => {
-  for (const { location, segments } of FAMOUS_ROUTES) {
-    const country = countryAt(location!.latitude, location!.longitude)!;
-    const world = new World(new Road(segments[0]!.points, segments[0]!.isLoop), 1, undefined, country);
-    expect(world.stretch(0).roadside.treats.map(({ kind }) => kind), country).not.toContain("duck");
-  }
+test("five famous routes are planned for every country, and the menu knows all that are made", () => {
+  for (const [country, roads] of Object.entries(FAMOUS_ROADS)) expect(roads.length, country).toBe(5);
+  expect(FAMOUS_ROUTES.map(({ id, name, country }) => [id, name, country])).toEqual(ROADS.map(({ id, name, country }) => [`famous-${id}`, name, country]));
+  expect(new Set(FAMOUS_ROUTES.map(({ id }) => id)).size).toBe(FAMOUS_ROUTES.length);
+  expect(FAMOUS_ROUTES.some(({ id }) => id === DEFAULT_ROUTE_ID)).toBe(true);
 });
 
-test.each(FAMOUS_ROUTES)("the world of $name goes on to the finish", ({ segments }) => {
-  const world = new World(new Road(segments[0]!.points, segments[0]!.isLoop), 1);
+test.each(ROADS)("$name is where it should be, as long and as high, and can be ridden to the finish", async ({ id, name, country, km, highestM, steepest = 0.13 }) => {
+  const route = (await loadFamous(`famous-${id}`))!;
+  expect(route.name).toBe(name);
+  expect(countryAt(route.location!.latitude, route.location!.longitude)).toBe(country);
+  const road = new Road(route.segments[0]!.points, route.segments[0]!.isLoop);
+  expect(Math.abs(road.lengthM - FAMOUS_ROUTES.find((summary) => summary.id === route.id)!.lengthM)).toBeLessThan(1);
+  expect(Math.abs(road.lengthM / 1000 - km)).toBeLessThan(0.5 + km * 0.03);
+  expect(Math.abs(road.samples.reduce((most, { height }) => Math.max(most, height), 0) - highestM)).toBeLessThan(6);
+  expect(road.samples.reduce((most, { gradientPercent }) => Math.max(most, Math.abs(gradientPercent)), 0)).toBeLessThan(steepest * 100 + 3);
+
+  const world = new World(road, 1, undefined, country);
   const last = world.stretches.length - 1;
   expect([last - 1, last].flatMap((i) => world.stretch(i).roadside.arches.map(({ text }) => text))).toContain("FINISH");
-});
-
-test("all famous routes are there", () => {
-  expect(FAMOUS_ROUTES.map(({ name }) => name).sort()).toEqual(Object.keys(KNOWN).sort());
-  expect(new Set(FAMOUS_ROUTES.map(({ id }) => id)).size).toBe(FAMOUS_ROUTES.length);
-});
-
-test.each(FAMOUS_ROUTES)("$name is as long and high as the real road", ({ name, location, segments }) => {
-  const [country, km, topM] = KNOWN[name]!;
-  const road = new Road(segments[0]!.points, segments[0]!.isLoop);
-  expect(countryAt(location!.latitude, location!.longitude)).toBe(country);
-  expect(Math.abs(road.lengthM / 1000 - km)).toBeLessThan(0.5 + km * 0.03);
-  expect(Math.abs(Math.max(...road.samples.map(({ height }) => height)) - topM)).toBeLessThan(6);
-  expect(Math.max(...road.samples.map(({ gradientPercent }) => Math.abs(gradientPercent)))).toBeLessThan(name === "Bealach na Bà" ? 21 : 15);
+  expect(world.stretch(0).roadside.treats.map(({ kind }) => kind)).not.toContain("duck"); // the country has snacks of its own
 });
 
 // The published lengths, as the stages were raced.
@@ -84,4 +72,5 @@ test.each(TOUR_2026.map((km, i) => ({ stage: i + 1, km })))("stage $stage is abo
 test("only routes of a collection are loaded from it", async () => {
   expect(await loadFromCollection(undefined)).toBeUndefined();
   expect(await loadFromCollection("famous-ventoux")).toBeUndefined();
+  expect(await loadFamous("tour-2026-stage-01")).toBeUndefined();
 });

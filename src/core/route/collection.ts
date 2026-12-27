@@ -4,6 +4,8 @@
 export interface RouteSummary {
   id: string;
   name: string;
+  /** Only for routes that are shown by country. */
+  country?: string;
   lengthM: number;
   climbM: number;
   /** At equal distances, from the start to the finish. */

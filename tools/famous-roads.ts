@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Place } from "./road-maker.ts";
+
+export interface FamousRoad {
+  id: string;
+  name: string;
+  from: Place;
+  to: Place;
+  /** The number or name of the road on the map. Other roads are only used where that one does not go. Without it, the way goes over the larger roads. */
+  road?: RegExp;
+  /** The known height of the end: the map makes sharp summits too low. */
+  topM?: number;
+  /** These two replace the usual limits, for short or very steep roads. */
+  steepest?: number;
+  smoothM?: number;
+  /** What the road should be like, to check the result: its length, and the height of its highest place. Absent for a road that still has to be made. */
+  km?: number;
+  highestM?: number;
+}
+
+/** The roads that come with the game, by country. */
+export const FAMOUS_ROADS: Record<string, FamousRoad[]> = {
+  Australia: [
+    { id: "hotham", name: "Mount Hotham", from: [-36.889, 147.0644], to: [-36.97419, 147.13229], road: /^B500$/, km: 29.5, highestM: 1840 },
+    { id: "mount-buller", name: "Mount Buller", from: [-37.1103, 146.3974], to: [-37.1463, 146.4495], km: 16.6, highestM: 1609 },
+    { id: "falls-creek", name: "Falls Creek", from: [-36.7424, 147.1699], to: [-36.8635, 147.2816] },
+    { id: "mount-buffalo", name: "Mount Buffalo", from: [-36.6990, 146.9130], to: [-36.7222, 146.8200], km: 27.7, highestM: 1345 },
+    { id: "kunanyi", name: "kunanyi / Mount Wellington", from: [-42.8825, 147.3281], to: [-42.8960, 147.2373], topM: 1265, km: 20.4, highestM: 1265 },
+  ],
+  Austria: [
+    { id: "grossglockner", name: "Grossglockner High Alpine Road", from: [47.284, 12.823], to: [47.1168, 12.8239], road: /^(Großglockner Hochalpenstraße|Glocknerstraße)$/, topM: 2428, km: 27, highestM: 2428 },
+    { id: "kitzbuheler-horn", name: "Kitzbüheler Horn", from: [47.4672, 12.3914], to: [47.4761, 12.4298], road: /Kitzbüheler Horn|Ried Riesberg/, steepest: 0.19, km: 9.3, highestM: 1984 },
+    { id: "solden", name: "Ötztal Glacier Road", from: [46.9666, 11.0073], to: [46.9321, 10.9324], km: 13.4, highestM: 2711 },
+    { id: "silvretta", name: "Silvretta High Alpine Road", from: [46.9690, 10.0607], to: [46.9180, 10.0956], road: /^(L ?188|Silvretta.*)$/, topM: 2032, km: 14.7, highestM: 2032 },
+    { id: "timmelsjoch", name: "Timmelsjoch", from: [46.9666, 11.0073], to: [46.9053, 11.0973], road: /^(B ?186|Timmelsjoch.*)$/, topM: 2474, km: 23.2, highestM: 2473 },
+  ],
+  Belgium: [
+    { id: "muur", name: "Muur van Geraardsbergen", from: [50.7716, 3.8797], to: [50.77223, 3.89012], road: /^(Brugstraat|Markt|Vesten|Oudebergstraat|Oudeberg|Kapelmuur)$/, steepest: 0.2, smoothM: 40, km: 1.1, highestM: 104 },
+    { id: "oude-kwaremont", name: "Oude Kwaremont", from: [50.7844, 3.5252], to: [50.7703, 3.5298], road: /^(Broektestraat|Kwaremontplein|Schilderstraat)$/, smoothM: 60, km: 1.7, highestM: 99 },
+    { id: "koppenberg", name: "Koppenberg", from: [50.8128, 3.5720], to: [50.81058, 3.58218], road: /^(Steengat|Koppenberg)$/, steepest: 0.2, smoothM: 40, km: 0.7, highestM: 74 },
+    { id: "huy", name: "Mur de Huy", from: [50.5193, 5.2474], to: [50.5138, 5.2495], road: /^(Chemin des Chapelles|Plaine de la Sarte)$/, steepest: 0.2, smoothM: 40, km: 0.8, highestM: 198 },
+    { id: "botrange", name: "Signal de Botrange", from: [50.6290, 6.0370], to: [50.5015, 6.0930], topM: 694 },
+  ],
+  Colombia: [
+    { id: "letras", name: "Alto de Letras", from: [5.2, -74.893], to: [5.04434, -75.33253], road: /^50$/, topM: 3679, km: 80, highestM: 3679 },
+    { id: "patios", name: "Alto de Patios", from: [4.6490, -74.0560], to: [4.6622, -74.0102], km: 9.1, highestM: 3012 },
+    { id: "la-linea", name: "Alto de La Línea", from: [4.5306, -75.6406], to: [4.5200, -75.5500], road: /^40$/ },
+    { id: "las-palmas", name: "Alto de Las Palmas", from: [6.2369, -75.5692], to: [6.1533, -75.5344], km: 15.2, highestM: 2516 },
+    { id: "el-verjon", name: "Alto del Verjón", from: [4.5952, -74.0683], to: [4.5600, -74.0100], km: 15.8, highestM: 3373 },
+  ],
+  France: [
+    { id: "alpe-dhuez", name: "Alpe d'Huez", from: [45.0585, 6.0345], to: [45.092, 6.069], road: /^D ?211$/, km: 13.8, highestM: 1830 },
+    { id: "ventoux", name: "Mont Ventoux", from: [44.124, 5.18], to: [44.1736, 5.2786], road: /^D ?974( G)?$/, topM: 1909, km: 21.4, highestM: 1909 },
+    { id: "tourmalet", name: "Col du Tourmalet", from: [42.872, -0.003], to: [42.9083, 0.1451], road: /^D ?918$/, topM: 2115, km: 18.8, highestM: 2115 },
+    { id: "galibier", name: "Col du Galibier", from: [45.1650, 6.4296], to: [45.0641, 6.4079], road: /^D ?902( B)?$/, topM: 2642, km: 18.0, highestM: 2642 },
+    { id: "izoard", name: "Col d'Izoard", from: [44.8984, 6.6436], to: [44.8197, 6.7350], road: /^D ?902$/, topM: 2360, km: 17.6, highestM: 2359 },
+  ],
+  Germany: [
+    { id: "schauinsland", name: "Schauinsland", from: [47.9682, 7.853], to: [47.90826, 7.89205], road: /^L 124$/, km: 14.9, highestM: 1200 },
+    { id: "grosser-feldberg", name: "Grosser Feldberg", from: [50.2033, 8.5834], to: [50.2318, 8.4568], topM: 878, km: 15.5, highestM: 878 },
+    { id: "brocken", name: "Brocken", from: [51.7647, 10.6597], to: [51.7991, 10.6156], topM: 1141, km: 10.6, highestM: 1138 },
+    { id: "rossfeld", name: "Rossfeld Panorama Road", from: [47.6330, 13.0020], to: [47.6240, 13.0900], km: 12.9, highestM: 1535 },
+    { id: "kandel", name: "Kandel", from: [48.0925, 7.9591], to: [48.0625, 8.0113], road: /^L ?186$/, km: 11.3, highestM: 1196 },
+  ],
+  Italy: [
+    { id: "stelvio", name: "Stelvio Pass", from: [46.618, 10.59], to: [46.5286, 10.453], road: /^SS38$/, topM: 2757, km: 24.5, highestM: 2757 },
+    { id: "mortirolo", name: "Passo del Mortirolo", from: [46.2582, 10.2554], to: [46.2479, 10.2983], topM: 1852, steepest: 0.17, km: 11.1, highestM: 1851 },
+    { id: "gavia", name: "Passo di Gavia", from: [46.2586, 10.5087], to: [46.3435, 10.4873], road: /^SS ?300$/, topM: 2618, km: 17.1, highestM: 2618 },
+    { id: "pordoi", name: "Passo Pordoi", from: [46.4769, 11.7711], to: [46.4876, 11.8122], road: /^SS ?48$/, topM: 2239, km: 12.6, highestM: 2238 },
+    { id: "zoncolan", name: "Monte Zoncolan", from: [46.4829, 12.8654], to: [46.5010, 12.9260], topM: 1735, steepest: 0.19, km: 9.7, highestM: 1734 },
+  ],
+  Japan: [
+    { id: "fuji", name: "Mount Fuji Subaru Line", from: [35.4523, 138.7587], to: [35.395, 138.733], road: /^(707|富士スバルライン)$/, topM: 2305, km: 24, highestM: 2305 },
+    { id: "norikura", name: "Norikura Echo Line", from: [36.1222, 137.6270], to: [36.1240, 137.5550], km: 20.3, highestM: 2710 },
+    { id: "hakone", name: "Hakone", from: [35.2332, 139.1035], to: [35.21720, 139.03839], road: /^1$/, topM: 874, km: 13.3, highestM: 874 },
+    { id: "shibu", name: "Shibu Pass", from: [36.6208, 138.5963], to: [36.66122, 138.53558], road: /^292$/, topM: 2172, km: 19.3, highestM: 2172 },
+    { id: "irohazaka", name: "Irohazaka", from: [36.7390, 139.5271], to: [36.7368, 139.5170], road: /^120$/, topM: 1274, km: 7.2, highestM: 1300 },
+  ],
+  Norway: [
+    { id: "trollstigen", name: "Trollstigen", from: [62.5, 7.67], to: [62.432, 7.664], road: /^63$/, km: 12.2, highestM: 870 },
+    { id: "lysebotn", name: "Lysebotn hairpins", from: [59.0551, 6.6467], to: [59.0430, 6.6550], km: 7.1, highestM: 611 },
+    { id: "dalsnibba", name: "Dalsnibba from Geiranger", from: [62.1006, 7.2059], to: [62.0479, 7.2713], topM: 1476, km: 20.3, highestM: 1474 },
+    { id: "sognefjellet", name: "Sognefjellet", from: [61.4920, 7.6010], to: [61.5652, 7.9977], road: /^55$/, km: 32.6, highestM: 1416 },
+    { id: "aurlandsfjellet", name: "Aurlandsfjellet Snow Road", from: [60.9058, 7.1870], to: [60.92466, 7.30871], road: /^5627$/, km: 16.6, highestM: 1311 },
+  ],
+  Slovenia: [
+    { id: "vrsic", name: "Vršič Pass", from: [46.484, 13.785], to: [46.43478, 13.74371], road: /^206$/, topM: 1611, km: 11.7, highestM: 1611 },
+    { id: "mangart", name: "Mangart Saddle", from: [46.4067, 13.6036], to: [46.4444, 13.6468], road: /^902$/, topM: 2055, km: 10.4, highestM: 2054 },
+    { id: "rogla", name: "Rogla", from: [46.3716, 15.3900], to: [46.4532, 15.3332], km: 16.4, highestM: 1483 },
+    { id: "krvavec", name: "Krvavec", from: [46.2624, 14.4939], to: [46.2973, 14.5287], km: 14.6, highestM: 1548 },
+    { id: "pokljuka", name: "Pokljuka from Bled", from: [46.3684, 14.1101], to: [46.3441, 13.9219], km: 21.5, highestM: 1363 },
+  ],
+  "South Africa": [
+    { id: "chapmans-peak", name: "Chapman's Peak Drive", from: [-34.0466, 18.3618], to: [-34.0971, 18.3703], road: /^M6$/, steepest: 0.09, km: 9.4, highestM: 156 },
+    { id: "suikerbossie", name: "Suikerbossie", from: [-34.0431, 18.3556], to: [-34.0110, 18.3504], road: /^M6$/, smoothM: 100 },
+    { id: "franschhoek", name: "Franschhoek Pass", from: [-33.9092, 19.1194], to: [-33.9071, 19.1570], road: /^R45$/ },
+    { id: "bainskloof", name: "Bainskloof Pass", from: [-33.6431, 19.0106], to: [-33.6177, 19.1006], road: /^R301$/ },
+    { id: "du-toitskloof", name: "Du Toitskloof Pass", from: [-33.7310, 18.9642], to: [-33.6963, 19.0740], road: /^R101$/ },
+  ],
+  Spain: [
+    { id: "sa-calobra", name: "Sa Calobra", from: [39.851, 2.7991], to: [39.82754, 2.81799], road: /^Ma-2141$/, topM: 682, km: 9.9, highestM: 682 },
+    { id: "angliru", name: "Alto de l'Angliru", from: [43.2307, -5.8820], to: [43.2216, -5.9424], topM: 1570, steepest: 0.2 },
+    { id: "covadonga", name: "Lagos de Covadonga", from: [43.3080, -5.0518], to: [43.2690, -4.9850], road: /^CO-4$/ },
+    { id: "sierra-nevada", name: "Sierra Nevada to Hoya de la Mora", from: [37.1637, -3.5019], to: [37.0934, -3.3869], road: /^A-395$/, topM: 2500 },
+    { id: "teide", name: "Mount Teide", from: [28.3899, -16.5236], to: [28.2546, -16.6260], road: /^TF-21$/, topM: 2356 },
+  ],
+  Switzerland: [
+    { id: "tremola", name: "Gotthard Pass by the Tremola", from: [46.529, 8.608], to: [46.55901, 8.56232], road: /^(561|Via San Gottardo)$/, topM: 2106, km: 13.2, highestM: 2106 },
+    { id: "furka", name: "Furka Pass", from: [46.5988, 8.5021], to: [46.5727, 8.4152], road: /^19$/, topM: 2429 },
+    { id: "grimsel", name: "Grimsel Pass", from: [46.7054, 8.2286], to: [46.5615, 8.3377], road: /^6$/, topM: 2164 },
+    { id: "susten", name: "Susten Pass", from: [46.7068, 8.5996], to: [46.7299, 8.4471], road: /^11$/, topM: 2224 },
+    { id: "klausen", name: "Klausen Pass", from: [46.8821, 8.6414], to: [46.8682, 8.8554], road: /^17$/, topM: 1948 },
+  ],
+  "United Kingdom": [
+    { id: "bealach-na-ba", name: "Bealach na Bà", from: [57.4183, -5.6026], to: [57.41158, -5.70075], road: /^C1087$/, topM: 626, steepest: 0.2, km: 9, highestM: 626 },
+    { id: "great-dun-fell", name: "Great Dun Fell", from: [54.6379, -2.4983], to: [54.6841, -2.4516], topM: 847, steepest: 0.19 },
+    { id: "holme-moss", name: "Holme Moss", from: [53.5571, -1.8181], to: [53.5303, -1.8553], road: /^A6024$/, topM: 524 },
+    { id: "box-hill", name: "Box Hill Zig Zag Road", from: [51.2566, -0.3230], to: [51.2494, -0.3083], road: /^Zig Zag Road$/, smoothM: 100 },
+    { id: "cheddar-gorge", name: "Cheddar Gorge", from: [51.2826, -2.7657], to: [51.2880, -2.7100], road: /^B3135$/, smoothM: 100 },
+  ],
+  "United States": [
+    { id: "haleakala", name: "Haleakalā", from: [20.915, -156.382], to: [20.7097, -156.2533], road: /^HI (36|37|365|377|378|390)$/, topM: 3055, km: 56.8, highestM: 3055 },
+    { id: "pikes-peak", name: "Pikes Peak", from: [38.8968, -104.9721], to: [38.8404, -105.0440], road: /^Pikes Peak (Highway|Toll Road)$/, topM: 4302 },
+    { id: "mount-blue-sky", name: "Mount Blue Sky", from: [39.7426, -105.5136], to: [39.5883, -105.6437], road: /^(CO|SH) (103|5)$/, topM: 4307 },
+    { id: "mount-washington", name: "Mount Washington Auto Road", from: [44.2890, -71.2280], to: [44.2705, -71.3033], road: /^Mount Washington Auto Road$/, topM: 1910, steepest: 0.16 },
+    { id: "mount-lemmon", name: "Mount Lemmon", from: [32.3090, -110.7190], to: [32.4448, -110.7606], road: /Catalina Highway|General Hitchcock/ },
+  ],
+};

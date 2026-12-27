@@ -2,7 +2,10 @@
 // Makes a route of a line over the open map. Used by make-routes.ts and make-tour.ts.
 import { inflateSync } from "node:zlib";
 import { heightsOf, TerrainTiles } from "../src/adapters/terrain/terrain-tiles.ts";
+import type { RouteSummary } from "../src/core/route/collection.ts";
+import { Elevation } from "../src/core/route/elevation.ts";
 import { toMetres } from "../src/core/route/location.ts";
+import { Road, type Route } from "../src/core/route/route.ts";
 import { routeFromTrack } from "../src/core/route/track.ts";
 
 export type Place = [latitude: number, longitude: number];
@@ -146,4 +149,13 @@ export async function makeRoute(way: RoadLine, name: string, id: string, { topM,
   const { points } = route.segments[0]!;
   limit(points.map(([, , height]) => height), steepest + 0.02).forEach((height, i) => (points[i]![2] = Math.round(height * 10) / 10));
   return { route, even, heights, builtM, mapTopM: smoothed.at(-1)! };
+}
+
+const HEIGHTS = 250; // enough for the small drawing in the menu
+
+/** What the menu shows of a route. */
+export function summaryOfRoute({ id, name, segments }: Route): RouteSummary {
+  const road = new Road(segments[0]!.points, segments[0]!.isLoop);
+  const heights = Array.from({ length: HEIGHTS + 1 }, (_, i) => Math.round(road.at((i / HEIGHTS) * road.lengthM).height));
+  return { id, name, lengthM: Math.round(road.lengthM), climbM: Math.round(new Elevation(road).climbPerLapM), heights };
 }

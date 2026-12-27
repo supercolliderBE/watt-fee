@@ -2,7 +2,11 @@
 
 A free, original indoor cycling game: ride through a 3D world, where your power moves the rider and the hills change the resistance of a smart trainer.
 
-Early development. There is a first 3D loop to ride with a trainer, or with a pretend rider, and you can turn your own rides (GPX files) into routes. Imported routes stay in your browser. With “Profiles” in the menu you can take them, your settings and your training programs to another computer in one file. More riders can share a browser, each with their own data. They get the real hills and mountains of the place where you rode. Seventeen famous roads from fifteen countries come with the game. The plan is in [SPEC.md](SPEC.md).
+Early development. There is a first 3D loop to ride with a trainer, or with a pretend rider, and you can turn your own rides (GPX files) into routes. Imported routes stay in your browser. With “Profiles” in the menu you can take them, your settings and your training programs to another computer in one file. More riders can share a browser, each with their own data. They get the real hills and mountains of the place where you rode. More than fifty famous roads from fifteen countries come with the game. The plan is in [SPEC.md](SPEC.md).
+
+## Why
+
+Made by [supercolliderBE](https://github.com/supercolliderBE), because indoor cycling should be free for everyone, private, and open for everybody.
 
 ## Play
 
@@ -61,7 +65,7 @@ Used for development only:
 
 The real hills come from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles) by Mapzen, hosted by Amazon Web Services. The game loads the land around a route from there, so Amazon can see roughly where the route is. Woods, fields and water come from [ESA WorldCover](https://esa-worldcover.org), provided by Microsoft's [Planetary Computer](https://planetarycomputer.microsoft.com), so Microsoft can see that too. Without it the game still works, with made-up woods. Buildings, bridges, tunnels, side roads and rivers come from [OpenStreetMap](https://www.openstreetmap.org/copyright), through [OpenFreeMap](https://openfreemap.org), which can see it too. Without it there are a few made-up farms. The credits for all sources behind it are in the app under Menu, Credits, and in [src/ui/credits.ts](src/ui/credits.ts).
 
-The roads of the famous routes are © OpenStreetMap contributors. The files in [routes](routes/README.md) are under the Open Database License. To add one, put it in the list in `tools/make-routes.ts`, run `node tools/make-routes.ts <id>`, and add the new file to `src/app/famous-routes.ts`.
+The roads of the famous routes are © OpenStreetMap contributors. The files in [routes](routes/README.md) are under the Open Database License. To add one, put it in the list in `tools/famous-roads.ts` and run `node tools/make-routes.ts <id>`.
 
 ## Licence
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { DISPLAY_NAME } from "../core/name.ts";
-import { CREDITS } from "./credits.ts";
+import { CREDITS, MAKER } from "./credits.ts";
 
 const POSSIBLE = [
   ["🏔️", "Ride real roads", "Climb Mont Ventoux before breakfast. The hills, woods, water and villages around the road come from real maps."],
@@ -64,6 +64,13 @@ const PROMISES = [
   ["Nobody is watching", "No tracking and no advertising."],
 ];
 
+/** Why the game exists, in the reasons that its maker gave. */
+const MISSION = [
+  ["Free for everyone", "Riding indoors should not need a monthly subscription. You already bought the bike, the trainer and probably too many bottles."],
+  ["Private", "Your rides, your weight and your heartbeat are yours. A game does not need to collect them to be good."],
+  ["Open for everybody", "The code is open. Anyone can check that these promises are true, use it, and make it better."],
+];
+
 /** The page that explains the game before it starts. `game` is the address of the game itself. */
 export function showStart(root: HTMLElement, game: string, hasBluetooth: boolean): void {
   document.title = DISPLAY_NAME;
@@ -77,6 +84,7 @@ export function showStart(root: HTMLElement, game: string, hasBluetooth: boolean
           <h1>${DISPLAY_NAME}</h1>
           <p class="lead">Indoor cycling on real roads, in your browser.</p>
           <p>What fee? There isn't one. You pay in watts.</p>
+          <p class="limits">Made by ${MAKER.name}. <a href="#why">Why?</a></p>
           <div class="promise"><h2>Private from the first pedal stroke</h2><ul>${pairs(PROMISES)}</ul><a href="#privacy">What happens with my data?</a></div>
           <p class="go">${launch}<a href="#how">How does it work?</a></p>
           <p class="limits">For Chrome or Edge on a computer. <b>Not for iPad or iPhone.</b> This is an early test version. <a href="#works">See what works</a></p>
@@ -88,6 +96,7 @@ export function showStart(root: HTMLElement, game: string, hasBluetooth: boolean
       <section><h2>What you need</h2><p>A computer with Bluetooth, and Chrome or Edge. Safari, Firefox, iPhones and iPads cannot connect to a trainer from a web page. And one of these:</p><ul class="needs">${pairs(NEEDS)}</ul></section>
       <section id="works"><h2>What works, and what doesn't</h2><p>This is an early version, tested by very few people so far. If your trainer is not in the first list, you may be the first to try it.</p><div class="works">${WORKS.map(({ title, className, items }) => `<div class="${className}"><h3>${title}</h3><ul>${items.map((item) => `<li>${item}</li>`).join("")}</ul></div>`).join("")}</div></section>
       <section id="privacy"><h2>Your privacy</h2><ul class="facts">${PRIVACY.map((fact) => `<li>${fact}</li>`).join("")}</ul></section>
+      <section id="why"><h2>Why this game exists</h2><p>${DISPLAY_NAME} is made by <a href="${MAKER.page}">${MAKER.name}</a>, for three reasons:</p><ul class="needs">${pairs(MISSION)}</ul><p class="after">Found a bug, or have an idea? <a href="${MAKER.code}">The code is on GitHub</a>, and you can tell it there.</p></section>
       <section class="last"><h2>Ready?</h2><p>The game is still being made, so some things may wobble. Put your bike on something that doesn't, fill a bottle, and stop if you feel unwell.</p><p class="go">${launch}</p></section>
       <footer><details><summary>Credits and map sources</summary>${CREDITS}</details></footer>
     </main>`;
