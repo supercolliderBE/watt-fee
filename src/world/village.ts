@@ -76,7 +76,7 @@ export class Village {
   /** Whether there is room for something this wide. */
   isFree(east: number, north: number, wideM: number): boolean {
     const reach = LARGEST_M + wideM;
-    return this.finder.within(east - reach, north - reach, east + reach, north + reach).every((i) => {
+    return this.finder.every(east - reach, north - reach, east + reach, north + reach, (i) => {
       const building = this.all[i]!;
       if (Math.hypot(building.east - east, building.north - north) > building.radiusM + wideM) return true;
       return isApart(building.corners, { east, north }, wideM + 0.5);
@@ -96,8 +96,8 @@ function thinned(all: PlacedBuilding[]): PlacedBuilding[] {
     const isKept = new Array<boolean>(order.length).fill(false);
     order.forEach((building, i) => {
       const reach = building.radiusM + LARGEST_M + gapM;
-      isKept[i] = building.isChurch || finder.within(building.east - reach, building.north - reach, building.east + reach, building.north + reach)
-        .every((j) => !isKept[j] || Math.hypot(order[j]!.east - building.east, order[j]!.north - building.north) > 0.8 * (order[j]!.radiusM + building.radiusM) + gapM);
+      isKept[i] = building.isChurch || finder.every(building.east - reach, building.north - reach, building.east + reach, building.north + reach,
+        (j) => !isKept[j] || Math.hypot(order[j]!.east - building.east, order[j]!.north - building.north) > 0.8 * (order[j]!.radiusM + building.radiusM) + gapM);
     });
     return order.filter((_, i) => isKept[i]);
   };

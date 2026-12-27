@@ -23,7 +23,8 @@ The game needs the browser to pass on Bluetooth. Chrome, Edge and Opera do; Fire
   - [x] The app on the owner's own Mac (`npm run app`)
   - [ ] Check it with the real trainer and heart rate strap
   - [x] Put the maps of all routes in the app, so that they start without internet
-  - [ ] Long stages still take 4 to 6 seconds to start in the app: find out what takes the time
+  - [x] Long stages took long to start: placing the side roads and houses along the whole stage now takes less than half the time
+  - [ ] If long stages still feel slow: work out the side roads and houses only for the first part, and the rest during the ride
   - [ ] A download for friends, and then Windows
 - [ ] An app for iPad and iPhone, after the desktop app. It needs a paid Apple developer account
 

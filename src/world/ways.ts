@@ -60,12 +60,15 @@ export class Ways {
         continue;
       }
       // Only what goes beside our road for a while is the same road. Others just join it at a sharp angle.
-      const isOurs = isBeside.map((beside, i) => {
-        if (!beside || isWater) return false;
-        const [first, last] = [isBeside.lastIndexOf(false, i) + 1, isBeside.indexOf(false, i)];
-        const end = last < 0 ? places.length - 1 : last - 1;
-        return (first === 0 && end === places.length - 1) || lengthOf(places.slice(first, end + 1).map(({ place }) => place)) > MERGE_M;
-      });
+      const isOurs = new Array<boolean>(places.length).fill(false);
+      for (let first = 0; first < places.length && !isWater; first++) {
+        if (!isBeside[first]) continue;
+        let end = first;
+        while (isBeside[end + 1]) end++;
+        const isAll = first === 0 && end === places.length - 1;
+        if (isAll || lengthOf(places.slice(first, end + 1).map(({ place }) => place)) > MERGE_M) isOurs.fill(true, first, end + 1);
+        first = end;
+      }
       let run: Run["line"] = [];
       let startsCut = false;
       const finish = (isCut: boolean) => {
@@ -122,8 +125,8 @@ export class Ways {
         const awayM = this.roadFinder.nearest(end.east, end.north, SEEN_M)?.awayM ?? SEEN_M;
         if (awayM < EDGE_M + 1.5 || awayM > SEEN_M - 50) return false;
         const reach = STEP_M / 2 + 6;
-        return finder.within(end.east - reach, end.north - reach, end.east + reach, end.north + reach)
-          .every((i) => pieces[i]!.run === run || awayFrom(pieces[i]!, end) > pieces[i]!.halfM + 1);
+        return finder.every(end.east - reach, end.north - reach, end.east + reach, end.north + reach,
+          (i) => pieces[i]!.run === run || awayFrom(pieces[i]!, end) > pieces[i]!.halfM + 1);
       };
       return new Map(runs.filter(({ kind }) => kind !== "water").map((run) => [run, [isLoose(run, run.line[0]!), isLoose(run, run.line.at(-1)!)]]));
     };
@@ -157,7 +160,7 @@ export class Ways {
   /** Whether there is room for something this wide. */
   isFree(east: number, north: number, wideM: number): boolean {
     const reach = STEP_M / 2 + 5 + wideM;
-    return this.finder.within(east - reach, north - reach, east + reach, north + reach).every((i) => {
+    return this.finder.every(east - reach, north - reach, east + reach, north + reach, (i) => {
       const piece = this.pieces[i]!;
       return awayFrom(piece, { east, north }) > piece.halfM + wideM;
     });
