@@ -78,6 +78,15 @@ test("the climb at the end of a one-way road is not there at its start", async (
   expect(elevation.toTopM(100)).toBeGreaterThan(20_000);
 });
 
+test("the Cobbled classics can all be ridden, and every one has cobbles", async () => {
+  const { routes } = COLLECTIONS.find(({ name }) => name === "Cobbled classics")!;
+  expect(new Set(routes.map(({ id }) => id)).size).toBe(13);
+  for (const { id } of routes) {
+    const { surfaces } = (await loadFamous(id))!.segments[0]!;
+    expect(surfaces!.some(([, surface]) => surface === "cobbles"), id).toBe(true);
+  }
+});
+
 test("the Giants of the Alps are famous routes that can be ridden, and none is there twice", () => {
   const { routes } = COLLECTIONS.find(({ name }) => name === "Giants of the Alps")!;
   expect(routes.every((route) => FAMOUS_ROUTES.includes(route))).toBe(true);

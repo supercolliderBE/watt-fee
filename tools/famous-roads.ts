@@ -10,6 +10,8 @@ export interface FamousRoad {
   road?: RegExp;
   /** The known height of the end: the map makes sharp summits too low. */
   topM?: number;
+  /** Whether it may go over farm tracks, as the races of northern France do. They are closed then, so one-way streets do not count. */
+  tracks?: boolean;
   /** These two replace the usual limits, for short or very steep roads. */
   steepest?: number;
   smoothM?: number;
@@ -38,6 +40,13 @@ export const FAMOUS_ROADS: Record<string, FamousRoad[]> = {
     { id: "muur", name: "Muur van Geraardsbergen", from: [50.7716, 3.8797], to: [50.77223, 3.89012], road: /^(Brugstraat|Markt|Vesten|Oudebergstraat|Oudeberg|Kapelmuur)$/, steepest: 0.2, smoothM: 40, km: 1.1, highestM: 104 },
     { id: "oude-kwaremont", name: "Oude Kwaremont", from: [50.7844, 3.5252], to: [50.7703, 3.5298], road: /^(Broektestraat|Kwaremontplein|Schilderstraat)$/, smoothM: 60, km: 1.7, highestM: 99 },
     { id: "koppenberg", name: "Koppenberg", from: [50.8128, 3.5720], to: [50.81058, 3.58218], road: /^(Steengat|Koppenberg)$/, steepest: 0.2, smoothM: 40, km: 0.7, highestM: 74 },
+    { id: "molenberg", name: "Molenberg", from: [50.8612, 3.6957], to: [50.8607, 3.7043], road: /^(Smarre|Molenberg)$/, steepest: 0.17, smoothM: 40, km: 0.9, highestM: 55 },
+    { id: "haaghoek", name: "Haaghoek", from: [50.8351, 3.6996], to: [50.8225, 3.7163], road: /^Haaghoek$/, smoothM: 60, km: 1.9, highestM: 78 },
+    { id: "paterberg", name: "Paterberg", from: [50.7838, 3.5414], to: [50.7821, 3.5490], road: /^(Middelloopstraat|Paterbergstraat)$/, steepest: 0.2, smoothM: 40, km: 0.6, highestM: 69 },
+    { id: "taaienberg", name: "Taaienberg", from: [50.7947, 3.6266], to: [50.7957, 3.6353], road: /^Taaienberg$/, steepest: 0.16, smoothM: 40, km: 0.6, highestM: 79 },
+    { id: "eikenberg", name: "Eikenberg", from: [50.8189, 3.6404], to: [50.8271, 3.6370], road: /^Eikenberg$/, smoothM: 60, km: 1.0, highestM: 79 },
+    { id: "mariaborrestraat", name: "Mariaborrestraat and Stationsberg", from: [50.8105, 3.6011], to: [50.8006, 3.6213], road: /^(Steenbeekdries|Mariaborrestraat|Stationsberg)$/, smoothM: 60, km: 2.1, highestM: 62 },
+    { id: "bosberg", name: "Bosberg", from: [50.7690, 3.9280], to: [50.7687, 3.9393], road: /^Kapellestraat$/, smoothM: 60, km: 0.8, highestM: 107 },
     { id: "huy", name: "Mur de Huy", from: [50.5193, 5.2474], to: [50.5138, 5.2495], road: /^(Chemin des Chapelles|Plaine de la Sarte)$/, steepest: 0.2, smoothM: 40, km: 0.8, highestM: 198 },
     { id: "botrange", name: "Signal de Botrange", from: [50.6290, 6.0370], to: [50.5015, 6.0930], topM: 694, km: 17.5, highestM: 696 },
   ],
@@ -56,6 +65,9 @@ export const FAMOUS_ROADS: Record<string, FamousRoad[]> = {
     { id: "izoard", name: "Col d'Izoard", from: [44.8984, 6.6436], to: [44.8197, 6.7350], road: /^D ?902$/, topM: 2360, km: 17.6, highestM: 2359 },
     { id: "iseran", name: "Col de l'Iseran", from: [45.6180, 6.7690], to: [45.4172, 7.0309], road: /^D ?902$/, topM: 2764, steepest: 0.14, km: 47.2, highestM: 2763 },
     { id: "bonette", name: "Cime de la Bonette", from: [44.4125, 6.7315], to: [44.32045, 6.80690], road: /^(D ?64|M 2205)$|Bonette/, topM: 2802, km: 22.5, highestM: 2800 },
+    { id: "arenberg", name: "Arenberg Forest", from: [50.3884, 3.4239], to: [50.4054, 3.4062], road: /^Drève des Boules d.Hérin$/, tracks: true, steepest: 0.05, km: 2.3, highestM: 37 },
+    { id: "mons-en-pevele", name: "Mons-en-Pévèle", from: [50.4862, 3.1212], to: [50.4870, 3.1036], road: /^(Voie du Grand Cat|Pavé du Blocus)$/, tracks: true, steepest: 0.05, km: 1.9, highestM: 64 },
+    { id: "carrefour-de-larbre", name: "Carrefour de l’Arbre", from: [50.5793, 3.2355], to: [50.5931, 3.2143], road: /^(Chemin de Bourghelles|Pavé de l.Arbre)$/, tracks: true, steepest: 0.05, km: 2.4, highestM: 53 },
   ],
   Germany: [
     { id: "schauinsland", name: "Schauinsland", from: [47.9682, 7.853], to: [47.90826, 7.89205], road: /^L 124$/, km: 14.9, highestM: 1200 },

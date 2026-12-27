@@ -10,9 +10,9 @@ import { askRoads, isBuilt as isBuiltRoad, makeRoute, metres, STEP_M, summaryOfR
 const ROADS = "motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|pedestrian";
 const AROUND = 0.05; // degrees around both ends
 
-async function roadsAround(from: Place, to: Place): Promise<Way[]> {
+async function roadsAround(from: Place, to: Place, tracks: boolean): Promise<Way[]> {
   const box = [Math.min(from[0], to[0]) - AROUND, Math.min(from[1], to[1]) - AROUND, Math.max(from[0], to[0]) + AROUND, Math.max(from[1], to[1]) + AROUND];
-  return askRoads(`way["highway"~"^(${ROADS})$"](${box.join(",")});`);
+  return askRoads(`way["highway"~"^(${ROADS}${tracks ? "|track" : ""})$"](${box.join(",")});`);
 }
 
 interface Step { key: string; cost: number }
@@ -39,8 +39,8 @@ function takeFirst(heap: Step[]): Step {
   }
 }
 
-/** The shortest way over the roads. */
-function findWay(ways: Way[], from: Place, to: Place, road: RegExp | undefined): RoadLine {
+/** The shortest way over the roads. One-way streets do not count on roads that are closed for a race. */
+function findWay(ways: Way[], from: Place, to: Place, road: RegExp | undefined, isClosed: boolean): RoadLine {
   const places = new Map<string, { place: Place; next: { key: string; cost: number; isBuilt: boolean; isRoad: boolean; isSmall: boolean }[] }>();
   for (const { tags, geometry } of ways) {
     const isRoad = [...(tags.ref ?? "").split(/\s*;\s*/), tags.name ?? ""].some((name) => !road || road.test(name));
@@ -57,8 +57,8 @@ function findWay(ways: Way[], from: Place, to: Place, road: RegExp | undefined):
     for (let i = 1; i < nodes.length; i++) {
       const [a, b] = [nodes[i - 1]!, nodes[i]!];
       const cost = metres(a.node.place, b.node.place) * slower;
-      if (tags.oneway !== "-1") a.node.next.push({ key: b.key, cost, isBuilt, isRoad, isSmall });
-      if (!isRound && tags.oneway !== "yes") b.node.next.push({ key: a.key, cost, isBuilt, isRoad, isSmall });
+      if (isClosed || tags.oneway !== "-1") a.node.next.push({ key: b.key, cost, isBuilt, isRoad, isSmall });
+      if (isClosed || (!isRound && tags.oneway !== "yes")) b.node.next.push({ key: a.key, cost, isBuilt, isRoad, isSmall });
     }
   }
   // Both ends lie on the road itself, not on a path or a drive close to it. The end is a place that can be reached.
@@ -88,11 +88,11 @@ function findWay(ways: Way[], from: Place, to: Place, road: RegExp | undefined):
 }
 
 const wanted = process.argv.slice(2);
-for (const { id, name, from, to, topM, road: roadName, steepest, smoothM, km, highestM } of Object.values(FAMOUS_ROADS).flat()) {
+for (const { id, name, from, to, topM, tracks = false, road: roadName, steepest, smoothM, km, highestM } of Object.values(FAMOUS_ROADS).flat()) {
   if (wanted.length > 0 && !wanted.includes(id)) continue;
   console.log(`\n${id}: should be ${km ?? "?"} km and ${highestM ?? "?"} m high`);
-  const ways = await roadsAround(from, to);
-  const way = findWay(ways, from, to, roadName);
+  const ways = await roadsAround(from, to, tracks);
+  const way = findWay(ways, from, to, roadName, tracks);
   const { route, even, heights, builtM, mapTopM } = await makeRoute(way, name, `famous-${id}`, { topM, steepest, smoothM });
   route.segments[0]!.surfaces = surfacesOf(route, ways);
   writeFileSync(new URL(`../routes/${id}.json`, import.meta.url), `${JSON.stringify(route)}\n`);

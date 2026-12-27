@@ -11,13 +11,26 @@ const ALPS = [
   "great-st-bernard", "iseran", "galibier", "izoard", "alpe-dhuez", "bonette",
 ];
 
+/** The order of a day in Flanders, and then one in the north of France. */
+const COBBLES = [
+  "molenberg", "haaghoek", "eikenberg", "mariaborrestraat", "taaienberg", "koppenberg", "paterberg", "oude-kwaremont", "muur", "bosberg",
+  "arenberg", "mons-en-pevele", "carrefour-de-larbre",
+];
+
+const famous = (ids: string[]) => ids.map((id) => FAMOUS_ROUTES.find((route) => route.id === `famous-${id}`)!);
+
 /** Routes that belong together. See routes/README.md. */
 export const COLLECTIONS: RouteCollection[] = [
   tour2026,
   {
     name: "Giants of the Alps",
     about: `The ${ALPS.length} great climbs of the Alps, from the Grossglockner in Austria to the Bonette in the south of France.`,
-    routes: ALPS.map((id) => FAMOUS_ROUTES.find((route) => route.id === `famous-${id}`)!),
+    routes: famous(ALPS),
+  },
+  {
+    name: "Cobbled classics",
+    about: "The steep cobbled climbs of Flanders and the rough farm roads of northern France. Short, and hard on your legs. On a Tacx Neo you can feel the stones.",
+    routes: famous(COBBLES),
   },
   rhine,
 ];
