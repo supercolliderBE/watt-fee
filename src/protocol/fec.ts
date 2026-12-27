@@ -18,6 +18,9 @@ const PAGE_GRADIENT = 0x33;
 const PAGE_RIDER = 0x37;
 const PAGE_COMMAND_STATUS = 0x47;
 
+const PAGE_ROAD_FEEL = 0xfc; // only Tacx Neo trainers. Not in the ANT+ standard: known from the open project pycycling
+const ROAD_FEEL = { tarmac: 0, cobbles: 3, gravel: 7 };
+
 const UNUSED = 0xff;
 
 /** A valid message from the trainer. A value it did not supply is left out. */
@@ -79,6 +82,12 @@ export function encodeGradient(percent: number, rollingResistance = 0.004): Uint
     PAGE_GRADIENT, UNUSED, UNUSED, UNUSED, UNUSED,
     lowByte(raw), highByte(raw), Math.round(rollingResistance / 0.00005),
   );
+}
+
+/** Lets the pedals shake like on a road of cobbles or gravel. Tarmac switches it off. */
+export function encodeRoadFeel(surface: keyof typeof ROAD_FEEL, percent: number): Uint8Array<ArrayBuffer> {
+  checkRange("Road feel", percent, 0, 100);
+  return encode(PAGE_ROAD_FEEL, 0, 0, 0, 0, ROAD_FEEL[surface], surface === "tarmac" ? 0 : Math.round(percent), 0);
 }
 
 export function encodeRider(riderKg: number, bikeKg: number): Uint8Array<ArrayBuffer> {

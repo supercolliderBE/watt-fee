@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Motion } from "../physics/motion.ts";
 import { Road, type RoadPoint, type Route } from "../route/route.ts";
+import { ROLLING_RESISTANCE, surfaceAt, type Surface, type SurfaceList } from "../route/surface.ts";
 
 const STEP_S = 0.01;
 
@@ -32,6 +33,8 @@ export class Ride {
   isPaused = false;
   /** Whether a road that is not a loop starts again at its end, for a training program that is longer than the road. */
   isEndless = false;
+  /** Can become known after the ride was made, when the map is there. */
+  surfaces: SurfaceList;
   private motions: Motion[];
   private leftOverS = 0;
   /** How often each rider was sent back to the start. Always 0 on a loop. */
@@ -41,6 +44,7 @@ export class Ride {
     const segment = route.segments[0]!;
     const road = new Road(segment.points, segment.isLoop);
     this.road = road;
+    this.surfaces = segment.surfaces ?? [];
     this.motions = riders.map(({ massKg }) => new Motion(massKg));
     this.timesAgain = riders.map(() => 0);
     const onRoadM = (i: number) => this.onRoadM(i);
@@ -76,7 +80,7 @@ export class Ride {
       this.elapsedS += STEP_S;
       this.riders.forEach((rider, i) => {
         const motion = this.motions[i]!;
-        motion.advance(STEP_S, rider.powerW ?? 0, this.roadAt(rider).gradientPercent);
+        motion.advance(STEP_S, rider.powerW ?? 0, this.roadAt(rider).gradientPercent, ROLLING_RESISTANCE[this.surfaceAt(rider)]);
         if (this.road.isLoop || this.onRoadM(i) < this.road.lengthM) return;
         if (this.isEndless) return void this.timesAgain[i]!++;
         motion.distanceM = (this.timesAgain[i]! + 1) * this.road.lengthM;
@@ -87,6 +91,10 @@ export class Ride {
 
   roadAt(rider: Rider): RoadPoint {
     return this.road.at(this.onRoadM(this.riders.indexOf(rider)));
+  }
+
+  surfaceAt(rider: Rider): Surface {
+    return surfaceAt(this.surfaces, rider.position.distanceM);
   }
 
   /** From the start of the road, or over all laps on a loop. */

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import type { RouteCollection } from "../src/core/route/collection.ts";
 import { Elevation } from "../src/core/route/elevation.ts";
 import { Road, type Route } from "../src/core/route/route.ts";
-import { askRoads, isBuilt, makeRoute, metres, type Place, type RoadLine, type Way, summaryOfRoute } from "./road-maker.ts";
+import { askRoads, isBuilt, makeRoute, metres, type Place, type RoadLine, type Way, summaryOfRoute, surfaceOf, surfacesOf } from "./road-maker.ts";
 
 interface Stop {
   name: string;
@@ -212,10 +212,12 @@ for (const stage of stages) {
   if (chosen.length > 0 && !chosen.includes(stage.stage)) continue;
   const id = `stage-${String(stage.stage).padStart(2, "0")}`;
   console.log(`${id} ${stage.name}`);
-  const { line, passed } = findWay(network(await roadsAlong(stage)), stage.stops);
+  const ways = await roadsAlong(stage);
+  const { line, passed } = findWay(network(ways), stage.stops);
   compare(stage, line, passed);
   if (isTrial) continue;
   const { route, heights, builtM } = await makeRoute(line, `Stage ${stage.stage}: ${stage.name}`, `tour-2026-${id}`, { topM: stage.topM, steepest: stage.steepest });
+  route.segments[0]!.surfaces = surfacesOf(route, ways.map((way) => (surfaceOf(way.tags) === "gravel" ? { ...way, tags: {} } : way))); // a race rides on paved roads
   writeFileSync(new URL(`${route.id}.json`, folder), `${JSON.stringify(route)}\n`);
   const road = new Road(route.segments[0]!.points, route.segments[0]!.isLoop);
   const gradients = road.samples.map(({ gradientPercent }) => gradientPercent);

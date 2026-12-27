@@ -3,12 +3,13 @@ import { expect, test } from "vitest";
 import { birdSong } from "../src/adapters/sound/bird-song.ts";
 import type { Cover } from "../src/core/route/location.ts";
 import { rideSounds } from "../src/core/ride/ride-sounds.ts";
+import type { Surface } from "../src/core/route/surface.ts";
 import { Road } from "../src/core/route/route.ts";
 import { World } from "../src/world/generate.ts";
 import { Ground } from "../src/world/ground.ts";
 import { randomNumbers } from "../src/world/random.ts";
 
-const listen = (speedMps: number, cadenceRpm: number | undefined = 85, powerW: number | undefined = 200) => rideSounds({ speedMps, cadenceRpm, powerW, birds: 1 });
+const listen = (speedMps: number, cadenceRpm: number | undefined = 85, powerW: number | undefined = 200) => rideSounds({ speedMps, cadenceRpm, powerW, birds: 1, surface: "tarmac" });
 
 test("tyres and wind are louder at speed, and silent when the rider stands still", () => {
   const [still, slow, fast] = [listen(0), listen(4), listen(15)];
@@ -19,12 +20,19 @@ test("tyres and wind are louder at speed, and silent when the rider stands still
   expect(fast.wind).toBeGreaterThan(0.3);
 });
 
+test("cobbles rumble and gravel crackles, only while the rider moves", () => {
+  const on = (surface: Surface, speedMps: number) => rideSounds({ speedMps, cadenceRpm: 85, powerW: 200, birds: 1, surface });
+  expect([on("tarmac", 8).cobbles, on("tarmac", 8).gravel, on("cobbles", 0).cobbles, on("cobbles", 8).gravel]).toEqual([0, 0, 0, 0]);
+  expect(on("cobbles", 8).cobbles).toBeGreaterThan(0.3);
+  expect(on("gravel", 8).gravel).toBeGreaterThan(0.3);
+});
+
 test("the freewheel ticks only while the bike rolls and the rider does not pedal", () => {
   expect(listen(10).freewheelTurns).toBe(0);
   expect(listen(10, 0, 0).freewheelTurns).toBeCloseTo(4.8, 1);
   expect(listen(0, 0, 0).freewheelTurns).toBe(0);
   // Without a cadence sensor, power shows that the rider pedals.
-  const unknown = { speedMps: 10, cadenceRpm: undefined, birds: 1 };
+  const unknown = { speedMps: 10, cadenceRpm: undefined, birds: 1, surface: "tarmac" as const };
   expect(rideSounds({ ...unknown, powerW: 200 }).freewheelTurns).toBe(0);
   expect(rideSounds({ ...unknown, powerW: undefined }).freewheelTurns).toBeGreaterThan(0);
 });

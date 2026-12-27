@@ -3,23 +3,25 @@ import { DoubleSide, MeshLambertMaterial, type Texture } from "three";
 import { extend, SPOTS } from "./shading.ts";
 
 /**
- * Old tarmac that is different everywhere. Only the small stones come from a repeated picture; the
+ * The surface of a road: gravel, cobbles, or old tarmac that is different everywhere. Only the small stones come from a repeated picture; the
  * graphics card works out wear, repairs and cracks from the place on the road.
- * The shape needs an attribute `road`: metres to the right of the middle, and metres from the start.
+ * The shape needs an attribute `road`: metres to the right of the middle, and metres from the start. And `surface`: how much
+ * of it is gravel, and cobbles, and metres along the road again, counted from close by because small stones need exact numbers.
  */
 export function tarmacMaterial(widthM: number, lengthM: number, grain: Texture): MeshLambertMaterial {
   return extend(new MeshLambertMaterial({ side: DoubleSide }), { grain: { value: grain } }, {
-    common: "attribute vec2 road;\nvarying vec2 vRoad;",
-    begin_vertex: "vRoad = road;",
+    common: "attribute vec2 road;\nattribute vec3 surface;\nvarying vec2 vRoad;\nvarying vec3 vSurface;",
+    begin_vertex: "vRoad = road;\nvSurface = surface;",
   }, {
     common: SURFACE,
-    map_fragment: `diffuseColor.rgb = tarmac(vRoad, ${(widthM / 2).toFixed(2)}, ${lengthM.toFixed(1)});`,
+    map_fragment: `diffuseColor.rgb = surfaceOf(vRoad, vSurface, ${(widthM / 2).toFixed(2)}, ${lengthM.toFixed(1)});`,
   });
 }
 
 const SURFACE = /* glsl */ `
 uniform sampler2D grain;
 varying vec2 vRoad;
+varying vec3 vSurface;
 
 ${SPOTS}
 // 1 on a thin wandering line, which gets fainter where it is too thin to draw.
@@ -92,5 +94,59 @@ vec3 tarmac(vec2 p, float halfWidth, float lengthM) {
   tone -= 0.05 * exp(-(halfWidth - abs(p.x)) / 0.15); // dirt along the edges
   tone *= 1.0 - 0.55 * max(cracks * rough, seal);
   return pow(max(tone, 0.0) * vec3(1.0, 1.01, 1.03), vec3(2.2));
+}
+
+// Rows of worn stones across the road, no two the same. Far away, where a stone is smaller than a pixel, only their average is left.
+vec3 cobbles(vec2 p, vec2 pixel, float halfWidth) {
+  vec2 size = vec2(0.17, 0.125);
+  vec2 bent = p + 0.012 * vec2(spots(p * 2.7), spots(p * 2.7 + 31.0));
+  float row = floor(bent.y / size.y);
+  float across = bent.x / size.x + chance(vec2(row, 3.0));
+  vec2 stone = vec2(floor(across), row);
+  vec2 inside = vec2(fract(across), fract(bent.y / size.y)) - 0.5;
+  float edge = min((0.5 - abs(inside.x)) * size.x, (0.5 - abs(inside.y)) * size.y);
+  float near = 1.0 - smoothstep(0.07, 0.24, max(pixel.x, pixel.y));
+  float joint = 1.0 - smoothstep(0.004, 0.022 + 0.5 * max(pixel.x, pixel.y), edge);
+
+  float tone = 0.45 + 0.04 * spots(p * vec2(0.5, 0.13)) + 0.02 * spots(p * 1.3 + 50.0);
+  tone += 0.07 * (1.0 - near) * spots(p * vec2(2.6, 0.9) + 12.0) * (1.0 - smoothstep(0.3, 1.2, pixel.y)); // uneven, also where the stones are too small to see
+  tone += near * (0.13 * (chance(stone) - 0.5) + 0.1 * inside.y - 0.06 * inside.x); // each stone is round, so one side catches the light
+  tone += 0.16 * near * (texture2D(grain, p / 2.9).r - 0.5);
+  tone -= mix(0.05, 0.22 * joint, near);
+  vec3 color = mix(vec3(1.0, 0.97, 0.92), vec3(0.93, 0.97, 1.03), chance(stone + 9.0) * near);
+  // Moss and dirt between the stones, most where nobody rides.
+  float quiet = smoothstep(0.35, 1.0, abs(p.x) / halfWidth) + 0.5 * exp(-pow(p.x / 0.5, 2.0));
+  color = mix(color, vec3(0.78, 0.86, 0.55), clamp(quiet * (0.25 + 0.6 * joint * near) * (0.7 + 0.5 * spots(p * 0.6 + 80.0)), 0.0, 0.8));
+  return pow(max(tone, 0.0) * color, vec3(2.2));
+}
+
+// Loose stones on packed earth, pressed flat where wheels go.
+vec3 gravel(vec2 p, vec2 pixel, float halfWidth) {
+  float inLane = abs(abs(p.x + 0.2 * spots(vec2(5.0, p.y / 17.0))) - halfWidth * 0.42);
+  float track = exp(-pow(inLane / 0.45, 2.0));
+  float near = 1.0 - smoothstep(0.02, 0.09, max(pixel.x, pixel.y));
+  float tone = 0.6 + 0.035 * spots(p * vec2(0.3, 0.1) + 20.0) + 0.03 * spots(p * 1.4 + 60.0) + 0.02 * spots(p * 5.0);
+  float loose = 1.0 - 0.6 * track;
+  tone += loose * 0.34 * (texture2D(grain, p / 5.1).r - 0.5) + 0.22 * (texture2D(grain, vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) / 13.0).r - 0.5);
+  // Bigger stones lie about, each with its own shade.
+  vec2 cell = floor(p / 0.07);
+  vec2 from = fract(p / 0.07) - 0.5 - 0.35 * (vec2(chance(cell + 3.0), chance(cell + 7.0)) - 0.5);
+  float pebble = step(0.5, chance(cell)) * (1.0 - smoothstep(0.2, 0.34, length(from)));
+  tone += near * loose * pebble * (0.3 * (chance(cell + 11.0) - 0.4) + 0.25 * from.y);
+  tone -= 0.05 * track;
+  vec3 color = mix(vec3(1.0, 0.93, 0.8), vec3(0.95, 0.87, 0.72), 0.5 + 0.5 * spots(p * 0.21 + 33.0));
+  float grass = smoothstep(0.8, 1.0, abs(p.x) / halfWidth + 0.12 * spots(p * 1.9));
+  color = mix(color, vec3(0.62, 0.72, 0.38), 0.75 * grass);
+  return pow(max(tone, 0.0) * color, vec3(2.2));
+}
+
+vec3 surfaceOf(vec2 p, vec3 kind, float halfWidth, float lengthM) {
+  vec2 close = vec2(p.x, kind.z);
+  vec2 pixel = fwidth(close); // how much road one pixel shows. The graphics card only knows this outside of an "if"
+  float ragged = 0.25 * spots(close * 2.3);
+  vec3 color = tarmac(p, halfWidth, lengthM);
+  if (kind.x > 0.0) color = mix(color, gravel(close, pixel, halfWidth), smoothstep(0.4, 0.6, kind.x + ragged * (1.0 - kind.x)));
+  if (kind.y > 0.0) color = mix(color, cobbles(close, pixel, halfWidth), smoothstep(0.49, 0.51, kind.y));
+  return color;
 }
 `;

@@ -768,7 +768,7 @@ On the real trainer, done by the owner:
 Decided while building: hill feel starts at 50 % and is remembered on the rider's computer. The trainer's gradient changes by at most 2 % a second and starts at 0 % after every connection. The ride and its clock start with the first push on the pedals. A pause stops the clock and the rider, and takes the trainer gradually to 0 %; the ride then goes on at the same speed. On a loop, what remains is counted to the end of the lap. A climb counts from 10 m of height. The name and weights can be changed on the ride page before connecting. The owner asked for a modern look for the numbers and buttons already in step 3; and then to improve the graphics in small steps, before Milestone 9:
 
 1. Light and atmosphere: sunlight, shadows, sky, clouds and distant mountains. Built.
-2. Landscape: four kinds of trees, bushes, rocks, flowers, grass and tarmac. Built. Other road surfaces come later (the owner's choice).
+2. Landscape: four kinds of trees, bushes, rocks, flowers, grass and tarmac. Built. Gravel and cobbles came later, see "Road surfaces" under Milestone 4.
 3. Rider and bike: a natural-looking, gender-neutral rider on a road bike, built in code without outside models. Built before 2, as the owner asked.
 4. Things to ride past: fences, signs, houses and barns, a start and finish arch (20 m after the start, so that it is in view). Built.
 
@@ -797,6 +797,13 @@ The route menu groups routes by the country they start in, found with borders th
 **Recording rides** was added on the owner's request in December 2026, and is built. Each second that the rider moves or pedals, one sample is kept (Garmin's "every second" setting): time, distance, speed, height, place, and power, cadence and heart rate if they are measured. Estimated power is left out, because it is not a measurement. The ride so far is saved in the browser every 10 seconds, so a ride that is stopped halfway is kept too. At the finish of a route or a training program the ride opens by itself, with a button that saves it as a FIT file (`src/adapters/files/fit-ride.ts`), marked as a virtual ride. Menu, My rides has all rides. Still to check: a real upload to Garmin Connect and Strava. Rides are not yet in the file with a rider's profile.
 
 **The rider moves** with the ride: leans into bends (more than in reality, or it would hardly show on a climb), steers, rocks a little with each push, stands up now and then on climbs of 6 % and more, bends low above 40 km/h, and holds the pedals still when rolling.
+
+**Road surfaces** were added on the owner's request in December 2026, and are built, but the feeling is not yet checked on a real trainer. A road is tarmac, gravel or cobbles.
+
+- Where: a route can have a list `surfaces` in its segment (`src/core/route/surface.ts`), made from OpenStreetMap by the tools. A route without that list, such as an imported ride, gets gravel where the map of the land says "unpaved"; that map does not know cobbles. The French Grand Tour never gets gravel, because a race rides on paved roads.
+- Look and sound: `src/render/tarmac.ts`, no painted lines on gravel and cobbles, a small shake, a rumble and a crackle.
+- Speed: gravel and cobbles roll slower (Crr 0.008 and 0.0065, tarmac 0.004), with or without a trainer.
+- Feeling (`src/core/ride/road-feel.ts`): only on a Tacx Neo, with FE-C page 0xFC on the connection that is already used. The message is not official; it is known from the open project pycycling (MIT). It never goes to other trainers. "Road feel" in the menu sets how strong, and 0 is off. The most is 40 % of what the trainer can do, because 50 % is said to feel intense and 100 % may damage it. It is off while a training program or anything else holds a target power, on Release, Pause, a hidden page, standing still, and when the trainer is disconnected.
 
 **Sound** was added on the owner's request in December 2026, and is built. The game makes every sound itself from noise and whistles, so there are no recordings and no licences (`src/adapters/sound/`): tyres and wind that follow the speed, the freewheel while the rider rolls without pedalling, and birds. A click for gear changes was tried and taken out, because the owner did not like it. `src/core/ride/ride-sounds.ts` decides what there is to hear. Birds sing most near woods, less in towns and high up, and not in tunnels. "Sound" in the menu sets how loud it is, and 0 is off. Browsers allow sound only after the first click or key.
 

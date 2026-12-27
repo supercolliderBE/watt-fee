@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Surface } from "../../core/route/surface.ts";
 import type { CommandStatus, TrainerCapabilities, TrainerReading } from "../../core/trainer.ts";
 
 export interface TrainerCommand {
@@ -17,6 +18,8 @@ export interface TrainerProtocol {
   targetPower(watts: number): TrainerCommand;
   resistance(percent: number): TrainerCommand;
   gradient(percent: number): TrainerCommand;
+  /** Absent if the protocol has no such command. Not all its trainers can do it. */
+  roadFeel?(surface: Surface, percent: number): TrainerCommand;
   /** The easiest load. */
   release(): TrainerCommand;
   /** Resolves when the trainer has received the command, and rejects if it refuses it. */

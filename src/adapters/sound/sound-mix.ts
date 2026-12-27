@@ -4,7 +4,7 @@ import { birdSong, type Note } from "./bird-song.ts";
 
 const NOISE_S = 5; // long enough that nobody hears it start again
 const TEETH = 24; // clicks of the freewheel in one turn of the wheel
-const [TYRES, WIND, FREEWHEEL, BIRD] = [0.7, 1, 1.6, 0.25]; // how loud each is, compared to the others
+const [TYRES, COBBLES, GRAVEL, WIND, FREEWHEEL, BIRD] = [0.7, 2.4, 1.5, 1, 1.6, 0.25]; // how loud each is, compared to the others
 const FOLLOW_S = 0.15; // sounds follow the ride smoothly
 const BIRD_EVERY_S = 3; // on average, where there are most birds
 const LONGEST_WAIT_S = 0.1; // so that a page that was hidden does not catch up on its birds
@@ -15,6 +15,8 @@ export class SoundMix {
   private output: AudioNode;
   private noise: AudioBuffer;
   private tyres: { gain: GainNode; filter: BiquadFilterNode };
+  private cobbles: { gain: GainNode; filter: BiquadFilterNode };
+  private gravel: { gain: GainNode; source: AudioBufferSourceNode };
   private wind: { gain: GainNode; filter: BiquadFilterNode };
   private freewheel: { gain: GainNode; source: AudioBufferSourceNode };
   private untilBirdS = 1;
@@ -25,6 +27,12 @@ export class SoundMix {
     this.noise = this.buffer(NOISE_S, () => Math.random() * 2 - 1);
     this.tyres = this.hiss("lowpass", 0.5);
     this.wind = this.hiss("lowpass", 0.7);
+    this.cobbles = this.hiss("bandpass", 1.2); // a deep rumble
+    // Small stones that jump away: silence with a click here and there.
+    const crackle = this.loop(this.buffer(NOISE_S, () => (Math.random() < 0.004 ? Math.random() * 2 - 1 : 0)));
+    const crackleGain = this.gain(this.output);
+    crackle.connect(this.filter("bandpass", 2200, 0.7)).connect(crackleGain);
+    this.gravel = { gain: crackleGain, source: crackle };
 
     // One turn of the wheel. Played faster, the clicks come faster, and the filters keep their tone the same.
     const everySamples = Math.floor(context.sampleRate / TEETH);
@@ -36,9 +44,13 @@ export class SoundMix {
   }
 
   /** `elapsedS` is the time since the last update. */
-  update({ tyres, wind, freewheelTurns, birds }: RideSounds, elapsedS: number): void {
+  update({ tyres, cobbles, gravel, wind, freewheelTurns, birds }: RideSounds, elapsedS: number): void {
     this.follow(this.tyres.gain.gain, TYRES * Math.sqrt(tyres));
     this.follow(this.tyres.filter.frequency, 450 + 900 * tyres);
+    this.follow(this.cobbles.gain.gain, COBBLES * Math.sqrt(cobbles));
+    this.follow(this.cobbles.filter.frequency, 70 + 130 * cobbles);
+    this.follow(this.gravel.gain.gain, GRAVEL * Math.sqrt(gravel));
+    this.follow(this.gravel.source.playbackRate, 0.5 + gravel);
     // Gusts, which never come at the same moments.
     const now = this.context.currentTime;
     const gust = 1 + 0.25 * Math.sin(now * 0.9) + 0.2 * Math.sin(now * 2.3 + 1);

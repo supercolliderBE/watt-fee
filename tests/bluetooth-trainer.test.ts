@@ -127,10 +127,13 @@ describe("Tacx trainer over (pretend) Bluetooth", () => {
 describe("gradient control", () => {
   let t: ReturnType<typeof setUp>;
   let input: FakeCharacteristic;
-  const sent = () => input.writeValueWithResponse.mock.calls.map(([bytes]) => {
+  const ROAD_FEEL = 0xfc;
+  const sent = () => input.writeValueWithResponse.mock.calls.filter(([bytes]) => bytes[4] !== ROAD_FEEL).map(([bytes]) => {
     if (bytes[4] === 0x37) return "rider";
     return ((bytes[9]! | (bytes[10]! << 8)) - 20000) / 100;
   });
+  /** Surface and strength of each road feel command. */
+  const felt = () => input.writeValueWithResponse.mock.calls.filter(([bytes]) => bytes[4] === ROAD_FEEL).map(([bytes]) => [bytes[9], bytes[10]]);
 
   beforeEach(async () => {
     vi.useFakeTimers();
@@ -202,7 +205,20 @@ describe("gradient control", () => {
     void t.trainer.setResistance(20);
     await t.trainer.release();
     await vi.advanceTimersByTimeAsync(3000);
-    expect(pages()).toEqual([0x37, 0x33, 0x33, 0x33]);
+    expect(pages()).toEqual([0x37, 0x33, ROAD_FEEL, 0x33, 0x33]);
+  });
+
+  test("a rough road is limited to 40 %, and ends when the trainer is released or disconnected", async () => {
+    expect(t.trainer.capabilities.roadFeel).toBe(true);
+    expect(felt()).toEqual([[0, 0]]); // a page that was closed may have left it on
+    void t.trainer.setRoadFeel("cobbles", 100);
+    await vi.advanceTimersByTimeAsync(1000);
+    await t.trainer.release();
+    await vi.advanceTimersByTimeAsync(1000);
+    void t.trainer.setRoadFeel("gravel", 20);
+    await vi.advanceTimersByTimeAsync(1000);
+    await t.trainer.disconnect();
+    expect(felt()).toEqual([[0, 0], [3, 40], [0, 0], [7, 20], [0, 0]]);
   });
 
   test("limits target power to 400 W and resistance to 50 %", async () => {

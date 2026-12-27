@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { Elevation } from "../src/core/route/elevation.ts";
 import { Road, type Route } from "../src/core/route/route.ts";
 import { FAMOUS_ROADS } from "./famous-roads.ts";
-import { askRoads, isBuilt as isBuiltRoad, makeRoute, metres, STEP_M, summaryOfRoute, type Place, type RoadLine, type Way } from "./road-maker.ts";
+import { askRoads, isBuilt as isBuiltRoad, makeRoute, metres, STEP_M, summaryOfRoute, surfacesOf, type Place, type RoadLine, type Way } from "./road-maker.ts";
 
 const ROADS = "motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|pedestrian";
 const AROUND = 0.05; // degrees around both ends
@@ -91,8 +91,10 @@ const wanted = process.argv.slice(2);
 for (const { id, name, from, to, topM, road: roadName, steepest, smoothM, km, highestM } of Object.values(FAMOUS_ROADS).flat()) {
   if (wanted.length > 0 && !wanted.includes(id)) continue;
   console.log(`\n${id}: should be ${km ?? "?"} km and ${highestM ?? "?"} m high`);
-  const way = findWay(await roadsAround(from, to), from, to, roadName);
+  const ways = await roadsAround(from, to);
+  const way = findWay(ways, from, to, roadName);
   const { route, even, heights, builtM, mapTopM } = await makeRoute(way, name, `famous-${id}`, { topM, steepest, smoothM });
+  route.segments[0]!.surfaces = surfacesOf(route, ways);
   writeFileSync(new URL(`../routes/${id}.json`, import.meta.url), `${JSON.stringify(route)}\n`);
   const road = new Road(route.segments[0]!.points, route.segments[0]!.isLoop);
   const gradients = road.samples.map(({ gradientPercent }) => gradientPercent);

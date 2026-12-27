@@ -43,6 +43,17 @@ export class BrowserStorage implements ProfileStore {
     this.saveIn("settings", { hillFeel: feel });
   }
 
+  /** How much of a rough road the trainer lets the rider feel, from 0 to 1. */
+  loadRoadFeel(): number | undefined {
+    const settings = this.read().settings as { roadFeel?: unknown } | null | undefined;
+    const feel = settings?.roadFeel;
+    return typeof feel === "number" && feel >= 0 && feel <= 1 ? feel : undefined;
+  }
+
+  saveRoadFeel(feel: number): void {
+    this.saveIn("settings", { roadFeel: feel });
+  }
+
   /** How loud the game is, from 0 to 1. */
   loadVolume(): number | undefined {
     const settings = this.read().settings as { volume?: unknown } | null | undefined;

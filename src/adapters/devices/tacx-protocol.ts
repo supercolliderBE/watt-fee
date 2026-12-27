@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  decode, encodeGradient, encodeResistance, encodeRider, encodeTargetPower, type FecMessage,
+  decode, encodeGradient, encodeResistance, encodeRider, encodeRoadFeel, encodeTargetPower, type FecMessage,
 } from "../../protocol/fec.ts";
+import type { Surface } from "../../core/route/surface.ts";
 import { toHex } from "../../protocol/hex.ts";
 import type { TrainerCommand, TrainerLink, TrainerProtocol } from "./trainer-protocol.ts";
 
@@ -42,6 +43,10 @@ export class TacxProtocol implements TrainerProtocol {
 
   gradient(percent: number): TrainerCommand {
     return { bytes: encodeGradient(percent), description: `gradient ${percent} %` };
+  }
+
+  roadFeel(surface: Surface, percent: number): TrainerCommand {
+    return { bytes: encodeRoadFeel(surface, percent), description: `road feel ${surface === "tarmac" ? "off" : `${surface}, ${percent} %`}` };
   }
 
   /** Also ends target power mode. */

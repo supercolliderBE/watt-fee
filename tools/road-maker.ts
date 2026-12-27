@@ -6,6 +6,7 @@ import type { RouteSummary } from "../src/core/route/collection.ts";
 import { Elevation } from "../src/core/route/elevation.ts";
 import { toMetres } from "../src/core/route/location.ts";
 import { Road, type Route } from "../src/core/route/route.ts";
+import { surfacesAlong, type Surface, type SurfaceList } from "../src/core/route/surface.ts";
 import { routeFromTrack } from "../src/core/route/track.ts";
 
 export type Place = [latitude: number, longitude: number];
@@ -22,6 +23,20 @@ const STEEPEST = 0.13; // these roads are hardly ever steeper; more is an error 
 export const metres = (a: Place, b: Place) => Math.hypot((a[0] - b[0]) * 111_195, (a[1] - b[1]) * 111_195 * Math.cos((a[0] * Math.PI) / 180));
 
 export const isBuilt = (tags: Way["tags"]) => (tags.bridge ?? "no") !== "no" || (tags.tunnel ?? "no") !== "no";
+
+const COBBLES = /^(sett|cobblestone|unhewn_cobblestone)/;
+const GRAVEL = /^(unpaved|gravel|fine_gravel|compacted|pebblestone|dirt|earth|ground|mud|sand|grass|rock)$/;
+
+export function surfaceOf({ surface = "", highway, tracktype }: Way["tags"]): Surface {
+  if (COBBLES.test(surface)) return "cobbles";
+  return GRAVEL.test(surface) || (!surface && highway === "track" && tracktype !== "grade1") ? "gravel" : "tarmac";
+}
+
+/** What the road of a route is made of, from the ways that it was made of. */
+export function surfacesOf({ location, segments }: Route, ways: Way[]): SurfaceList {
+  const { points, isLoop } = segments[0]!;
+  return surfacesAlong(new Road(points, isLoop).drawn, ways.map(({ tags, geometry }) => ({ surface: surfaceOf(tags), line: geometry.map(({ lat, lon }) => toMetres(location!, lat, lon)) })));
+}
 
 /** Asks for roads. `which` chooses them, in the language of the map service. */
 export async function askRoads(which: string): Promise<Way[]> {

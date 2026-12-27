@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Surface } from "./route/surface.ts";
 
 export interface TrainerReading {
   timestamp: number; // ms
@@ -12,6 +13,8 @@ export interface TrainerCapabilities {
   targetPower: boolean;
   resistance: boolean;
   simulation: boolean;
+  /** Whether it can imitate cobbles and gravel. */
+  roadFeel?: boolean;
   powerRange?: { min: number; max: number; step: number };
   resistanceRange?: { min: number; max: number; step: number };
 }
@@ -28,6 +31,8 @@ export interface Trainer {
   setTargetPower(watts: number): Promise<void>;
   setResistance(level: number): Promise<void>;
   setGradient(percent: number): Promise<void>;
+  /** Only if it has `roadFeel`. Tarmac switches it off, and so does release(). */
+  setRoadFeel?(surface: Surface, percent: number): Promise<void>;
   setRider?(riderKg: number, bikeKg: number): Promise<void>;
   release(): Promise<void>; // return to an easy, safe load
   onReading(cb: (r: TrainerReading) => void): () => void;
@@ -43,6 +48,9 @@ export const LIMITS = {
   gradientPercent: { min: -10, max: 15 },
   resistancePercent: { min: 0, max: 50 }, // not in the spec: a cautious start, as this mode has no automatic release
 };
+
+/** Of what a trainer can do. 50 % is said to feel intense already, and 100 % might damage it. */
+export const MOST_ROAD_FEEL_PERCENT = 40;
 
 export const clamp = (value: number, { min, max }: { min: number; max: number }): number =>
   Math.min(max, Math.max(min, value));

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { RouteLocation } from "./location.ts";
 import { RoadFinder } from "./road-finder.ts";
+import { isSurfaceList, type SurfaceList } from "./surface.ts";
 
 /** The route file format. Positions are in metres: east, north and height. */
 export interface Route {
@@ -16,7 +17,7 @@ export interface Route {
   /** Where the real road is. Absent for made-up routes, for files without heights, and in routes from before this was kept. */
   location?: RouteLocation;
   /** For now, every route has one segment. */
-  segments: { id: string; isLoop: boolean; points: [east: number, north: number, height: number][] }[];
+  segments: { id: string; isLoop: boolean; points: [east: number, north: number, height: number][]; /** Absent if nobody looked. Then the map that is loaded for the land decides. */ surfaces?: SurfaceList }[];
 }
 
 const isNumber = (value: unknown) => typeof value === "number" && Number.isFinite(value);
@@ -27,7 +28,7 @@ export function isRoute(value: unknown): value is Route {
   const segment = route?.segments?.[0];
   return route?.format === "watt-fee-route" && route.version === 1 && typeof route.id === "string" && typeof route.name === "string"
     && (route.location === undefined || [route.location?.latitude, route.location?.longitude, route.location?.middleLatitude].every(isNumber))
-    && isNumber(route.seed) && Array.isArray(segment?.points) && typeof segment.isLoop === "boolean" && segment.points.length >= 4
+    && isNumber(route.seed) && Array.isArray(segment?.points) && typeof segment.isLoop === "boolean" && segment.points.length >= 4 && (segment.surfaces === undefined || isSurfaceList(segment.surfaces))
     && segment.points.every((point) => Array.isArray(point) && point.length === 3 && point.every(isNumber));
 }
 

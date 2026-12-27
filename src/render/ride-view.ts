@@ -23,6 +23,7 @@ const WIDE = 66; // degrees, from top to bottom
 const WIDER = 9; // more at full speed
 const [CALM_MPS, FAST_MPS] = [6, 18]; // between these speeds, the view gets wider and its sides blur
 const BEND_M = 5; // a bend is measured this far before and after the rider
+const SHAKE_M = { tarmac: 0, gravel: 0.004, cobbles: 0.008 };
 const CLEAR_AIR = 1 / 13_000; // the haze over real land: mountains far away are pale
 const SHADOW_M = 130; // shadows are drawn this far around a point ahead of the rider
 const SHADOW_PIXELS = 4096;
@@ -96,7 +97,8 @@ export class RideView {
       const here = road.at(distanceM);
       shown.heading = turnTowards(shown.heading, here.heading, elapsedS * 8);
       const { east, north } = beside({ ...here, heading: shown.heading }, rider.position.offsetM);
-      model.group.position.set(east, here.height, -north);
+      const shakeM = SHAKE_M[this.ride.surfaceAt(rider)] * Math.min(1, rider.speedMps / 6);
+      model.group.position.set(east, here.height + shakeM * (Math.sin(distanceM * 23) + Math.sin(distanceM * 41 + 1)), -north);
       model.group.rotation.y = shown.heading;
       model.group.rotation.z = Math.atan(here.gradientPercent / 100);
       const [before, after] = [road.at(distanceM - BEND_M), road.at(distanceM + BEND_M)];

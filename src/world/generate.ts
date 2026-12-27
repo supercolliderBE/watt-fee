@@ -2,6 +2,7 @@
 import type { Cover } from "../core/route/location.ts";
 import { RoadFinder } from "../core/route/road-finder.ts";
 import type { Road } from "../core/route/route.ts";
+import { surfacesAlong, type SurfaceList } from "../core/route/surface.ts";
 import type { Ground } from "./ground.ts";
 import { Land } from "./land.ts";
 import { noise, randomNumbers } from "./random.ts";
@@ -84,14 +85,16 @@ export class World {
   /** Where the road is on a bridge or in a tunnel, and what else goes through the land, if that is known. */
   readonly spans: Spans | undefined;
   readonly ways: Ways | undefined;
+  readonly surfaces: SurfaceList;
 
-  /** With `ground`, the hills and mountains are the real ones. `country`, such as "Italy", decides which silly things stand beside the road. */
-  constructor(road: Road, seed: number, ground?: Ground, country?: string) {
+  /** With `ground`, the hills and mountains are the real ones. `country`, such as "Italy", decides which silly things stand beside the road. Without `surfaces`, the map decides where the road is gravel. */
+  constructor(road: Road, seed: number, ground?: Ground, country?: string, surfaces?: SurfaceList) {
     this.road = road;
     this.country = country;
     this.seed = seed;
     this.spans = ground?.ways && new Spans(ground.ways, road);
     this.ways = this.spans && new Ways(ground!.ways!, road, this.spans, STRETCH_SAMPLES);
+    this.surfaces = surfaces ?? (ground?.ways ? surfacesAlong(road.drawn, ground.ways.flatMap(({ kind, line, isPaved }) => (kind === "water" ? [] : [{ line, surface: isPaved === false ? "gravel" as const : "tarmac" as const }]))) : []);
     this.land = new Land(road, seed, ground, this.spans);
     this.finder = new RoadFinder(road.drawn, 25);
     this.stretches = Array.from({ length: Math.ceil(road.drawn.length / STRETCH_SAMPLES) }, (_, i) =>

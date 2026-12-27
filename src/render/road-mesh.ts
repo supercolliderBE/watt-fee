@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshLambertMaterial } from "three";
 import { builtMaterial, STONES } from "./roadside.ts";
+import { surfaceAt } from "../core/route/surface.ts";
 import { ROAD_WIDTH_M, type Stretch, type World } from "../world/generate.ts";
 import type { Span } from "../world/spans.ts";
 
@@ -8,6 +9,7 @@ const HALF_M = ROAD_WIDTH_M / 2;
 const [PAINT, VERGE, WALL] = [new Color(0xe9e9e4), new Color(0x8a8264), new Color(0x97918a)];
 const VERGE_M = 0.8;
 const [STONE, PAVING, ROCK, LAMP] = [new Color(0xaaa397), new Color(0xc2bcb0), new Color(0x5f5a53), new Color(5, 4.4, 3.2)];
+const NEAR_M = 512; // a whole number of rows of cobbles
 export const DECK_M = 1.1; // how thick a bridge is
 export const [TUNNEL_HALF_M, TUNNEL_HIGH_M] = [5.3, 6.7]; // outside
 /** The low walls of a bridge: from and to the middle of the road, and above it. */
@@ -47,8 +49,8 @@ function tunnel(add: AddStrip, isShown: (i: number) => boolean): void {
   add(-TUNNEL_HALF_M, TUNNEL_HIGH_M, TUNNEL_HALF_M, TUNNEL_HIGH_M, PAVING, isShown);
 }
 
-/** Draws one stretch of road: the tarmac, and in one other mesh its sides, its lines, and walls where the land is lower. */
-export function roadMeshes({ road, land, spans }: World, { from, to }: Stretch, tarmac: MeshLambertMaterial, painted: MeshLambertMaterial): Mesh[] {
+/** Draws one stretch of road: its surface, and in one other mesh its sides, its lines, and walls where the land is lower. */
+export function roadMeshes({ road, land, spans, surfaces: kinds }: World, { from, to }: Stretch, tarmac: MeshLambertMaterial, painted: MeshLambertMaterial): Mesh[] {
   const { drawn } = road;
   // Numbers on the graphics card are not exact far from 0, so each stretch counts from its own first place.
   const origin = drawn[from]!;
@@ -79,6 +81,13 @@ export function roadMeshes({ road, land, spans }: World, { from, to }: Stretch, 
   };
   const [surface, rest] = [shape(), shape()];
   strip(surface, -HALF_M, 0, HALF_M, 0);
+  const surfaceOf = Array.from({ length: to - from + 2 }, (_, i) => surfaceAt(kinds, drawn[(from + i) % drawn.length]!.distanceM));
+  const nearM = Math.floor(origin.distanceM / NEAR_M) * NEAR_M;
+  for (let i = 0; i < surface.places.length; i += 2) {
+    const kind = surfaceOf[i / 4 | 0];
+    surface.surfaces.splice((i / 2) * 3, 3, Number(kind === "gravel"), Number(kind === "cobbles"), surface.places[i + 1]! - nearM);
+  }
+  const isPainted = (i: number) => surfaceOf[i - from] === "tarmac" && surfaceOf[i - from + 1] === "tarmac";
   const isOn = (kind: Span["kind"]) => (i: number) => spans?.between(i, kind) ?? false;
   const has = (kind: Span["kind"]) => Array.from({ length: to - from }, (_, i) => from + i).some(isOn(kind));
   if (has("bridge")) bridge((...part) => strip(rest, ...part), isOn("bridge"));
@@ -96,19 +105,17 @@ export function roadMeshes({ road, land, spans }: World, { from, to }: Stretch, 
     const [first, second] = faces < 0 ? [foot, -VERGE_M] : [-VERGE_M, foot]; // so that the front is outside
     strip(rest, side, first, side, second, WALL, (i) => !isOn("bridge")(i) && Math.min(landUp(i), landUp(i + 1)) < -VERGE_M, faces);
   }
-  strip(rest, -0.08, 0.03, 0.08, 0.03, PAINT, (i) => i % 3 === 0);
-  strip(rest, -HALF_M + 0.2, 0.03, -HALF_M + 0.35, 0.03, PAINT);
-  strip(rest, HALF_M - 0.35, 0.03, HALF_M - 0.2, 0.03, PAINT);
+  strip(rest, -0.08, 0.03, 0.08, 0.03, PAINT, (i) => i % 3 === 0 && isPainted(i));
+  strip(rest, -HALF_M + 0.2, 0.03, -HALF_M + 0.35, 0.03, PAINT, isPainted);
+  strip(rest, HALF_M - 0.35, 0.03, HALF_M - 0.2, 0.03, PAINT, isPainted);
   return [[surface, tarmac], [rest, painted]].flatMap(([made, material]) => {
     const { positions, normals, colors, places, surfaces, indices } = made as ReturnType<typeof shape>;
     if (indices.length === 0) return [];
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
     geometry.setAttribute("normal", new Float32BufferAttribute(normals, 3));
-    if (colors.length > 0) {
-      geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
-      geometry.setAttribute("surface", new Float32BufferAttribute(surfaces, 3));
-    }
+    geometry.setAttribute("surface", new Float32BufferAttribute(surfaces, 3));
+    if (colors.length > 0) geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
     else geometry.setAttribute("road", new Float32BufferAttribute(places, 2));
     geometry.setIndex(indices);
     const mesh = new Mesh(geometry, material as MeshLambertMaterial);

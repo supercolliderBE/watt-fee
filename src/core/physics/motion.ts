@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { ROLLING_RESISTANCE } from "../route/surface.ts";
 
 const GRAVITY = 9.80665; // m/s²
 const AIR_DENSITY = 1.225; // kg/m³, at sea level and 15 °C
 const DRAG_AREA = 0.32; // m², CdA with the hands on the brake hoods
-const ROLLING_RESISTANCE = 0.004; // Crr
 const DRIVETRAIN_EFFICIENCY = 0.97;
 const STEP_S = 0.01;
 
@@ -24,17 +24,17 @@ export class Motion {
    * Moves on by the time that really passed. It is cut into equal small steps, so it does not
    * matter whether this is called often or rarely.
    */
-  advance(elapsedS: number, powerW: number, gradientPercent: number): void {
+  advance(elapsedS: number, powerW: number, gradientPercent: number, rollingResistance = ROLLING_RESISTANCE.tarmac): void {
     this.leftOverS += elapsedS;
     const steps = Math.floor(this.leftOverS / STEP_S + 1e-9);
     this.leftOverS = Math.max(0, this.leftOverS - steps * STEP_S);
-    for (let i = 0; i < steps; i++) this.step(powerW, gradientPercent);
+    for (let i = 0; i < steps; i++) this.step(powerW, gradientPercent, rollingResistance);
   }
 
-  private step(powerW: number, gradientPercent: number): void {
+  private step(powerW: number, gradientPercent: number, rollingResistance: number): void {
     const slope = Math.atan(gradientPercent / 100);
     const weightN = this.massKg * GRAVITY;
-    const resistanceN = weightN * (Math.sin(slope) + ROLLING_RESISTANCE * Math.cos(slope))
+    const resistanceN = weightN * (Math.sin(slope) + rollingResistance * Math.cos(slope))
       + 0.5 * AIR_DENSITY * DRAG_AREA * this.speedMps ** 2;
     // The road can slow the rider down to a stop, but not push them backwards.
     const withoutPower = Math.max(0, this.speedMps - (resistanceN / this.massKg) * STEP_S);

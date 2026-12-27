@@ -18,6 +18,7 @@ import { LatestValue } from "../core/latest-value.ts";
 import { LoadControl } from "../core/load-control.ts";
 import { RecentAverage } from "../core/recent-average.ts";
 import { DEFAULT_HILL_FEEL, HillControl } from "../core/ride/hill-control.ts";
+import { DEFAULT_ROAD_FEEL, RoadFeel } from "../core/ride/road-feel.ts";
 import { sprintPower } from "../core/ride/posture.ts";
 import { RideRecorder, summaryOf } from "../core/ride/ride-recorder.ts";
 import { DEFAULT_VOLUME, rideSounds } from "../core/ride/ride-sounds.ts";
@@ -118,7 +119,8 @@ if (route.location) {
   }
   loading.remove();
 }
-const world = new World(ride.road, route.seed, ground, countryOf(route));
+const world = new World(ride.road, route.seed, ground, countryOf(route), route.segments[0]!.surfaces);
+ride.surfaces = world.surfaces;
 const view = new RideView(document.body, ride, world, route.name, sprintPower(profile.riderKg, store.loadFtp()), profile.look ?? "neutral");
 const updateScreen = showRideScreen(document.body, ride, { name: route.name, country: countryOf(route), flag: route.location && flagAt(route.location.latitude, route.location.longitude) }, profile.name);
 const power = new LatestValue();
@@ -134,6 +136,7 @@ function prepare(trainer: Trainer) {
   const load = new LoadControl(trainer);
   const hills = new HillControl(load);
   const target = new TargetControl(load, hills);
+  const roadFeel = new RoadFeel(trainer, (error) => log.add(`The road surface was not felt: ${error}`));
   trainer.onReading((reading) => {
     power.update(reading.powerW, reading.timestamp);
     shownPower.update(reading.powerW, reading.timestamp);
@@ -162,7 +165,7 @@ function prepare(trainer: Trainer) {
     previousState = state;
     updateScreenLock();
   });
-  return { trainer, load, hills, target };
+  return { trainer, load, hills, target, roadFeel };
 }
 
 const recorder = new RideRecorder();
@@ -235,12 +238,17 @@ const setHillFeel = (feel: number) => {
 const hillFeel = store.loadHillFeel() ?? DEFAULT_HILL_FEEL;
 setHillFeel(hillFeel);
 
+const setRoadFeel = (feel: number) => {
+  for (const setup of [pretendSetup, bluetoothSetup]) if (setup) setup.roadFeel.feel = feel;
+};
+const roadFeel = store.loadRoadFeel() ?? DEFAULT_ROAD_FEEL;
+setRoadFeel(roadFeel);
 const volume = store.loadVolume() ?? DEFAULT_VOLUME;
 const player = new SoundPlayer(volume, (error) => log.add(`No sound: ${error}`));
 
 let steadyPowerW = store.loadSteadyPower() ?? STEADY_POWER.usual;
 
-const controls = showRideControls(document.body, { rider: riderNow, hillFeel, volume, steadyPowerW, steadyPower: STEADY_POWER }, {
+const controls = showRideControls(document.body, { rider: riderNow, hillFeel, roadFeel, volume, steadyPowerW, steadyPower: STEADY_POWER }, {
   connect: bluetoothSetup && sensors && ((kind) => {
     if (kind !== "main") return sensors[kind].connect();
     current = bluetoothSetup;
@@ -287,6 +295,10 @@ const controls = showRideControls(document.body, { rider: riderNow, hillFeel, vo
   setHillFeel: (feel) => {
     setHillFeel(feel);
     trySaving(() => store.saveHillFeel(feel));
+  },
+  setRoadFeel: (feel) => {
+    setRoadFeel(feel);
+    trySaving(() => store.saveRoadFeel(feel));
   },
   setVolume: (value) => {
     player.setVolume(value);
@@ -409,6 +421,9 @@ window.addEventListener("pagehide", () => {
   void keepRide();
 });
 
+// While the page is hidden the ride waits, and nothing would stop the shaking.
+document.addEventListener("visibilitychange", () => document.hidden && current.roadFeel.update("tarmac", 0));
+
 window.addEventListener("keydown", (event) => {
   if (pretend.state !== "connected" || event.target instanceof HTMLInputElement) return;
   if (event.key === "ArrowUp") pretend.changeRiderPower(10);
@@ -475,6 +490,8 @@ const frame = (now: number) => {
       target.letGo();
       if (hasHills) hills.update(isWaiting || ride.isFinished ? 0 : gradientPercent, now);
     }
+    // Never while the trainer holds a power, and never while the rider asked for easy pedalling.
+    current.roadFeel.update(targetW !== undefined || isWaiting || hills.isReleased || ride.isFinished ? "tarmac" : ride.surfaceAt(rider), rider.speedMps);
   }
   if (hasStarted && now - loggedAt >= LOG_RIDE_EVERY_MS) {
     loggedAt = now;
@@ -482,7 +499,7 @@ const frame = (now: number) => {
   }
   view.draw(ride.isPaused ? 0 : elapsedS);
   const moves = !ride.isPaused && !ride.isFinished;
-  player.update(rideSounds({ speedMps: moves ? rider.speedMps : 0, powerW: rider.powerW, cadenceRpm: rider.cadenceRpm, birds: world.birdsAt(rider.position.distanceM) }), elapsedS);
+  player.update(rideSounds({ speedMps: moves ? rider.speedMps : 0, powerW: rider.powerW, cadenceRpm: rider.cadenceRpm, birds: world.birdsAt(rider.position.distanceM), surface: ride.surfaceAt(rider) }), elapsedS);
   updateScreen({ powerW: estimatedW ?? shownPower.get(time), heartRateBpm, isEstimated: estimatedW !== undefined });
   program?.panel.update({ powerW: estimatedW ?? shownPower.get(time), isPaused: ride.isPaused });
   const load = targetW !== undefined ? `holds ${targetW} W for your training program` : !hasHills ? "measures your power. You see the hills, but cannot feel them." : hills.isReleased ? "released, easy pedalling" : `hill on the trainer ${hills.trainerPercent.toFixed(1)} %`;
@@ -494,7 +511,7 @@ const frame = (now: number) => {
       cadence: sensors ? shown(sensors.cadence) : off,
       heartRate: sensors ? shown(sensors.heartRate, heartRateBpm === undefined ? "no clear heartbeat yet. If it is a strap, wet the contacts, tighten it and wait about 10 seconds." : undefined) : off,
     },
-    hasHills, canRelease: hasHills || canHold, hasProgram: program !== undefined, isReleased: hills.isReleased, hasStarted, isPaused: ride.isPaused,
+    hasHills, hasRoadFeel: trainer.capabilities.roadFeel ?? false, canRelease: hasHills || canHold, hasProgram: program !== undefined, isReleased: hills.isReleased, hasStarted, isPaused: ride.isPaused,
     estimatedAt: estimatedW === undefined ? undefined : speedKmh !== undefined ? `${STEADY.speedKmh} km/h` : `${STEADY.cadenceRpm} rpm`,
   });
   requestAnimationFrame(frame);

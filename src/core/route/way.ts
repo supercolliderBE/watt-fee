@@ -6,4 +6,6 @@ export interface Way {
   widthM: number;
   line: { east: number; north: number }[];
   on: "land" | "bridge" | "tunnel";
+  /** Absent for water. The map does not know more than this. */
+  isPaved?: boolean;
 }

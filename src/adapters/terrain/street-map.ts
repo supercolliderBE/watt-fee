@@ -61,7 +61,8 @@ export async function streetMapAround(
         const [kind, widthM] = layer === "waterway" ? (["water", WATERS[String(tags.class)]] as const) : (ROADS[String(tags.class)] ?? []);
         if (!kind || !widthM) continue;
         const on = tags.brunnel === "bridge" || tags.brunnel === "tunnel" ? tags.brunnel : "land";
-        for (const part of parts) for (const line of insideOf(part)) ways.push({ kind, widthM, on, line: line.map(place) });
+        const isPaved = kind === "track" ? tags.surface === "paved" : tags.surface !== "unpaved";
+        for (const part of parts) for (const line of insideOf(part)) ways.push({ kind, widthM, on, line: line.map(place), ...(kind !== "water" && { isPaved }) });
       }
     }
   }, onProgress);

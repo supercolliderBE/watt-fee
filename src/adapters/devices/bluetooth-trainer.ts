@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { CadenceFilter, CrankCadence } from "../../core/cadence.ts";
 import {
-  clamp, DEFAULT_WEIGHT, LIMITS,
+  clamp, DEFAULT_WEIGHT, LIMITS, MOST_ROAD_FEEL_PERCENT,
   type CommandStatus, type ConnectionState, type Trainer, type TrainerCapabilities, type TrainerReading,
 } from "../../core/trainer.ts";
+import type { Surface } from "../../core/route/surface.ts";
 import { crankFromCadenceService, crankFromPowerService, powerFromPowerService, type CrankData } from "../../protocol/crank.ts";
 import { toHex } from "../../protocol/hex.ts";
 import { CommandQueue } from "./command-queue.ts";
@@ -19,6 +20,7 @@ const DEVICE_INFO_SERVICE = 0x180a;
 
 const GRADIENT_INTERVAL_MS = 1000;
 const OTHER_INTERVAL_MS = 250; // Tacx recommends at most 4 messages a second
+const HAS_ROAD_FEEL = /^tacx neo/i; // others would not know the command, so they never get it
 const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000];
 const CONNECT_TIMEOUT_MS = 15_000;
 const SETUP_TIMEOUT_MS = 15_000;
@@ -52,6 +54,8 @@ export class BluetoothTrainer implements Trainer {
   private protocol: TrainerProtocol | undefined;
   private commands = new CommandQueue();
   private rider = DEFAULT_WEIGHT;
+  /** True while it may imitate a rough road. Also at first, because a page that was closed may have left it on. */
+  private shakes = true;
   /** Counts attempts to open the connection, so that an abandoned one can notice and stop. */
   private attempt = 0;
   /** Counts recoveries in the same way. */
@@ -72,7 +76,8 @@ export class BluetoothTrainer implements Trainer {
   }
 
   get capabilities(): TrainerCapabilities {
-    return this.protocol?.capabilities ?? NO_CONTROL;
+    if (!this.protocol) return NO_CONTROL;
+    return { ...this.protocol.capabilities, roadFeel: this.protocol.roadFeel !== undefined && HAS_ROAD_FEEL.test(this.name) };
   }
 
   get protocolName(): string {
@@ -252,10 +257,20 @@ export class BluetoothTrainer implements Trainer {
     await this.send("load", command, GRADIENT_INTERVAL_MS);
   }
 
+  async setRoadFeel(surface: Surface, percent: number): Promise<void> {
+    if (!this.capabilities.roadFeel) throw new Error("This trainer cannot imitate a road surface.");
+    this.shakes = surface !== "tarmac";
+    await this.send("surface", this.protocol!.roadFeel!(surface, Math.round(clamp(percent, { min: 0, max: MOST_ROAD_FEEL_PERCENT }))), OTHER_INTERVAL_MS);
+  }
+
   /** Replaces any waiting load and is not held back by the limits above. */
   async release(): Promise<void> {
     if (!this.protocol) throw new Error("The trainer is not connected.");
-    if (this.hasControl) await this.send("load", this.protocol.release());
+    const calm = this.shakes && this.capabilities.roadFeel ? this.protocol.roadFeel!("tarmac", 0) : undefined;
+    this.shakes = false;
+    const released = this.hasControl ? this.send("load", this.protocol.release()) : undefined;
+    if (calm) await this.send("surface", calm).catch(() => {}); // the failure is in the log
+    await released;
   }
 
   private protocolFor(capability: "targetPower" | "resistance" | "simulation"): TrainerProtocol {

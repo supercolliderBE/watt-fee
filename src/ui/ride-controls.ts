@@ -27,6 +27,7 @@ interface Actions {
   release(): void;
   resume(): void;
   setHillFeel(feel: number): void;
+  setRoadFeel(feel: number): void;
   /** From 0 to 1. */
   setVolume(volume: number): void;
   setSteadyPower(watts: number): void;
@@ -43,6 +44,8 @@ interface Actions {
 export interface ControlsState {
   devices: Record<DeviceKind, { connection: "disconnected" | "connecting" | "connected" | "reconnecting"; name: string; note?: string }>;
   hasHills: boolean;
+  /** Whether the trainer can imitate cobbles and gravel. */
+  hasRoadFeel: boolean;
   /** Whether the trainer can be made easy. */
   canRelease: boolean;
   /** Whether a training program is going on. */
@@ -56,7 +59,7 @@ export interface ControlsState {
 
 /** The buttons of a ride. Returns functions that update them and show a message. */
 export function showRideControls(
-  root: HTMLElement, start: { rider: () => RiderProfile; hillFeel: number; volume: number; steadyPowerW: number; steadyPower: { min: number; max: number } }, actions: Actions,
+  root: HTMLElement, start: { rider: () => RiderProfile; hillFeel: number; roadFeel: number; volume: number; steadyPowerW: number; steadyPower: { min: number; max: number } }, actions: Actions,
 ) {
   const panel = document.createElement("div");
   panel.className = "controls";
@@ -109,6 +112,7 @@ export function showRideControls(
         <button id="open-workouts">Training programs</button>
       </div>
       <p id="feel-part"><label class="slider">Hill feel <input id="feel" type="range" min="0" max="100" step="10" /> <span id="feel-value"></span></label></p>
+      <p id="road-part"><label class="slider">Road feel <input id="road" type="range" min="0" max="100" step="10" /> <span id="road-value"></span></label></p>
       <p><label class="slider">Sound <input id="volume" type="range" min="0" max="100" step="10" /> <span id="volume-value"></span></label></p>
       <p id="steady-part"><label class="slider"><span>Your power at <span id="steady-at"></span></span> <input id="steady" type="range" min="${start.steadyPower.min}" max="${start.steadyPower.max}" step="10" /> <span id="steady-value"></span></label></p>
       <div class="stack">
@@ -182,6 +186,7 @@ export function showRideControls(
     });
   };
   slider("#feel", Math.round(start.hillFeel * 100), "%", (percent) => actions.setHillFeel(percent / 100));
+  slider("#road", Math.round(start.roadFeel * 100), "%", (percent) => actions.setRoadFeel(percent / 100));
   slider("#volume", Math.round(start.volume * 100), "%", (percent) => actions.setVolume(percent / 100));
   slider("#steady", start.steadyPowerW, "W", actions.setSteadyPower);
 
@@ -260,6 +265,7 @@ export function showRideControls(
       changeRider.hidden = find("#switch-rider").hidden = !isIdle || hasStarted; // it starts the page again
       // Only what makes a difference with these devices.
       find("#feel-part").hidden = !(isIdle || (devices.main.connection !== "disconnected" && hasHills));
+      find("#road-part").hidden = !state.hasRoadFeel;
       find("#steady-part").hidden = estimatedAt === undefined;
       if (estimatedAt) find("#steady-at").textContent = estimatedAt;
     },
