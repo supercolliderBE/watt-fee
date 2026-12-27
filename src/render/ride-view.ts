@@ -8,6 +8,7 @@ import type { Road, RoadPoint } from "../core/route/route.ts";
 import type { World } from "../world/generate.ts";
 import { Landscape } from "./landscape.ts";
 import { RiderModel } from "./rider-model.ts";
+import { roadsideGroup } from "./roadside.ts";
 import { grainTexture } from "./shading.ts";
 import { HAZE, Sky, SUN_DIRECTION } from "./sky.ts";
 import { tarmacMaterial } from "./tarmac.ts";
@@ -34,7 +35,7 @@ export class RideView {
   private ride: Ride;
   private riders: { rider: Rider; model: RiderModel }[];
 
-  constructor(parent: HTMLElement, ride: Ride, world: World) {
+  constructor(parent: HTMLElement, ride: Ride, world: World, routeName: string) {
     this.ride = ride;
     parent.append(this.renderer.domElement);
     this.renderer.autoClear = false; // the sky is drawn first, and the world over it
@@ -49,7 +50,7 @@ export class RideView {
     this.scene.add(this.sun, this.sun.target, new HemisphereLight(0xc4dcf5, 0x8f8a5c, 1.5));
     const grain = grainTexture(this.renderer.capabilities.getMaxAnisotropy());
     this.landscape = new Landscape(world, grain);
-    this.scene.add(this.landscape.group, ...roadMeshes(ride.road, world.roadWidthM, grain));
+    this.scene.add(this.landscape.group, ...roadMeshes(ride.road, world.roadWidthM, grain), roadsideGroup(world.roadside, world.roadWidthM, routeName));
     this.riders = ride.riders.map((rider) => ({ rider, model: new RiderModel() }));
     for (const { model } of this.riders) {
       this.scene.add(model.group);

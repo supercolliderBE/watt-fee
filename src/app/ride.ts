@@ -43,7 +43,7 @@ document.body.style.cssText = "margin: 0; overflow: hidden";
 
 const ride = new Ride(FIRST_ROUTE, [{ id: "me", massKg: profile.riderKg + profile.bikeKg }]);
 const rider = ride.riders[0]!;
-const view = new RideView(document.body, ride, generateWorld(ride.road, FIRST_ROUTE.seed));
+const view = new RideView(document.body, ride, generateWorld(ride.road, FIRST_ROUTE.seed), FIRST_ROUTE.name);
 const updateScreen = showRideScreen(document.body, ride, FIRST_ROUTE.name, profile.name);
 const power = new LatestValue();
 const shownPower = new RecentAverage();

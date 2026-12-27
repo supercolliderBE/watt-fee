@@ -117,6 +117,19 @@ describe("the world", () => {
     expect(partConifers(byHeight.slice(half))).toBeGreaterThan(partConifers(byHeight.slice(0, half)) + 0.1);
   });
 
+  test("has houses, fences and signs beside the road, never on it, and nothing grows through a house", () => {
+    const { houses, fences, signs } = world.roadside;
+    expect(houses.length).toBeGreaterThan(4);
+    expect(fences.length).toBeGreaterThan(5);
+    const awayFromRoad = (place: { east: number; north: number }) => Math.min(...road.samples.map((s) => Math.hypot(s.east - place.east, s.north - place.north)));
+    for (const house of houses) {
+      expect(awayFromRoad(house)).toBeGreaterThan(20);
+      for (const tree of world.trees) expect(Math.hypot(house.east - tree.east, house.north - tree.north)).toBeGreaterThan(10);
+    }
+    for (const thing of [...fences.flat(), ...signs]) expect(awayFromRoad(thing)).toBeGreaterThan(world.roadWidthM / 2 + 1);
+    for (const kind of ["distance", "climb", "top", "descent", "bend"]) expect(signs.some(({ sign }) => sign.kind === kind), kind).toBe(true);
+  });
+
   test("is the same every time, and different with another seed", () => {
     expect(generateWorld(road, 7)).toEqual(world);
     expect(generateWorld(road, 8)).not.toEqual(world);

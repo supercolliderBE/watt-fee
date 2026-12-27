@@ -10,7 +10,7 @@ export class Elevation {
   readonly climbPerLapM: number;
   /** Height gained from the start to each sample, and to the end of the lap. */
   private gained: number[] = [0];
-  private climbs: { startM: number; lengthM: number }[] = [];
+  readonly climbs: { startM: number; lengthM: number }[] = [];
   private road: Road;
 
   constructor(road: Road) {

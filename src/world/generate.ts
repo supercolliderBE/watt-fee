@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Road } from "../core/route/route.ts";
+import { buildRoadside, type Roadside } from "./roadside.ts";
 
 /** A plain description of the world, in metres. The renderer draws it. */
 export interface World {
@@ -21,6 +22,7 @@ export interface World {
   flowers: (Place & { kind: FlowerKind })[];
   /** Tufts beside the road. There are very many, so they are kept as plain numbers: GRASS_FIELDS for each. */
   grass: Float32Array;
+  roadside: Roadside;
 }
 
 export interface Place {
@@ -51,6 +53,7 @@ const GRASS_FROM_M = 4.1; // from the middle of the road
 const GRASS_WIDTH_M = 24;
 const SIZES: Record<TreeKind, [min: number, more: number]> = { spruce: [7, 10], pine: [8, 7], oak: [6, 6], birch: [6, 5] };
 const TREE_CLEAR_M = 9; // from the middle of the road
+const HOUSE_CLEAR_M = 13; // from the middle of a house
 
 /** Invents land and trees around a road. The same road and seed always give the same world. */
 export function generateWorld(road: Road, seed: number): World {
@@ -68,6 +71,12 @@ export function generateWorld(road: Road, seed: number): World {
     }
   }
   const land = { east, north, cellM: CELL_M, columns, rows, heights };
+
+  const roadside = buildRoadside(road, randomNumbers(seed + 20), (placeEast, placeNorth) => heightAt(land, placeEast, placeNorth));
+  const things = [...roadside.fences.flat(), ...roadside.signs];
+  /** Nothing large grows in a house, through a fence or in front of a sign. */
+  const isFree = (place: Place, wideM: number) => !roadside.houses.some((house) => Math.hypot(house.east - place.east, house.north - place.north) < HOUSE_CLEAR_M)
+    && !things.some((thing) => Math.hypot(thing.east - place.east, thing.north - place.north) < wideM + 0.3);
 
   const random = randomNumbers(seed);
   const isClear = clearOf(samples);
@@ -127,7 +136,13 @@ export function generateWorld(road: Road, seed: number): World {
       grass.push(place.east, place.north, place.height, (0.16 + 0.2 * random()) * lush, place.turn);
     }
   }
-  return { roadWidthM: ROAD_WIDTH_M, land, trees, bushes, rocks, flowers, grass: new Float32Array(grass) };
+  return {
+    roadWidthM: ROAD_WIDTH_M, land,
+    trees: trees.filter((tree) => isFree(tree, 0.5)),
+    bushes: bushes.filter((bush) => isFree(bush, bush.sizeM)),
+    rocks: rocks.filter((rock) => isFree(rock, rock.sizeM)),
+    flowers, grass: new Float32Array(grass), roadside,
+  };
 }
 
 /** The height of the land as it is drawn: each cell is two flat triangles. */
