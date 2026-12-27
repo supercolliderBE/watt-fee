@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { toMetres, type RouteLocation } from "./location.ts";
 import type { Route } from "./route.ts";
 
 /** One place of a recorded ride. This is all that is ever taken from a file. */
@@ -12,7 +13,6 @@ export interface TrackPoint {
 export class RouteProblem extends Error {}
 
 const STEP_M = 10; // between places while cleaning
-const KEEP_EVERY = 2; // of those, in the route
 const SHORTEST_M = 500;
 const LONGEST_M = 300_000;
 const LARGEST_GAP_M = 2000;
@@ -21,16 +21,17 @@ const LOOP_GAP_M = 100;
 const STEEPEST = 0.2;
 const SAME_ROAD_M = 14; // two rides over one road differ about this much at most
 const SAME_HEIGHT_M = 15; // with more between them, one road lies above the other
+const TURN_STEPS = 60; // a ride that turns round and one through a hairpin look alike this close to the bend
+const TURN_HEIGHT_M = 3;
 const FADE = 8; // steps
 export const LONGEST_ROUTE_NAME = 60;
-
-const METRES_PER_DEGREE = 111_195;
 
 type Places = { east: number[]; north: number[]; height: number[] };
 
 /** Turns a recorded ride into a road: in metres from its start, without the errors of the GPS. */
 export function routeFromTrack(track: TrackPoint[], name: string, id: string, seed: number): { route: Route; hasHeights: boolean } {
-  const line = withoutErrors(inMetres(track));
+  const location = locate(track);
+  const line = withoutErrors(inMetres(track, location));
   const hasHeights = line.some(({ height }) => height !== undefined);
   const places = evenly(line);
   const { east, north } = places;
@@ -45,14 +46,15 @@ export function routeFromTrack(track: TrackPoint[], name: string, id: string, se
     const difference = height[last]! - height[0]!;
     height = height.map((value, i) => value - (difference * i) / last);
   }
-  const road = shareRoads({ east: smooth(east, 2), north: smooth(north, 2), height });
-  const points = road.east.flatMap((_, i): [number, number, number][] =>
-    i % KEEP_EVERY === 0 || (i === last && !isLoop) ? [[round(road.east[i]!), round(road.north[i]!), round(road.height[i]!)]] : []);
+  const road = shareRoads({ east: smoothBends(smoothBends(east)), north: smoothBends(smoothBends(north)), height });
+  const points = road.east.map((_, i): [number, number, number] => [round(road.east[i]!), round(road.north[i]!), round(road.height[i]!)]);
   // A loop closes by itself, so its end may not lie on its start.
   while (isLoop && Math.hypot(points.at(-1)![0] - points[0]![0], points.at(-1)![1] - points[0]![1]) < STEP_M) points.pop();
   return {
     hasHeights,
-    route: { format: "watt-fee-route", version: 1, id, name: cleanRouteName(name), seed, generatorVersion: 1, setting: {}, segments: [{ id: "main", isLoop, points }] },
+    route: { format: "watt-fee-route", version: 1, id, name: cleanRouteName(name), seed, generatorVersion: 1, setting: {},
+      // A road without heights is flat, and would not fit in the real land.
+      ...(hasHeights && { location }), segments: [{ id: "main", isLoop, points }] },
   };
 }
 
@@ -60,16 +62,15 @@ export const cleanRouteName = (name: string): string => name.replace(/\s+/g, " "
 
 const round = (value: number) => Math.round(value * 10) / 10;
 
-/** Metres east and north of the first place. The real coordinates are gone after this. */
-function inMetres(track: TrackPoint[]) {
+/** The first place of a ride is 0 metres east and north. */
+function locate(track: TrackPoint[]): RouteLocation {
   const first = track[0];
   if (!first) throw new RouteProblem("There is no recorded line in this file. Rides from indoors often have none.");
-  const middle = (track.reduce((sum, p) => sum + p.latitude, 0) / track.length) * (Math.PI / 180);
-  return track.map(({ latitude, longitude, heightM }) => {
-    const turn = ((longitude - first.longitude + 540) % 360) - 180; // the short way round
-    return { east: turn * METRES_PER_DEGREE * Math.cos(middle), north: (latitude - first.latitude) * METRES_PER_DEGREE, height: heightM };
-  });
+  return { latitude: first.latitude, longitude: first.longitude, middleLatitude: track.reduce((sum, p) => sum + p.latitude, 0) / track.length };
 }
+
+const inMetres = (track: TrackPoint[], location: RouteLocation) =>
+  track.map(({ latitude, longitude, heightM }) => ({ ...toMetres(location, latitude, longitude), height: heightM }));
 
 type Line = ReturnType<typeof inMetres>;
 const apart = (a: Line[number], b: Line[number]) => Math.hypot(a.east - b.east, a.north - b.north);
@@ -120,17 +121,13 @@ function evenly(line: Line): Places {
   return places;
 }
 
-/** The average over some steps on both sides. Near the ends it uses fewer, so that they stay where they are. */
-function smooth(values: number[], steps: number): number[] {
-  return values.map((_, i) => {
-    const reach = Math.min(steps, i, values.length - 1 - i);
-    let sum = 0;
-    for (let k = i - reach; k <= i + reach; k++) sum += values[k]!;
-    return sum / (2 * reach + 1);
-  });
+/** Fits a curve through five places, instead of taking their average: that would cut off every hairpin. */
+function smoothBends(values: number[]): number[] {
+  return values.map((value, i) => (i < 2 || i > values.length - 3 ? value
+    : (-3 * (values[i - 2]! + values[i + 2]!) + 12 * (values[i - 1]! + values[i + 1]!) + 17 * value) / 35));
 }
 
-/** As above, but it fits a slope instead of an average, so that a road may start or end on a hill. */
+/** Fits a slope through some steps on both sides, so that a road may start or end on a hill. */
 function smoothSlope(values: number[], steps: number): number[] {
   return values.map((_, i) => {
     const [from, to] = [Math.max(0, i - steps), Math.min(values.length - 1, i + steps)];
@@ -169,6 +166,15 @@ function shareRoads({ east, north, height }: Places): Places {
     const [a, b] = [Math.max(0, i - 1), Math.min(count - 1, i + 1)];
     return Math.atan2(north[b]! - north[a]!, east[b]! - east[a]!);
   });
+  /** All metres up and down from the start. */
+  const upAndDown = [0];
+  for (let i = 1; i < count; i++) upAndDown.push(upAndDown[i - 1]! + Math.abs(height[i]! - height[i - 1]!));
+  const isSameHeight = (i: number, j: number) => {
+    const apartM = Math.abs(height[j]! - height[i]!);
+    if (i - j >= TURN_STEPS) return apartM < SAME_HEIGHT_M;
+    // A hairpin goes on climbing, but a ride that turns round goes back down what it just climbed.
+    return apartM < TURN_HEIGHT_M || apartM < 0.5 * (upAndDown[i]! - upAndDown[j]!);
+  };
   const moves: ([number, number, number] | undefined)[] = [];
   for (let i = 0; i < count; i++) {
     let first: number | undefined;
@@ -178,7 +184,7 @@ function shareRoads({ east, north, height }: Places): Places {
         for (const j of blocks.get(`${c} ${r}`) ?? []) {
           const along = Math.cos(direction[i]! - direction[j]!);
           const isSame = (along > 0.85 && i - j > 20) || (along < -0.85 && i - j > 6);
-          if (isSame && away(j) < SAME_ROAD_M && Math.abs(height[j]! - height[i]!) < SAME_HEIGHT_M && (first === undefined || j < first)) first = j;
+          if (isSame && away(j) < SAME_ROAD_M && isSameHeight(i, j) && (first === undefined || j < first)) first = j;
         }
       }
     }

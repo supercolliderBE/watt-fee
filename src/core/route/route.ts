@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { RouteLocation } from "./location.ts";
 import { RoadFinder } from "./road-finder.ts";
 
 /** The route file format. Positions are in metres: east, north and height. */
@@ -12,6 +13,8 @@ export interface Route {
   generatorVersion: 1;
   /** Appearance only (SPEC.md 1.6). Not used yet. */
   setting: { region?: string; terrain?: string; season?: string };
+  /** Where the real road is. Absent for made-up routes, for files without heights, and in routes from before this was kept. */
+  location?: RouteLocation;
   /** For now, every route has one segment. */
   segments: { id: string; isLoop: boolean; points: [east: number, north: number, height: number][] }[];
 }
@@ -23,6 +26,7 @@ export function isRoute(value: unknown): value is Route {
   const route = value as Partial<Route> | null | undefined;
   const segment = route?.segments?.[0];
   return route?.format === "watt-fee-route" && route.version === 1 && typeof route.id === "string" && typeof route.name === "string"
+    && (route.location === undefined || [route.location?.latitude, route.location?.longitude, route.location?.middleLatitude].every(isNumber))
     && isNumber(route.seed) && Array.isArray(segment?.points) && typeof segment.isLoop === "boolean" && segment.points.length >= 4
     && segment.points.every((point) => Array.isArray(point) && point.length === 3 && point.every(isNumber));
 }

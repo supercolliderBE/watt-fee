@@ -39,7 +39,7 @@ describe("reading a GPX file", () => {
 describe("a route from a ride", () => {
   const straight = Array.from({ length: 301 }, (_, i): [number, number, number] => [i * 10, 0, 50 + i * 0.5]);
 
-  test("keeps length, direction and climbing, and holds no coordinates or other data", () => {
+  test("keeps length, direction, climbing and location, and holds no other data", () => {
     const made = make(straight);
     const road = roadOf(made);
     expect(isRoute(made.route)).toBe(true);
@@ -47,7 +47,7 @@ describe("a route from a ride", () => {
     expect(Math.abs(road.lengthM - 3000)).toBeLessThan(15);
     expect(road.at(1500).gradientPercent).toBeCloseTo(5, 0);
     expect(made.route.segments[0]!.points[0]!.slice(0, 2)).toEqual([0, 0]);
-    expect(Object.keys(made.route).sort()).toEqual(["format", "generatorVersion", "id", "name", "seed", "segments", "setting", "version"]);
+    expect(Object.keys(made.route).sort()).toEqual(["format", "generatorVersion", "id", "location", "name", "seed", "segments", "setting", "version"]);
     expect(new Elevation(road).climbPerLapM).toBeGreaterThan(140);
     expect(new Elevation(road).climbs).toHaveLength(1); // also when the finish is at the top
   });

@@ -6,6 +6,7 @@ import { SpeedCadenceSensor } from "../adapters/devices/speed-cadence-sensor.ts"
 import { LARGEST_FILE_BYTES, readGpx } from "../adapters/files/gpx.ts";
 import { BrowserStorage } from "../adapters/storage/browser-storage.ts";
 import { RouteStorage } from "../adapters/storage/route-storage.ts";
+import { TerrainTiles } from "../adapters/terrain/terrain-tiles.ts";
 import { estimatePower, STEADY, STEADY_POWER } from "../core/estimated-power.ts";
 import { LatestValue } from "../core/latest-value.ts";
 import { LoadControl } from "../core/load-control.ts";
@@ -25,6 +26,7 @@ import { showRouteMenu } from "../ui/route-menu.ts";
 import { showRideScreen } from "../ui/ride-screen.ts";
 import { SessionLog } from "../ui/session-log.ts";
 import { World } from "../world/generate.ts";
+import { Ground } from "../world/ground.ts";
 
 const LONGEST_FRAME_S = 1; // while the page is hidden nothing is drawn, and the ride waits
 const LOG_RIDE_EVERY_MS = 5000;
@@ -58,7 +60,21 @@ const route = ownRoutes.find(({ id }) => id === routeId) ?? FIRST_ROUTE;
 
 const ride = new Ride(route, [{ id: "me", massKg: profile.riderKg + profile.bikeKg }]);
 const rider = ride.riders[0]!;
-const view = new RideView(document.body, ride, new World(ride.road, route.seed), route.name);
+let ground: Ground | undefined;
+if (route.location) {
+  const loading = document.createElement("p");
+  loading.className = "loading";
+  loading.textContent = "Loading the real hills…";
+  document.body.append(loading);
+  try {
+    const map = await TerrainTiles.around(route.location, ride.road.drawn, (part) => (loading.textContent = `Loading the real hills… ${Math.round(part * 100)} %`));
+    ground = new Ground(map, route.location);
+  } catch (error) {
+    log.add(`The real land could not be loaded: ${error}`);
+  }
+  loading.remove();
+}
+const view = new RideView(document.body, ride, new World(ride.road, route.seed, ground), route.name);
 const updateScreen = showRideScreen(document.body, ride, route.name, profile.name);
 const power = new LatestValue();
 const shownPower = new RecentAverage();
@@ -196,6 +212,7 @@ showRouteMenu(controls.routeMenu, [FIRST_ROUTE], ownRoutes, route, {
   },
   isBusy: () => hasStarted || [current.trainer, ...Object.values(sensors ?? {})].some(({ state }) => state !== "disconnected"),
 });
+if (route.location && !ground) controls.setMessage("The real hills could not be loaded, so the land is made up. Check the internet connection and reload the page to try again.");
 const updateScreenLock = keepScreenOn(() => [current.trainer, ...Object.values(sensors ?? {})].some(({ state }) => state !== "disconnected"), (error) => log.add(`The screen may turn off: ${error}`));
 // May not complete while the page closes, so nothing relies on it.
 window.addEventListener("pagehide", () => current.load.release());

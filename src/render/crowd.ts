@@ -37,12 +37,14 @@ export class Crowd {
   private fromM: number;
   private toM: number;
   private onlyInView: boolean;
+  private shrinks: boolean;
 
-  constructor(group: Group, shape: BufferGeometry, material: Material, fromM: number, toM: number, { casts = false, receives = false, onlyInView = true } = {}) {
+  constructor(group: Group, shape: BufferGeometry, material: Material, fromM: number, toM: number, { casts = false, receives = false, onlyInView = true, shrinks = false } = {}) {
     this.group = group;
     this.fromM = fromM;
     this.toM = toM;
     this.onlyInView = onlyInView;
+    this.shrinks = shrinks; // so that they do not appear suddenly at the end of what is drawn
     this.mesh = this.makeMesh(shape, material, 64);
     this.mesh.castShadow = casts;
     this.mesh.receiveShadow = receives;
@@ -67,7 +69,8 @@ export class Crowd {
           const side = Math.abs(dx * view.aheadZ - dz * view.aheadX);
           if (ahead < -BESIDE_CAMERA_M || side > Math.max(0, ahead) * view.wide + BESIDE_CAMERA_M) continue;
         }
-        const [cos, sin, size] = [spots[i + 3]!, spots[i + 4]!, spots[i + 5]!];
+        const part = this.shrinks ? Math.min(1, (1 - Math.sqrt(squared) / this.toM) / 0.15) : 1;
+        const [cos, sin, size] = [spots[i + 3]! * part, spots[i + 4]! * part, spots[i + 5]! * part];
         const m = count * 16;
         matrices[m] = cos; matrices[m + 1] = 0; matrices[m + 2] = -sin; matrices[m + 3] = 0;
         matrices[m + 4] = 0; matrices[m + 5] = size; matrices[m + 6] = 0; matrices[m + 7] = 0;

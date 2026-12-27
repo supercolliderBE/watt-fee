@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+/** Where on earth a route lies. */
+export interface RouteLocation {
+  /** Of the place that is 0 metres east and north. */
+  latitude: number;
+  longitude: number;
+  /** Around the middle of the ride. A degree to the east is as many metres everywhere on a route as it is there. */
+  middleLatitude: number;
+}
+
+const METRES_PER_DEGREE = 111_195;
+const eastPerDegree = ({ middleLatitude }: RouteLocation) => METRES_PER_DEGREE * Math.cos((middleLatitude * Math.PI) / 180);
+
+export function toMetres(location: RouteLocation, latitude: number, longitude: number): { east: number; north: number } {
+  const turn = ((longitude - location.longitude + 540) % 360) - 180; // the short way round
+  return { east: turn * eastPerDegree(location), north: (latitude - location.latitude) * METRES_PER_DEGREE };
+}
+
+/** The exact opposite of toMetres(). */
+export function toDegrees(location: RouteLocation, east: number, north: number): { latitude: number; longitude: number } {
+  return { latitude: location.latitude + north / METRES_PER_DEGREE, longitude: location.longitude + east / eastPerDegree(location) };
+}
+
+/** Knows how high the real land is. */
+export interface HeightMap {
+  heightAt(latitude: number, longitude: number): number;
+}

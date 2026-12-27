@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describeConnectError, NOTHING_CHOSEN } from "./connect-error.ts";
+import { CREDITS } from "./credits.ts";
 
 /** What a rider can connect, in the order of the buttons. */
 export const DEVICES = {
@@ -65,6 +66,10 @@ export function showRideControls(
     <div id="routes" class="card" hidden>
       <div class="heading"><button id="back-from-routes">‹ Back</button><b>Routes</b></div>
     </div>
+    <div id="credits" class="card" hidden>
+      <div class="heading"><button id="back-from-credits">‹ Back</button><b>Credits</b></div>
+      ${CREDITS}
+    </div>
     <div id="settings" class="card">
       <div class="stack">
         <button id="open-devices"></button>
@@ -76,6 +81,7 @@ export function showRideControls(
       <div class="stack">
         <button id="change-rider">Change name or weight</button>
         <button id="save-log">Save the log</button>
+        <button id="open-credits">Credits</button>
       </div>
     </div>`;
   root.append(panel);
@@ -90,16 +96,18 @@ export function showRideControls(
   const deviceMenu = find("#devices");
   const openDevices = button("#open-devices");
   const routeMenu = find("#routes");
+  const credits = find("#credits");
   /** Shows one of the menus, or none. */
-  const show = (open: "settings" | "devices" | "routes" | undefined) => {
+  const show = (open: "settings" | "devices" | "routes" | "credits" | undefined) => {
+    credits.hidden = open !== "credits";
     routeMenu.hidden = open !== "routes";
     settings.hidden = open !== "settings";
     deviceMenu.hidden = open !== "devices";
     menu.setAttribute("aria-expanded", String(open !== undefined));
   };
   show("settings");
-  menu.addEventListener("click", () => show(settings.hidden && deviceMenu.hidden && routeMenu.hidden ? "settings" : undefined));
-  for (const [menuName, openMenu, back] of [["devices", openDevices, button("#back")], ["routes", button("#open-routes"), button("#back-from-routes")]] as const) {
+  menu.addEventListener("click", () => show(settings.hidden && deviceMenu.hidden && routeMenu.hidden && credits.hidden ? "settings" : undefined));
+  for (const [menuName, openMenu, back] of [["devices", openDevices, button("#back")], ["routes", button("#open-routes"), button("#back-from-routes")], ["credits", button("#open-credits"), button("#back-from-credits")]] as const) {
     openMenu.addEventListener("click", () => {
       show(menuName);
       back.focus();

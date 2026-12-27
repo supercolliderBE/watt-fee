@@ -82,7 +82,9 @@ export function showRouteMenu(panel: HTMLElement, builtIn: Route[], own: Route[]
     const name = add(label, "input") as HTMLInputElement;
     Object.assign(name, { value: route.name, maxLength: LONGEST_ROUTE_NAME });
     if (!hasHeights) add(body, "p", "This file has no heights, so the route will be flat.", "message");
-    add(body, "p", "Only the shape of the road and its heights are kept. Dates, times, heart rate, power, your device and the real location are left out. The landscape beside the road is made up.");
+    add(body, "p", route.location
+      ? "The road, its heights and its real location are kept, in this browser only. Dates, times, heart rate, power and your device are left out. To build the real hills, the game asks Amazon's public map store for the land around this route, so Amazon can see roughly where it is. Trees and houses are made up."
+      : "Only the shape of the road is kept, in this browser. Dates, times, heart rate, power, your device and the real location are left out. The landscape is made up.");
     if (actions.isBusy()) add(body, "p", "Riding it now ends this ride, and you will have to connect your devices again.");
     const problem = add(body, "p", "", "message");
     const buttons = add(body, "div", "", "stack");
@@ -106,7 +108,7 @@ function describe(parent: HTMLElement, route: Route, note: string): void {
   const segment = route.segments[0]!;
   const road = new Road(segment.points, segment.isLoop);
   add(parent, "b", route.name);
-  const facts = [`${(road.lengthM / 1000).toFixed(1)} km`, `${Math.round(new Elevation(road).climbPerLapM)} m climbing`, segment.isLoop ? "loop" : "one way", note];
+  const facts = [`${(road.lengthM / 1000).toFixed(1)} km`, `${Math.round(new Elevation(road).climbPerLapM)} m climbing`, segment.isLoop ? "loop" : "one way", route.location ? "real hills" : "", note];
   add(parent, "span", facts.filter(Boolean).join(" · "));
   const drawing = add(parent, "div");
   drawing.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="${profileLine(road)}" /></svg>`;

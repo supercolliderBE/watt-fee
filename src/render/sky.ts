@@ -23,11 +23,13 @@ export class Sky {
   private camera = new PerspectiveCamera(60, 1, 0.1, 20);
   private clouds = clouds();
 
-  constructor() {
+  /** Without `hasMountains`, only sky and clouds: the real mountains are drawn over it. */
+  constructor(hasMountains: boolean) {
     const sun = new DirectionalLight(0xfff0d8, 1.8);
     sun.position.copy(SUN_DIRECTION);
     this.scene.add(sun, new HemisphereLight(0xffffff, 0xa9bccd, 2.2));
-    this.scene.add(dome(), mountains(9, 0.1, 0xa9c0d3, 1), mountains(8, 0.055, 0x86a5b0, 2), this.clouds);
+    this.scene.add(dome(), this.clouds);
+    if (hasMountains) this.scene.add(mountains(9, 0.1, 0xa9c0d3, 1), mountains(8, 0.055, 0x86a5b0, 2));
   }
 
   draw(renderer: WebGLRenderer, view: PerspectiveCamera, elapsedS: number): void {

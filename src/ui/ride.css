@@ -93,8 +93,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 .big button { min-height: 3.4rem; padding: 0.3rem; font-size: 1.15rem; border-radius: 0.9rem; }
 .big button { box-shadow: var(--raised); }
 .big button:not(.primary) { background: var(--card); }
-#settings, #devices, #routes, #message { position: static; margin-top: 0.6rem; padding: 0.8rem; }
-#settings, #devices, #routes { max-height: 70vh; overflow-y: auto; }
+#settings, #devices, #routes, #credits, #message { position: static; margin-top: 0.6rem; padding: 0.8rem; }
+#settings, #devices, #routes, #credits { max-height: 70vh; overflow-y: auto; }
 #settings > :first-child { margin-top: 0; }
 .choice { display: grid; gap: 0.15rem; text-align: left; }
 div.choice { margin-top: 0.8rem; }
@@ -103,7 +103,11 @@ div.choice { margin-top: 0.8rem; }
 .choice svg { display: block; width: 100%; height: 1.8rem; }
 .choice polygon { fill: rgb(223 232 245 / 45%); }
 .choice[aria-current="true"] { border-color: var(--accent); }
-#routes p { line-height: 1.4; }
+#routes p, #credits p { line-height: 1.4; }
+#credits { font-size: 0.8rem; }
+#credits a { color: inherit; }
+#credits ul { padding-left: 1.1rem; }
+.loading { position: fixed; inset: 0; display: grid; place-content: center; margin: 0; background: #d3e2ea; color: #22334d; font: 600 1.4rem system-ui, sans-serif; }
 #routes .message { color: var(--power); }
 #routes .message:empty { display: none; }
 .name { display: grid; gap: 0.3rem; margin-top: 0.7rem; }

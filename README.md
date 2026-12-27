@@ -2,7 +2,7 @@
 
 A free, original indoor cycling game: ride through a 3D world, where your power moves the rider and the hills change the resistance of a smart trainer.
 
-Early development. There is a first 3D loop to ride with a trainer, or with a pretend rider, and you can turn your own rides (GPX files) into routes. Imported routes stay in your browser. The plan is in [SPEC.md](SPEC.md).
+Early development. There is a first 3D loop to ride with a trainer, or with a pretend rider, and you can turn your own rides (GPX files) into routes. Imported routes stay in your browser. They get the real hills and mountains of the place where you rode. The plan is in [SPEC.md](SPEC.md).
 
 ## Commands
 
@@ -45,6 +45,10 @@ Used for development only:
 - `vite`: serves the page on your own computer.
 - `@types/web-bluetooth`: tells TypeScript about the browser's Bluetooth functions.
 - `@types/three`: tells TypeScript about `three`.
+
+## Map data
+
+The real hills come from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles) by Mapzen, hosted by Amazon Web Services. The game loads the land around a route from there, so Amazon can see roughly where the route is. The credits for all sources behind it are in the app under Menu, Credits, and in [src/ui/credits.ts](src/ui/credits.ts).
 
 ## Licence
 

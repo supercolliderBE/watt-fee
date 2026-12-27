@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Mesh,
-  MeshLambertMaterial, Object3D, PlaneGeometry, SRGBColorSpace, TubeGeometry, Vector3,
+  FrontSide, MeshLambertMaterial, Object3D, PlaneGeometry, SRGBColorSpace, TubeGeometry, Vector3, type Side,
 } from "three";
 import { HOUSE_SIZES, type Post, type Roadside, type Sign } from "../world/roadside.ts";
 import { extend, randomNumbers, SPOTS } from "./shading.ts";
@@ -15,7 +15,7 @@ const FONT = "800 100px system-ui, sans-serif";
 
 /** Draws everything people have built beside the road. */
 export class RoadsideModels {
-  private walls = houseMaterial();
+  private walls = builtMaterial();
   private wood = new MeshLambertMaterial();
   private roadWidthM: number;
   private routeName: string;
@@ -183,10 +183,11 @@ function fenceModel(posts: Post[], wood: MeshLambertMaterial): InstancedMesh {
 }
 
 // What a surface is made of. The material below draws it.
-const [PLAIN, TILES, PLANKS, PLASTER, STONES] = [0, 1, 2, 3, 4];
+export const [PLAIN, TILES, PLANKS, PLASTER, STONES] = [0, 1, 2, 3, 4];
 
-function houseMaterial(): MeshLambertMaterial {
-  return extend(new MeshLambertMaterial({ vertexColors: true }), {}, {
+/** For things with stones, planks or tiles, given by `surface`: metres across and up, and what it is made of. */
+export function builtMaterial(side: Side = FrontSide): MeshLambertMaterial {
+  return extend(new MeshLambertMaterial({ vertexColors: true, side }), {}, {
     common: "attribute vec3 surface;\nvarying vec3 vSurface;",
     begin_vertex: "vSurface = surface;",
   }, {

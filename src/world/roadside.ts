@@ -127,7 +127,8 @@ export class RoadsideBuilder {
         const at = post * POST_EVERY_M;
         if (at > this.road.lengthM) break;
         const place = this.beside(at, side * FENCE_AWAY_M);
-        const isFree = noise(this.seed + 12 + side, at / 95, 0.5) > -0.05 && this.finder.isClear(place.east, place.north, FENCE_AWAY_M - 0.6)
+        // Not where the land falls away beside the road.
+        const isFree = Math.abs(place.height - this.road.at(at).height) < 1.5 && noise(this.seed + 12 + side, at / 95, 0.5) > -0.05 && this.finder.isClear(place.east, place.north, FENCE_AWAY_M - 0.6)
           && houses.every((h) => Math.hypot(h.east - place.east, h.north - place.north) > GARDEN_M);
         if (isFree) posts.push({ east: place.east, north: place.north, height: place.height });
         else finish();

@@ -159,6 +159,8 @@ Access limits:
 
 Every imported ride becomes a rideable 3D world automatically. The design is original: the ride sets the road's shape and height, and the app invents the landscape around it.
 
+**Changed by the owner in December 2026:** where free map data exists, the world should resemble the real place. See "The real world" below. The rest of this section still describes what is made up.
+
 **Principle: the road is the truth.** A ride file only describes the line that was ridden, not what lay beside it. The road follows the recorded path and smoothed elevation. The surroundings are plausible, not a reconstruction, and the UI should say so.
 
 **Steps:**
@@ -205,7 +207,16 @@ interface RouteSetting {
 
 The uploader picks the season, because timestamps are removed. Do not guess the region without asking.
 
-**Privacy:** published routes use local metres, not real coordinates, unless the uploader chooses to show the real location. A distinctive route shape may still be recognisable, so say this before publishing.
+**The real world, in steps.** The owner checks each one on an own route before the next starts:
+
+1. Real hills and mountains, up to 40 km away. Built, with Terrain Tiles (zoom 12 near the road, 10 further away), loaded before the ride and kept in the browser. The map is moved up or down to fit the recorded heights, and the land is adjusted to meet the road. Walls hold up a road above a lower one. Without internet, without heights in the file, or for the built-in route, the land is made up. Snow and tree lines follow from the latitude.
+2. Real woods, fields and water (ESA WorldCover).
+3. Buildings and villages (OpenStreetMap).
+4. Bridges, tunnels, rivers and side roads (OpenStreetMap).
+
+Every source is credited in the app, under Credits, in the words that it asks for.
+
+**Privacy:** a route keeps its real location, because the real world is built from it. The import screen says so, and says that the map service can see roughly where the route is. Before publishing, tell the rider that the real location becomes public.
 
 **Acceptance checks for the basic version:**
 
@@ -754,7 +765,7 @@ Decided while building: hill feel starts at 50 % and is remembered on the rider'
 
 The style stays clean and slightly simplified, not realistic. The rest of the appearance stays in Milestone 9.
 
-**Importing a ride as a route** was moved forward from Milestone 4 at the owner's request, and is built: GPX files only, saved in this browser, chosen under Choose a route. A ride of 500 m to 300 km is accepted. A road that is ridden more than once is drawn once. A ride that ends where it started becomes a loop, unless it comes back over its own road; that, and every one-way ride, stops at a finish. The world is made piece by piece around the rider, without a background worker, because each piece takes only a few milliseconds. Gradients are limited to 20 %. Still to come from 1.6: sections with their own landscape, bridges, and FIT and TCX files.
+**Importing a ride as a route** was moved forward from Milestone 4 at the owner's request, and is built: GPX files only, saved in this browser, chosen under Choose a route. A ride of 500 m to 300 km is accepted. A road that is ridden more than once is drawn once. A ride that ends where it started becomes a loop, unless it comes back over its own road; that, and every one-way ride, stops at a finish. The world is made piece by piece around the rider, without a background worker, because each piece takes only a few milliseconds. Gradients are limited to 20 %. Bends are not cut off: a real pass with 48 hairpins came out 3 % too short. Still to come from 1.6: sections with their own landscape, bridges, and FIT and TCX files.
 
 **Sharing routes online** is what the owner wants next, with the maker's username on each route. It needs a server, so it is the first part of Milestone 6 and waits for the decisions in section 6, question 3. Usernames work as in 1.1 and 1.11: a key on the rider's computer, no account.
 

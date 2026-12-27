@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  DirectionalLight, Fog, HemisphereLight, Matrix4, PCFShadowMap, PerspectiveCamera, Quaternion, Scene, Vector3, WebGLRenderer,
+  DirectionalLight, Fog, FogExp2, HemisphereLight, Matrix4, PCFShadowMap, PerspectiveCamera, Quaternion, Scene, Vector3, WebGLRenderer,
 } from "three";
 import type { Ride, Rider } from "../core/ride/ride.ts";
 import type { RoadPoint } from "../core/route/route.ts";
 import type { World } from "../world/generate.ts";
-import { Landscape } from "./landscape.ts";
+import { FarLand } from "./far-land.ts";
+import { FAR_M, landMaterial, Landscape } from "./landscape.ts";
 import { RiderModel } from "./rider-model.ts";
 import { grainTexture } from "./shading.ts";
 import { HAZE, Sky, SUN_DIRECTION } from "./sky.ts";
 
 // The world uses east, north and height. In Three.js, x is east, y is up and z is south.
 
-const VIEW_M = 1100;
+const VIEW_M = FAR_M;
+const CLEAR_AIR = 1 / 13_000; // the haze over real land: mountains far away are pale
 const SHADOW_M = 130; // shadows are drawn this far around a point ahead of the rider
 const SHADOW_PIXELS = 4096;
 const MOST_PIXELS = 1.5; // for each point of the screen, in both directions; more costs much and hardly shows
@@ -25,7 +27,8 @@ const TO_SUN_VIEW = FROM_SUN_VIEW.clone().invert();
 export class RideView {
   private renderer = new WebGLRenderer({ antialias: true });
   private scene = new Scene();
-  private sky = new Sky();
+  private sky: Sky;
+  private farLand: FarLand | undefined;
   private sun = new DirectionalLight(0xffe9c9, 3);
   private camera = new PerspectiveCamera(60, 1, 0.5, VIEW_M);
   private landscape: Landscape;
@@ -40,14 +43,20 @@ export class RideView {
     this.renderer.autoClear = false; // the sky is drawn first, and the world over it
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
-    this.scene.fog = new Fog(HAZE, 250, VIEW_M);
     const { shadow } = this.sun;
     shadow.mapSize.set(SHADOW_PIXELS, SHADOW_PIXELS);
     Object.assign(shadow.camera, { left: -SHADOW_M, right: SHADOW_M, bottom: -SHADOW_M, top: SHADOW_M, near: 1, far: 600 });
     shadow.normalBias = 0.05;
     this.sun.castShadow = true;
-    this.scene.add(this.sun, this.sun.target, new HemisphereLight(0xc4dcf5, 0x8f8a5c, 1.5));
+    const skyLight = new HemisphereLight(0xc4dcf5, 0x8f8a5c, 1.5);
+    this.scene.add(this.sun, this.sun.target, skyLight);
     const grain = grainTexture(this.renderer.capabilities.getMaxAnisotropy());
+    const { land } = world;
+    this.sky = new Sky(!land.ground);
+    if (land.ground) {
+      const fog = (this.scene.fog = new FogExp2(HAZE, CLEAR_AIR));
+      this.farLand = new FarLand(land, landMaterial(grain), this.sun, skyLight, SUN_DIRECTION, fog);
+    } else this.scene.fog = new Fog(HAZE, 250, VIEW_M); // hides where the made-up land ends
     this.landscape = new Landscape(world, grain, routeName);
     this.scene.add(this.landscape.group);
     this.riders = ride.riders.map((rider) => ({ rider, model: new RiderModel(), heading: ride.roadAt(rider).heading }));
@@ -96,6 +105,10 @@ export class RideView {
     this.renderer.clear();
     this.sky.draw(this.renderer, this.camera, elapsedS);
     this.renderer.clearDepth();
+    if (this.farLand) {
+      this.farLand.draw(this.renderer, this.camera, VIEW_M);
+      this.renderer.clearDepth();
+    }
     this.renderer.render(this.scene, this.camera);
   }
 

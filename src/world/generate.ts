@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { RoadFinder } from "../core/route/road-finder.ts";
 import type { Road } from "../core/route/route.ts";
+import type { Ground } from "./ground.ts";
 import { Land } from "./land.ts";
 import { noise, randomNumbers } from "./random.ts";
 import { RoadsideBuilder, type House, type Roadside } from "./roadside.ts";
@@ -61,10 +62,11 @@ export class World {
   private finder: RoadFinder;
   private roadsides: RoadsideBuilder;
 
-  constructor(road: Road, seed: number) {
+  /** With `ground`, the hills and mountains are the real ones. */
+  constructor(road: Road, seed: number, ground?: Ground) {
     this.road = road;
     this.seed = seed;
-    this.land = new Land(road, seed);
+    this.land = new Land(road, seed, ground);
     this.finder = new RoadFinder(road.drawn, 25);
     this.stretches = Array.from({ length: Math.ceil(road.drawn.length / STRETCH_SAMPLES) }, (_, i) =>
       road.drawn[Math.min(road.drawn.length - 1, Math.floor((i + 0.5) * STRETCH_SAMPLES))]!);
@@ -99,13 +101,16 @@ export class World {
     const isFree = (place: Place, wideM: number) => !houses.some((house) => Math.hypot(house.east - place.east, house.north - place.north) < HOUSE_CLEAR_M)
       && !things.some((thing) => Math.hypot(thing.east - place.east, thing.north - place.north) < wideM + 0.3);
     const woods = (place: Place) => noise(seed + 5, place.east / 130, place.north / 130) + 0.5 * noise(seed + 6, place.east / 45, place.north / 45);
-    const upM = (place: Place) => place.height - land.lowestM;
+    const { ground } = land;
+    /** From 0 in the valley to 1 on high mountains. */
+    const highness = (place: Place) => (ground ? (place.height - ground.treeLineM + 1000) / 1000 : (place.height - land.lowestM) / 180);
 
     for (let i = tries(TREES_PER_M); i > 0; i--) {
       // Most stand near the road, where they show how fast the rider goes. The others make the hills green.
       const place = beside(TREE_CLEAR_M, random() < 0.6 ? 220 * random() ** 2 : TREES_AWAY_M * random());
       if (!place || random() > 0.3 + 1.1 * woods(place)) continue;
-      const isHigh = upM(place) > 30 + 50 * random();
+      const isHigh = highness(place) > 0.17 + 0.28 * random();
+      if (ground && place.height > ground.treeLineM - 150 * random()) continue;
       const conifers = noise(seed + 7, place.east / 180, place.north / 180) + (random() - 0.5) * 0.7 > 0 || isHigh;
       const kind: TreeKind = conifers ? (random() < 0.7 ? "spruce" : "pine") : random() < 0.6 ? "oak" : "birch";
       const [min, more] = SIZES[kind];
@@ -121,7 +126,7 @@ export class World {
     for (let i = tries(ROCKS_PER_M); i > 0; i--) {
       const place = beside(5.5, 260 * random() ** 1.5);
       // More of them high up.
-      if (!place || random() > 0.15 + 0.9 * Math.min(1, upM(place) / 180)) continue;
+      if (!place || random() > 0.15 + 0.9 * Math.min(1, Math.max(0, highness(place)))) continue;
       const rock = { ...place, sizeM: 0.25 + 1.5 * random() ** 3 };
       if (isFree(rock, rock.sizeM)) made.rocks.push(rock);
     }

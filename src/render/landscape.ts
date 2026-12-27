@@ -4,8 +4,9 @@ import {
   type Camera, type IUniform, type Object3D, type Texture, type Vector3,
 } from "three";
 import { GRASS_FIELDS, ROAD_WIDTH_M, type Place, type World } from "../world/generate.ts";
-import { CELL_M, TILE_CELLS, TILE_M, TILE_ROW, type LandTile } from "../world/land.ts";
+import { CELL_M, TILE_CELLS, TILE_M, TILE_ROW, type Land, type LandTile } from "../world/land.ts";
 import { Crowd, makeSpots, type Spots, type View } from "./crowd.ts";
+import { landColor } from "./land-color.ts";
 import { bushShape, flowerShape, rockShape, treeShape, tuftShape, twigTexture } from "./plants.ts";
 import { roadMeshes, roadsideMaterial } from "./road-mesh.ts";
 import { RoadsideModels } from "./roadside.ts";
@@ -18,7 +19,7 @@ const NEAR_M = 130; // trees closer than this have all their twigs
 const MIDDLE_M = 400; // and further away than this, they are very simple
 const SHADOW_M = 280; // nothing further away can cast a shadow that is drawn
 const GRASS_M = 75;
-const FAR_M = 1100; // the haze hides everything further away
+export const FAR_M = 1100; // nothing beside the road is drawn further away
 const STRETCH_M = FAR_M + 100;
 const PREPARE_M = FAR_M + 700; // the shape of the land is needed this far, because trees stand far beside the road
 const FORGET_M = 2800;
@@ -79,7 +80,7 @@ export class Landscape {
         this.crowds.set(`${kind}${form}`, [
           new Crowd(this.group, treeShape(kind, 2, 11 + form), leaves, 0, NEAR_M),
           new Crowd(this.group, treeShape(kind, 1, 11 + form), leaves, NEAR_M, MIDDLE_M),
-          new Crowd(this.group, treeShape(kind, 0, 11), leaves, MIDDLE_M, FAR_M),
+          new Crowd(this.group, treeShape(kind, 0, 11), leaves, MIDDLE_M, FAR_M, { shrinks: true }),
           new Crowd(this.group, treeShape(kind, 0, 11), unseen, 0, SHADOW_M, casts),
         ]);
       }
@@ -170,7 +171,7 @@ export class Landscape {
     if (known) return known;
     const { land } = this.world;
     const colors: Color[] = [];
-    const mesh = landMesh(land.tile(column, row), land.lowestM, land.highestM, colors, this.landMaterial);
+    const mesh = landMesh(land, land.tile(column, row), colors, this.landMaterial);
     this.group.add(mesh);
     const made = { mesh, colors };
     this.tiles.set(key, made);
@@ -181,7 +182,7 @@ export class Landscape {
     const { world, color } = this;
     const stretch = world.stretch(index);
     const group = new Group();
-    for (const mesh of roadMeshes(world.road, stretch, this.tarmac, this.painted)) group.add(mesh);
+    for (const mesh of roadMeshes(world, stretch, this.tarmac, this.painted)) group.add(mesh);
     this.roadside.addTo(group, stretch.roadside, index);
     this.group.add(group);
 
@@ -248,14 +249,10 @@ function varied({ turn }: Place, color: Color): void {
   color.setRGB(1 + 0.14 * a + 0.09 * b, 1 + 0.14 * a, 1 + 0.12 * a - 0.08 * b);
 }
 
-const [GREEN, DRY, ROCK] = [new Color(0x74984a), new Color(0xa89a58), new Color(0x8d8578)];
-
 /** Draws one tile. Also puts the colours of its corners in `colors`, row by row from the south. */
-function landMesh({ east, north, heights }: LandTile, lowestM: number, highestM: number, colors: Color[], material: MeshLambertMaterial): Mesh {
+function landMesh(land: Land, { east, north, heights }: LandTile, colors: Color[], material: MeshLambertMaterial): Mesh {
   const [positions, normals, indices]: [number[], number[], number[]] = [[], [], []];
   const at = (column: number, row: number) => heights[(row + 1) * TILE_ROW + column + 1]!;
-  const dryFromM = lowestM + 15;
-  const dryOverM = Math.max(90, 0.8 * (highestM - lowestM));
   const row1 = TILE_CELLS + 1;
   for (let row = 0; row <= TILE_CELLS; row++) {
     for (let column = 0; column <= TILE_CELLS; column++) {
@@ -264,10 +261,7 @@ function landMesh({ east, north, heights }: LandTile, lowestM: number, highestM:
       const [x, z] = [at(column - 1, row) - at(column + 1, row), at(column, row + 1) - at(column, row - 1)];
       const size = Math.hypot(x, 2 * CELL_M, z);
       normals.push(x / size, (2 * CELL_M) / size, z / size);
-      // Steep land is rock, high land is dry grass, and the rest is green.
-      colors.push(GREEN.clone()
-        .lerp(DRY, Math.min(1, Math.max(0, (height - dryFromM) / dryOverM)))
-        .lerp(ROCK, Math.min(1, Math.max(0, (0.93 - (2 * CELL_M) / size) / 0.08))));
+      colors.push(landColor(land, height, (2 * CELL_M) / size));
       if (row === TILE_CELLS || column === TILE_CELLS) continue;
       const corner = row * row1 + column;
       // The same two triangles as in Land.heightAt().
@@ -285,14 +279,18 @@ function landMesh({ east, north, heights }: LandTile, lowestM: number, highestM:
   return mesh;
 }
 
-function landMaterial(grain: Texture): MeshLambertMaterial {
+/** Also used for land further away, where its small patches cannot be seen: they would flicker. */
+export function landMaterial(grain: Texture): MeshLambertMaterial {
   return extend(new MeshLambertMaterial({ vertexColors: true }), { grain: { value: grain } }, {
     common: "varying vec2 vPlace;",
     begin_vertex: "vPlace = vec2(position.x + modelMatrix[3].x, -position.z - modelMatrix[3].z);",
   }, {
     common: `uniform sampler2D grain;\n${MEADOW}`,
     color_fragment: `
+      diffuseColor.rgb *= 1.0 + 0.1 * spots(vPlace / 170.0) + 0.1 * spots(vPlace / 610.0 + 20.0);
+      vec3 plain = diffuseColor.rgb;
       diffuseColor.rgb = meadow(diffuseColor.rgb, vPlace);
-      diffuseColor.rgb *= 1.0 + 1.1 * (texture2D(grain, vPlace / 9.0).r - 0.5) + 0.9 * (texture2D(grain, vPlace.yx / 31.0).r - 0.5) + 0.1 * spots(vPlace / 0.7);`,
+      diffuseColor.rgb *= 1.0 + 1.1 * (texture2D(grain, vPlace / 9.0).r - 0.5) + 0.9 * (texture2D(grain, vPlace.yx / 31.0).r - 0.5) + 0.1 * spots(vPlace / 0.7);
+      diffuseColor.rgb = mix(diffuseColor.rgb, plain, smoothstep(300.0, 1000.0, vFogDepth));`,
   });
 }
