@@ -20,7 +20,7 @@ import { RecentAverage } from "../core/recent-average.ts";
 import { DEFAULT_HILL_FEEL, HillControl } from "../core/ride/hill-control.ts";
 import { sprintPower } from "../core/ride/posture.ts";
 import { RideRecorder, summaryOf } from "../core/ride/ride-recorder.ts";
-import { DEFAULT_VOLUME, RideSoundChoice } from "../core/ride/ride-sounds.ts";
+import { DEFAULT_VOLUME, rideSounds } from "../core/ride/ride-sounds.ts";
 import { Ride } from "../core/ride/ride.ts";
 import { TargetControl } from "../core/ride/target-control.ts";
 import { toDegrees } from "../core/route/location.ts";
@@ -236,7 +236,6 @@ const hillFeel = store.loadHillFeel() ?? DEFAULT_HILL_FEEL;
 setHillFeel(hillFeel);
 
 const volume = store.loadVolume() ?? DEFAULT_VOLUME;
-const sounds = new RideSoundChoice();
 const player = new SoundPlayer(volume, (error) => log.add(`No sound: ${error}`));
 
 let steadyPowerW = store.loadSteadyPower() ?? STEADY_POWER.usual;
@@ -483,7 +482,7 @@ const frame = (now: number) => {
   }
   view.draw(ride.isPaused ? 0 : elapsedS);
   const moves = !ride.isPaused && !ride.isFinished;
-  player.update(sounds.next({ speedMps: moves ? rider.speedMps : 0, powerW: rider.powerW, cadenceRpm: rider.cadenceRpm, birds: world.birdsAt(rider.position.distanceM) }, elapsedS), elapsedS);
+  player.update(rideSounds({ speedMps: moves ? rider.speedMps : 0, powerW: rider.powerW, cadenceRpm: rider.cadenceRpm, birds: world.birdsAt(rider.position.distanceM) }), elapsedS);
   updateScreen({ powerW: estimatedW ?? shownPower.get(time), heartRateBpm, isEstimated: estimatedW !== undefined });
   program?.panel.update({ powerW: estimatedW ?? shownPower.get(time), isPaused: ride.isPaused });
   const load = targetW !== undefined ? `holds ${targetW} W for your training program` : !hasHills ? "measures your power. You see the hills, but cannot feel them." : hills.isReleased ? "released, easy pedalling" : `hill on the trainer ${hills.trainerPercent.toFixed(1)} %`;

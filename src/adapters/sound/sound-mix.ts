@@ -4,7 +4,7 @@ import { birdSong, type Note } from "./bird-song.ts";
 
 const NOISE_S = 5; // long enough that nobody hears it start again
 const TEETH = 24; // clicks of the freewheel in one turn of the wheel
-const [TYRES, WIND, FREEWHEEL, GEAR, BIRD] = [0.7, 1, 1.6, 2, 0.25]; // how loud each is, compared to the others
+const [TYRES, WIND, FREEWHEEL, BIRD] = [0.7, 1, 1.6, 0.25]; // how loud each is, compared to the others
 const FOLLOW_S = 0.15; // sounds follow the ride smoothly
 const BIRD_EVERY_S = 3; // on average, where there are most birds
 const LONGEST_WAIT_S = 0.1; // so that a page that was hidden does not catch up on its birds
@@ -36,7 +36,7 @@ export class SoundMix {
   }
 
   /** `elapsedS` is the time since the last update. */
-  update({ tyres, wind, freewheelTurns, birds, changesGear }: RideSounds, elapsedS: number): void {
+  update({ tyres, wind, freewheelTurns, birds }: RideSounds, elapsedS: number): void {
     this.follow(this.tyres.gain.gain, TYRES * Math.sqrt(tyres));
     this.follow(this.tyres.filter.frequency, 450 + 900 * tyres);
     // Gusts, which never come at the same moments.
@@ -46,25 +46,10 @@ export class SoundMix {
     this.follow(this.wind.filter.frequency, 250 + 500 * wind * gust);
     this.follow(this.freewheel.gain.gain, freewheelTurns > 0 ? FREEWHEEL : 0);
     if (freewheelTurns > 0) this.follow(this.freewheel.source.playbackRate, freewheelTurns);
-    if (changesGear) this.changeGear();
     this.untilBirdS -= Math.min(LONGEST_WAIT_S, elapsedS) * birds;
     if (this.untilBirdS <= 0) {
       this.untilBirdS = BIRD_EVERY_S * (0.3 + 1.4 * Math.random());
       this.sing(birdSong(Math.random));
-    }
-  }
-
-  /** The chain goes over to the next wheel, and falls into place. */
-  private changeGear(): void {
-    for (const [atS, hz, loud] of [[0, 2600, 0.5], [0.05, 3100, 0.4], [0.1, 1500, 1], [0.105, 420, 1]] as const) {
-      const startS = this.context.currentTime + atS;
-      const source = this.context.createBufferSource();
-      source.buffer = this.noise;
-      const gain = this.gain(this.output);
-      source.connect(this.filter("bandpass", hz, 3)).connect(gain);
-      gain.gain.setValueAtTime(GEAR * loud, startS);
-      gain.gain.exponentialRampToValueAtTime(0.0001, startS + 0.045);
-      source.start(startS, Math.random() * (NOISE_S - 1), 0.06);
     }
   }
 

@@ -46,8 +46,7 @@ Ideas 3 to 10 are suggestions. Names of races are often protected, so collection
 
 ## 5. Better rides
 
-- [x] Sound: tyres, gear changes, freewheel, wind and birds, with a slider in the menu
-- [ ] Listen to the sound on a real ride, and tune it
+- [x] Sound: tyres, freewheel, wind and birds, with a slider in the menu
 - [ ] Put recorded rides in the file with a rider's profile
 - [ ] History: weekly totals and personal bests
 - [ ] A test to find your FTP

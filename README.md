@@ -47,7 +47,7 @@ Every ride is recorded once per second, the same as the most detailed setting of
 
 ## Sound
 
-You hear the tyres, the wind, the gears, the freewheel and the birds. “Sound” in the menu makes it louder, softer or silent.
+You hear the tyres, the wind, the freewheel and the birds. “Sound” in the menu makes it louder, softer or silent.
 
 ## Libraries
 
