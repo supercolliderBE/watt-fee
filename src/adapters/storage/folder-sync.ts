@@ -66,7 +66,7 @@ export class FolderSync {
       if (copyName) {
         for (const { slot } of here) {
           const store = this.riders.store(slot);
-          await this.folder.write(`safety-copies/${copyName}/${store.loadRiderId()}.json`, encode(writeBackup({ data: store.loadAll(), routes: await this.riders.routes(slot).list() })));
+          await this.folder.write(`safety-copies/${copyName}/${store.loadRiderId()}.json`, encode(writeBackup({ data: store.loadAll(), routes: await this.riders.routes(slot).list(), rides: [] })));
         }
       }
       for (const { slot } of here) await this.syncData(slot);

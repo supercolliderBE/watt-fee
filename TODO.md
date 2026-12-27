@@ -61,7 +61,7 @@ The others are suggestions. Names of races are often protected, so collections g
 
 - [ ] Faster first visit to a route: one slow picture of the land cover (Microsoft) can hold up the start for 10 seconds or more. Perhaps start without it, or ask again sooner
 - [x] Sound: tyres, freewheel, wind and birds, with a slider in the menu
-- [ ] Put recorded rides in the file with a rider's profile (step 2 of the shared folder, for Safari and Firefox)
+- [x] Put recorded rides in the file with a rider's profile
 - [ ] History: weekly totals and personal bests
 - [ ] A test to find your FTP
 - [ ] Import FIT and TCX rides as routes, not only GPX

@@ -40,7 +40,7 @@ export function askRider(root: HTMLElement, riders: readonly Rider[], isShared: 
       const page = start(`Remove ${nameOf(rider)}?`);
       addPart(page, "", "p").textContent = isShared
         ? "They disappear here, and from the app and the browsers that use your shared folder. Their files stay in that folder, until you delete them yourself."
-        : "Their settings, training programs, own routes and rides are deleted from this browser. This cannot be undone. To keep them, go back, ride as this rider, save the data to a file under Profiles, and save the rides under My rides.";
+        : "Their settings, training programs, own routes and rides are deleted from this browser. This cannot be undone. To keep them, go back, ride as this rider, and save the profile to a file under Profiles.";
       const problem = addPart(page, "message", "p");
       addButton(page, "Yes, remove this rider", () => {
         remove(rider.slot).then(() => {

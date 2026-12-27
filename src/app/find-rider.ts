@@ -77,16 +77,19 @@ const keep = (choice: () => void) => {
 /** Reads a file with everything of one rider. It never changes another rider who is already here. */
 export const dataReader = (riders: Riders) => async (file: File): Promise<FoundData> => {
   if (file.size > LARGEST_BACKUP_BYTES) throw new BackupProblem("This file is too large to be saved data from this game.");
-  const { data, routes } = readBackup(await file.text());
+  const { data, routes, rides } = readBackup(await file.text());
   const { profile } = data;
   if (!isProfile(profile)) throw new BackupProblem("There is no rider in this file.");
   const here = riders.list();
   const same = here.find(({ id }) => id !== undefined && id === data.riderId);
   const loadInto = async (slot: string, isNew: boolean) => {
-    // The routes go first: if there is no room for them, the settings stay as they are.
+    const rideTable = riders.rides(slot);
+    // The routes and rides go first: if there is no room for them, the settings stay as they are.
     const table = riders.routes(slot);
     try {
       for (const route of routes) await table.save(route);
+      const ends = new Map((await rideTable.list()).map(({ id, summary }) => [id, summary.endS]));
+      for (const ride of rides) if (!(ends.get(ride.id)! >= ride.summary.endS)) await rideTable.save(ride); // the longer of two copies stays
       riders.store(slot).addAll(isNew && same ? { ...data, riderId: undefined } : data);
     } catch (error) {
       if (isNew) await riders.remove(slot).catch(() => {});
@@ -96,7 +99,7 @@ export const dataReader = (riders: Riders) => async (file: File): Promise<FoundD
     location.reload();
   };
   return {
-    name: cleanName(profile.name), riderKg: profile.riderKg, routes: routes.length, workouts: workoutsIn(data).length,
+    name: cleanName(profile.name), riderKg: profile.riderKg, routes: routes.length, rides: rides.length, workouts: workoutsIn(data).length,
     others: here.filter((rider) => rider !== same).map(nameOf),
     add: () => loadInto(riders.newSlot(), true),
     ...(same && { update: { name: nameOf(same), load: () => loadInto(same.slot, false) } }),

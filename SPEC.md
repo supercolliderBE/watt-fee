@@ -385,7 +385,7 @@ watt-fee/
 
 **More riders in one browser** (owner's decision): each has their own profile, settings, training programs and routes, in a separate place in the browser's storage. Loading a file adds a rider and never changes another one. Only if the same rider is already there (known by a random `riderId` in the file) can they choose to update that rider instead. With more than one rider the game asks who is riding when it is opened, and not when a route is chosen. A rider can be removed there. A name or nickname is required, to tell riders and their files apart. There are no passwords: this keeps data apart, not secret.
 
-It is not a ZIP, because there are no FIT files yet. When rides are recorded, the ZIP takes over, and this format must still be read.
+Rides are in it too, with their FIT file as text (base64): about 0.15 MB for each hour, so a ZIP is not needed. The first files had no rides, and must still be read.
 
 **The shared folder, built in December 2026 on the owner's request** (`src/adapters/storage/folder-sync.ts`). The desktop app always uses `watt-fee` in the rider's Documents. In Chrome and Edge the rider can choose the same folder under Profiles. It differs from the plan above:
 
@@ -404,9 +404,8 @@ watt-fee/
 - `changed` in the data has the time of the last change of each setting: the newest counts, and the folder if nobody knows. Routes, programs and rides are added together. `removed` remembers what was deleted. Of two copies of a ride, the longer one stays.
 - A rider who is removed goes from all places, but their files stay in the folder. Two riders with the same name can be made one, at "Who is riding?".
 - A browser can ask for permission again. After that click everything is shared first, and then the page is loaded again.
-- Safari and Firefox cannot use a folder. For them the profile file stays, and it must still get the rides.
+- Safari and Firefox cannot use a folder. For them there is the profile file, which has the rides too.
 
-Build ZIP export and import with ride recording in Milestone 4, and the folder in the same milestone if browser testing goes well.
 
 ### Architecture
 

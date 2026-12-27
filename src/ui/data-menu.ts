@@ -8,6 +8,7 @@ export interface FoundData {
   riderKg: number;
   routes: number;
   workouts: number;
+  rides: number;
   /** The names of the riders in this browser that have nothing to do with the file. */
   others: string[];
   /** Adds the rider of the file. This and `update` start the game again when they are done. */
@@ -43,7 +44,7 @@ export function showDataMenu(parent: HTMLElement, { save, read, isBusy }: Action
 
   const showStart = (message = "") => {
     body.replaceChildren();
-    if (save) add(body, "p", "Riding on another computer, or in Safari or Firefox? Take your profile, routes and training programs with you in a file.");
+    if (save) add(body, "p", "Riding on another computer, or in Safari or Firefox? Take your profile, routes, training programs and rides with you in a file.");
     const text = add(body, "p", message, "message");
     text.setAttribute("role", "status");
     const buttons = add(body, "div", "", "stack");
@@ -65,22 +66,23 @@ export function showDataMenu(parent: HTMLElement, { save, read, isBusy }: Action
     add(details, "summary", "What is in the file?");
     const facts = add(details, "ul");
     for (const fact of [
-      "Your name, weights, FTP and settings, your training programs, and the routes you added.",
-      "Not your rides. Save those one by one under My rides.",
+      "Your name, weights, FTP and settings, your training programs, the routes you added, and all your rides.",
+      "For Garmin or Strava you need another file: save a ride under My rides.",
       "Not the routes that come with the game, and not the maps: those are loaded again.",
-      "The file is not locked. It shows your weight and where your routes are, so keep it to yourself.",
+      "The file is not locked. It shows your weight, your heart rate and where your routes are, so keep it to yourself.",
       "The game does not send it anywhere.",
     ]) add(facts, "li", fact);
   };
 
-  const showFound = ({ name, riderKg, routes, workouts, others, add: addRider, update }: FoundData) => {
+  const showFound = ({ name, riderKg, routes, workouts, rides, others, add: addRider, update }: FoundData) => {
     body.replaceChildren();
     add(body, "p", "This file has:");
     const list = add(body, "ul");
     add(list, "li", `The settings of ${name ?? "a rider without a name"}, ${riderKg} kg`);
     add(list, "li", count(routes, "route"));
     add(list, "li", count(workouts, "training program"));
-    if (update) add(body, "p", `${update.name} already rides here. Updating replaces their name, weights and settings by those in the file. Their routes and training programs stay, and those in the file are added.`);
+    add(list, "li", count(rides, "ride"));
+    if (update) add(body, "p", `${update.name} already rides here. Updating replaces their name, weights and settings by those in the file. Their routes, training programs and rides stay, and those in the file are added.`);
     if (others.length > 0) add(body, "p", `Nothing changes for ${others.join(", ")}.`);
     if (isBusy()) add(body, "p", "This ends your ride, and you will have to connect your sensors again.");
     const problem = add(body, "p", "", "message");

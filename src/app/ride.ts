@@ -449,8 +449,9 @@ if (folderView && "problem" in folderView && folderView.problem) controls.setMes
 const showData = showDataMenu(controls.dataMenu, {
   // Asks for the routes again, so that a problem is told to the rider and no routes are missing without a word.
   save: async () => {
+    await keepRide(true);
     if (!store.loadRiderId()) store.saveRiderId(crypto.randomUUID());
-    saveFile(`watt-fee-data-${fileNameOf(profile.name)}${new Date().toISOString().slice(0, 10)}.json`, writeBackup({ data: store.loadAll(), routes: await routeStore.list() }), "application/json");
+    saveFile(`watt-fee-data-${fileNameOf(profile.name)}${new Date().toISOString().slice(0, 10)}.json`, writeBackup({ data: store.loadAll(), routes: await routeStore.list(), rides: await rideStore.list() }), "application/json");
   },
   read: dataReader(riders),
   isBusy,

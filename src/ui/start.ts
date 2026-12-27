@@ -56,7 +56,7 @@ const PRIVACY = [
   "To draw the real land, the game asks for maps of the area around a route: hills from Amazon, woods and water from Microsoft, buildings and roads from OpenFreeMap. They can see your internet address and roughly where the route is, but not who you are or how you ride. The Mac app only asks for the routes that you add yourself.",
   "Each ride is recorded on this computer. Only you decide whether to save it as a file and give it to Garmin, Strava or anyone else.",
   "Like any website, the one that this page comes from can see your internet address.",
-  "Going to another computer? Save your profile to a file under Menu, Profiles, and load it there.",
+  "Going to another computer? Save your profile to a file under Menu, Profiles, and load it there. Your rides, routes and training programs come along.",
   "Do you use the Mac app and Chrome or Edge? They can share one folder on your computer. Its files are not locked, so think before you share it or put it in a cloud drive.",
   "Safari throws away what a page has saved if you do not use that page for a week. So if you ride around in Safari, save your profile to a file.",
   "You can remove your profile at any time under Change rider. Clearing the browser's data removes it too, so save a file first if you want to keep it.",
