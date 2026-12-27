@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Makes the stages of the Tour de France 2026 from open maps: node tools/make-tour.ts [stage ...]
+// Makes the stages of the French Grand Tour 2026 from open maps: node tools/make-tour.ts [stage ...]
 // Only the places in tour-2026.json are known: villages, passes and corners, with the published distances to some of
 // them. The roads between them come from OpenStreetMap: the shortest way over normal roads that passes close to each.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -230,6 +230,6 @@ if (!isTrial) {
     const heights = Array.from({ length: HEIGHTS + 1 }, (_, i) => Math.round(road.at((i / HEIGHTS) * road.lengthM).height));
     return { id, name, lengthM: Math.round(road.lengthM), climbM: Math.round(new Elevation(road).climbPerLapM), heights };
   });
-  const collection: RouteCollection = { name: "Tour de France 2026", about: "All 21 stages, over the real roads.", routes };
+  const collection: RouteCollection = { name: "French Grand Tour 2026", about: "All 21 stages, over the real roads.", routes };
   writeFileSync(new URL("collection.json", folder), `${JSON.stringify(collection)}\n`);
 }

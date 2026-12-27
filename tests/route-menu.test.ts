@@ -65,9 +65,9 @@ test.each(FAMOUS_ROUTES)("$name is as long and high as the real road", ({ name, 
 // The published lengths, as the stages were raced.
 const TOUR_2026 = [19.6, 168.5, 195.9, 181.9, 158.3, 186.2, 175.1, 180.4, 154.6, 166.6, 161.3, 179.1, 205.8, 155.3, 183.9, 26, 174.7, 185.2, 127.9, 170.9, 88.7];
 
-test("the Tour de France 2026 has all its stages, in their order", () => {
+test("the French Grand Tour 2026 has all its stages, in their order", () => {
   const { name, routes } = COLLECTIONS[0]!;
-  expect(name).toBe("Tour de France 2026");
+  expect(name).toBe("French Grand Tour 2026");
   expect(routes.map((route) => Number(/^Stage (\d+): /.exec(route.name)?.[1]))).toEqual(TOUR_2026.map((_, i) => i + 1));
 });
 
