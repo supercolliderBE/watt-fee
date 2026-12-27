@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { STEADY_POWER } from "../../core/estimated-power.ts";
+import { isTimeOfDay, type TimeOfDay } from "../../core/ride/day.ts";
 import { FTP_W, isWorkout, type Workout } from "../../core/workout/workout.ts";
 import { isObject, isRemoved, withTimes } from "./merge.ts";
 import { cleanName, isProfile, LOOKS, type ProfileStore, type RiderProfile } from "../../core/profile.ts";
@@ -51,6 +52,15 @@ export class BrowserStorage implements ProfileStore {
 
   saveRoadFeel(feel: number): void {
     this.saveIn("settings", { roadFeel: feel });
+  }
+
+  loadTimeOfDay(): TimeOfDay | undefined {
+    const time = (this.read().settings as { timeOfDay?: unknown } | null | undefined)?.timeOfDay;
+    return isTimeOfDay(time) ? time : undefined;
+  }
+
+  saveTimeOfDay(time: TimeOfDay): void {
+    this.saveIn("settings", { timeOfDay: time });
   }
 
   /** How loud the game is, from 0 to 1. */

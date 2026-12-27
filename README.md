@@ -58,6 +58,10 @@ Every ride is recorded once per second, the same as the most detailed setting of
 
 Some roads have cobbles or gravel. You see and hear them, and they are slower. On a Tacx Neo you should feel them too: “Road feel” in the menu makes it stronger, softer or silent. It is off during a training program that sets your power. Try the Koppenberg.
 
+## Day and night
+
+A whole day passes in an hour of riding, with sunset after about 25 minutes. With “Time of day” in the menu it can also always be day, sunset or night.
+
 ## Sound
 
 You hear the tyres (recordings of real bikes on tarmac, gravel and cobbles), the wind, the freewheel and the birds. “Sound” in the menu makes it louder, softer or silent.

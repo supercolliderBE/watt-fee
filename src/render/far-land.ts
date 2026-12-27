@@ -29,18 +29,30 @@ export class FarLand {
   private squares = new Map<string, Square>();
   private looked: { x: number; z: number } | undefined;
   private isComplete = false;
+  // The same light as in the landscape, but without shadows.
+  private sun: DirectionalLight;
+  private sky: HemisphereLight;
+  private light = new DirectionalLight();
+  private around = new HemisphereLight();
 
-  constructor(land: Land, material: Material, sun: DirectionalLight, sky: HemisphereLight, sunDirection: Vector3, fog: FogExp2) {
+  /** The lights and the fog may change later. */
+  constructor(land: Land, material: Material, sun: DirectionalLight, sky: HemisphereLight, fog: FogExp2) {
     this.land = land;
     this.material = material;
     this.scene.fog = fog;
-    const light = new DirectionalLight(sun.color, sun.intensity);
-    light.position.copy(sunDirection);
-    this.scene.add(light, new HemisphereLight(sky.color, sky.groundColor, sky.intensity));
+    this.sun = sun;
+    this.sky = sky;
+    this.scene.add(this.light, this.around);
   }
 
   /** `fromM` is how far the landscape around the rider goes, in every direction. */
-  draw(renderer: WebGLRenderer, view: PerspectiveCamera, fromM: number): void {
+  draw(renderer: WebGLRenderer, view: PerspectiveCamera, fromM: number, lightFrom: Vector3): void {
+    this.light.color.copy(this.sun.color);
+    this.light.intensity = this.sun.intensity;
+    this.light.position.copy(lightFrom);
+    this.around.color.copy(this.sky.color);
+    this.around.groundColor.copy(this.sky.groundColor);
+    this.around.intensity = this.sky.intensity;
     const { x, z } = view.position;
     const hasMoved = !this.looked || Math.hypot(x - this.looked.x, z - this.looked.z) > LOOK_AGAIN_M;
     if (hasMoved || !this.isComplete) {

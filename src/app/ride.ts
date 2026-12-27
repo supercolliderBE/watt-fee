@@ -22,6 +22,7 @@ import { DEFAULT_HILL_FEEL, HillControl } from "../core/ride/hill-control.ts";
 import { DEFAULT_ROAD_FEEL, RoadFeel } from "../core/ride/road-feel.ts";
 import { sprintPower } from "../core/ride/posture.ts";
 import { RideRecorder, summaryOf } from "../core/ride/ride-recorder.ts";
+import { birdsAwake } from "../core/ride/day.ts";
 import { DEFAULT_VOLUME, rideSounds } from "../core/ride/ride-sounds.ts";
 import { Ride } from "../core/ride/ride.ts";
 import { TargetControl } from "../core/ride/target-control.ts";
@@ -140,7 +141,8 @@ if (route.location) {
 }
 const world = new World(ride.road, route.seed, ground, countryOf(route), route.segments[0]!.surfaces);
 ride.surfaces = world.surfaces;
-const view = new RideView(document.body, ride, world, route.name, sprintPower(profile.riderKg, store.loadFtp()), profile.look ?? "neutral");
+const timeOfDay = store.loadTimeOfDay() ?? "changes";
+const view = new RideView(document.body, ride, world, route.name, sprintPower(profile.riderKg, store.loadFtp()), profile.look ?? "neutral", timeOfDay);
 const updateScreen = showRideScreen(document.body, ride, { name: route.name, country: countryOf(route), flag: route.location && flagAt(route.location.latitude, route.location.longitude) }, profile.name);
 const power = new LatestValue();
 const shownPower = new RecentAverage();
@@ -274,7 +276,7 @@ const player = new SoundPlayer(volume, (error) => log.add(`No sound: ${error}`))
 
 let steadyPowerW = store.loadSteadyPower() ?? STEADY_POWER.usual;
 
-const controls = showRideControls(document.body, { rider: riderNow, hillFeel, roadFeel, volume, steadyPowerW, steadyPower: STEADY_POWER }, {
+const controls = showRideControls(document.body, { rider: riderNow, hillFeel, roadFeel, volume, timeOfDay, steadyPowerW, steadyPower: STEADY_POWER }, {
   connect: bluetoothSetup && sensors && ((kind) => {
     if (kind !== "main") return sensors[kind].connect();
     current = bluetoothSetup;
@@ -325,6 +327,10 @@ const controls = showRideControls(document.body, { rider: riderNow, hillFeel, ro
   setRoadFeel: (feel) => {
     setRoadFeel(feel);
     trySaving(() => store.saveRoadFeel(feel));
+  },
+  setTimeOfDay: (time) => {
+    view.setTimeOfDay(time);
+    trySaving(() => store.saveTimeOfDay(time));
   },
   setVolume: (value) => {
     player.setVolume(value);
@@ -550,7 +556,7 @@ const frame = (now: number) => {
   }
   view.draw(ride.isPaused ? 0 : elapsedS);
   const moves = !ride.isPaused && !ride.isFinished;
-  player.update(rideSounds({ speedMps: moves ? rider.speedMps : 0, powerW: rider.powerW, cadenceRpm: rider.cadenceRpm, birds: world.birdsAt(rider.position.distanceM), surface: ride.surfaceAt(rider) }), elapsedS);
+  player.update(rideSounds({ speedMps: moves ? rider.speedMps : 0, powerW: rider.powerW, cadenceRpm: rider.cadenceRpm, birds: world.birdsAt(rider.position.distanceM) * birdsAwake(view.sunNow), surface: ride.surfaceAt(rider) }), elapsedS);
   updateScreen({ powerW: estimatedW ?? shownPower.get(time), heartRateBpm, isEstimated: estimatedW !== undefined });
   program?.panel.update({ powerW: estimatedW ?? shownPower.get(time), isPaused: ride.isPaused });
   const load = targetW !== undefined ? `holds ${targetW} W for your training program` : !hasHills ? "measures your power. You see the hills, but cannot feel them." : hills.isReleased ? "released, easy pedalling" : `hill on the trainer ${hills.trainerPercent.toFixed(1)} %`;

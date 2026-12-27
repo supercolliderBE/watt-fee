@@ -5,6 +5,7 @@ What is left, in the order that seems best. Details and decisions are in [SPEC.m
 ## 1. Check on real equipment
 
 - [ ] A short training program on the real trainer, then Save the log
+- [ ] Day and night: is the road easy to see from the bike at night, and is an hour for a whole day right?
 - [ ] A program that is longer than the road (Koppenberg is 730 m): does turning round on the roundabout feel right?
 - [ ] A sprint, and a ride to a finish
 - [ ] Upload a recorded ride to Garmin Connect and to Strava

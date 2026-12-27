@@ -3,14 +3,16 @@ import {
   DirectionalLight, Fog, FogExp2, HemisphereLight, Matrix4, PCFShadowMap, PerspectiveCamera, Quaternion, Scene, Vector3, WebGLRenderer,
 } from "three";
 import type { Look } from "../core/profile.ts";
+import { sunAt, sunBetween, type Sun, type TimeOfDay } from "../core/ride/day.ts";
 import type { Ride, Rider } from "../core/ride/ride.ts";
 import type { RoadPoint } from "../core/route/route.ts";
 import type { World } from "../world/generate.ts";
+import { daylightAt, type Daylight } from "./daylight.ts";
 import { FarLand } from "./far-land.ts";
 import { FAR_M, landMaterial, Landscape } from "./landscape.ts";
 import { RiderModel } from "./rider-model.ts";
 import { grainTexture } from "./shading.ts";
-import { HAZE, Sky, SUN_DIRECTION } from "./sky.ts";
+import { Sky } from "./sky.ts";
 import { SpeedBlur } from "./speed-blur.ts";
 
 // The world uses east, north and height. In Three.js, x is east, y is up and z is south.
@@ -29,9 +31,9 @@ const SHADOW_M = 130; // shadows are drawn this far around a point ahead of the 
 const SHADOW_PIXELS = 4096;
 const MOST_PIXELS = 1.5; // for each point of the screen, in both directions; more costs much and hardly shows
 
-/** How the sun looks at the world, and back. */
-const FROM_SUN_VIEW = new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(SUN_DIRECTION, new Vector3(), new Vector3(0, 1, 0)));
-const TO_SUN_VIEW = FROM_SUN_VIEW.clone().invert();
+const GLIDE_MS = 5000; // to another time of day
+const ANCHOR_M = 200;
+const UP = new Vector3(0, 1, 0);
 
 /** Draws a ride. It only reads the ride and the world, and decides nothing. */
 export class RideView {
@@ -39,7 +41,14 @@ export class RideView {
   private scene = new Scene();
   private sky: Sky;
   private farLand: FarLand | undefined;
-  private sun = new DirectionalLight(0xffe9c9, 3);
+  private sun = new DirectionalLight();
+  private around = new HemisphereLight();
+  private fog: Fog | FogExp2;
+  /** Shadow pixels are counted from this place. */
+  private anchor = new Vector3(Infinity, 0, 0);
+  private timeOfDay: TimeOfDay;
+  private shownSun: Sun = { up: 0, towards: 0 };
+  private glide: { from: Sun; startMs: number } | undefined;
   private camera = new PerspectiveCamera(WIDE, 1, 0.5, VIEW_M);
   private landscape: Landscape;
   private ride: Ride;
@@ -50,7 +59,8 @@ export class RideView {
   /** From 0 to 1. It follows the speed slowly, so that the view never jumps. */
   private rush = 0;
 
-  constructor(parent: HTMLElement, ride: Ride, world: World, routeName: string, sprintW: number, look: Look) {
+  constructor(parent: HTMLElement, ride: Ride, world: World, routeName: string, sprintW: number, look: Look, timeOfDay: TimeOfDay) {
+    this.timeOfDay = timeOfDay;
     this.ride = ride;
     parent.append(this.renderer.domElement);
     this.renderer.autoClear = false; // the sky is drawn first, and the world over it
@@ -61,15 +71,15 @@ export class RideView {
     Object.assign(shadow.camera, { left: -SHADOW_M, right: SHADOW_M, bottom: -SHADOW_M, top: SHADOW_M, near: 1, far: 600 });
     shadow.normalBias = 0.05;
     this.sun.castShadow = true;
-    const skyLight = new HemisphereLight(0xc4dcf5, 0x8f8a5c, 1.5);
-    this.scene.add(this.sun, this.sun.target, skyLight);
+    this.scene.add(this.sun, this.sun.target, this.around);
     const grain = grainTexture(this.renderer.capabilities.getMaxAnisotropy());
     const { land } = world;
     this.sky = new Sky(!land.ground);
     if (land.ground) {
-      const fog = (this.scene.fog = new FogExp2(HAZE, CLEAR_AIR));
-      this.farLand = new FarLand(land, landMaterial(grain, { value: 0 }), this.sun, skyLight, SUN_DIRECTION, fog);
-    } else this.scene.fog = new Fog(HAZE, 250, VIEW_M); // hides where the made-up land ends
+      const fog = (this.fog = new FogExp2(0, CLEAR_AIR));
+      this.farLand = new FarLand(land, landMaterial(grain, { value: 0 }), this.sun, this.around, fog);
+    } else this.fog = new Fog(0, 250, VIEW_M); // hides where the made-up land ends
+    this.scene.fog = this.fog;
     this.landscape = new Landscape(world, grain, routeName);
     this.scene.add(this.landscape.group);
     this.riders = ride.riders.map((rider) => ({ rider, model: new RiderModel(sprintW, look), heading: ride.roadAt(rider).heading }));
@@ -86,6 +96,22 @@ export class RideView {
     };
     resize();
     window.addEventListener("resize", resize);
+  }
+
+  /** The light glides to another time, also during a pause. */
+  setTimeOfDay(time: TimeOfDay): void {
+    this.timeOfDay = time;
+    this.glide = { from: this.shownSun, startMs: performance.now() };
+  }
+
+  /** Where the sun is now, or on its way to. */
+  get sunNow(): Sun {
+    const sun = sunAt(this.timeOfDay, this.ride.elapsedS);
+    if (!this.glide) return sun;
+    const part = (performance.now() - this.glide.startMs) / GLIDE_MS;
+    if (part < 1) return sunBetween(this.glide.from, sun, part * part * (3 - 2 * part));
+    this.glide = undefined;
+    return sun;
   }
 
   /** `elapsedS` is the time since the last drawing, for the turning legs. */
@@ -124,25 +150,38 @@ export class RideView {
     this.camera.lookAt(east + 8 * lookEast, here.height + 0.75 + (ahead.height - here.height) * 0.3, -(north + 8 * lookNorth));
     this.camera.updateMatrixWorld();
     this.landscape.update(this.camera, elapsedS);
-    this.lightAround({ east: here.east + SHADOW_M * 0.6 * lookEast, north: here.north + SHADOW_M * 0.6 * lookNorth, height: here.height });
+    const sun = (this.shownSun = this.sunNow);
+    const daylight = daylightAt(sun);
+    this.lightAround(daylight, { east: here.east + SHADOW_M * 0.6 * lookEast, north: here.north + SHADOW_M * 0.6 * lookNorth, height: here.height });
     this.renderer.clear();
-    this.sky.draw(this.renderer, this.camera, elapsedS);
+    this.sky.draw(this.renderer, this.camera, daylight, (-sun.towards * Math.PI) / 180, elapsedS);
     this.renderer.clearDepth();
     if (this.farLand) {
-      this.farLand.draw(this.renderer, this.camera, VIEW_M);
+      this.farLand.draw(this.renderer, this.camera, VIEW_M, daylight.from);
       this.renderer.clearDepth();
     }
     this.renderer.render(this.scene, this.camera);
     this.blur.draw(this.renderer, this.rush);
   }
 
-  /** Moves the sun along with the rider. It moves in whole shadow pixels, or the shadows' edges would shimmer. */
-  private lightAround({ east, north, height }: Omit<RoadPoint, "heading" | "gradientPercent">): void {
+  /** Gives the world the light of this time of day, and moves the sun or moon along with the rider. */
+  private lightAround({ from, light, lightPower, above, below, aroundPower, haze }: Daylight, { east, north, height }: Omit<RoadPoint, "heading" | "gradientPercent">): void {
     const pixelM = (2 * SHADOW_M) / SHADOW_PIXELS;
-    const place = new Vector3(east, height, -north).applyQuaternion(TO_SUN_VIEW);
-    place.set(Math.round(place.x / pixelM) * pixelM, Math.round(place.y / pixelM) * pixelM, place.z).applyQuaternion(FROM_SUN_VIEW);
+    this.sun.color.copy(light);
+    this.sun.intensity = lightPower;
+    this.around.color.copy(above);
+    this.around.groundColor.copy(below);
+    this.around.intensity = aroundPower;
+    this.fog.color.copy(haze);
+    // It moves in whole shadow pixels, or the shadows' edges would shimmer. They are counted from close by, because the
+    // sun turns: from far away, that would shift them a lot.
+    const place = new Vector3(east, height, -north);
+    if (this.anchor.distanceTo(place) > ANCHOR_M) this.anchor.copy(place);
+    const fromSun = new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(from, new Vector3(), UP));
+    place.sub(this.anchor).applyQuaternion(fromSun.clone().invert());
+    place.set(Math.round(place.x / pixelM) * pixelM, Math.round(place.y / pixelM) * pixelM, place.z).applyQuaternion(fromSun).add(this.anchor);
     this.sun.target.position.copy(place);
-    this.sun.position.copy(place).addScaledVector(SUN_DIRECTION, 300);
+    this.sun.position.copy(place).addScaledVector(from, 300);
   }
 }
 

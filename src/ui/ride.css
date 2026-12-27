@@ -215,7 +215,8 @@ details ul { margin: 0.5rem 0 0; padding-left: 1.1rem; }
 details li + li { margin-top: 0.4rem; }
 #message { color: var(--power); }
 #message:empty { display: none; }
-.slider { display: flex; align-items: center; gap: 0.6rem; }
+.slider, .choice { display: flex; align-items: center; gap: 0.6rem; }
+.choice select { flex: 1; min-width: 0; }
 #steady-part .slider { flex-wrap: wrap; }
 #steady-part .slider > :first-child { flex: 1 0 100%; margin-bottom: -0.4rem; }
 .slider input { flex: 1; min-width: 0; accent-color: var(--accent); }

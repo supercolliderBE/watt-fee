@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { RiderProfile } from "../core/profile.ts";
+import { TIMES_OF_DAY, type TimeOfDay } from "../core/ride/day.ts";
 import { describeConnectError, NOTHING_CHOSEN } from "./connect-error.ts";
 import { CREDITS } from "./credits.ts";
 import { nameOf } from "./rider-list.ts";
@@ -12,6 +13,7 @@ export const DEVICES = {
   heartRate: "heart rate",
 };
 export type DeviceKind = keyof typeof DEVICES;
+const TIME_NAMES: Record<TimeOfDay, string> = { changes: "Changes while you ride", day: "Always day", sunset: "Always sunset", night: "Always night" };
 const KINDS = Object.keys(DEVICES) as DeviceKind[];
 
 interface Actions {
@@ -30,6 +32,7 @@ interface Actions {
   setRoadFeel(feel: number): void;
   /** From 0 to 1. */
   setVolume(volume: number): void;
+  setTimeOfDay(time: TimeOfDay): void;
   setSteadyPower(watts: number): void;
   saveLog(): void;
   /** Called each time the rider opens the menu with routes. */
@@ -59,7 +62,7 @@ export interface ControlsState {
 
 /** The buttons of a ride. Returns functions that update them and show a message. */
 export function showRideControls(
-  root: HTMLElement, start: { rider: () => RiderProfile; hillFeel: number; roadFeel: number; volume: number; steadyPowerW: number; steadyPower: { min: number; max: number } }, actions: Actions,
+  root: HTMLElement, start: { rider: () => RiderProfile; hillFeel: number; roadFeel: number; volume: number; timeOfDay: TimeOfDay; steadyPowerW: number; steadyPower: { min: number; max: number } }, actions: Actions,
 ) {
   const panel = document.createElement("div");
   panel.className = "controls";
@@ -115,6 +118,7 @@ export function showRideControls(
       <p id="feel-part"><label class="slider">Hill feel <input id="feel" type="range" min="0" max="100" step="10" /> <span id="feel-value"></span></label></p>
       <p id="road-part"><label class="slider">Road feel <input id="road" type="range" min="0" max="100" step="10" /> <span id="road-value"></span></label></p>
       <p><label class="slider">Sound <input id="volume" type="range" min="0" max="100" step="10" /> <span id="volume-value"></span></label></p>
+      <p><label class="choice">Time of day <select id="time-of-day">${TIMES_OF_DAY.map((time) => `<option value="${time}">${TIME_NAMES[time]}</option>`).join("")}</select></label></p>
       <p id="steady-part"><label class="slider"><span>Your power at <span id="steady-at"></span></span> <input id="steady" type="range" min="${start.steadyPower.min}" max="${start.steadyPower.max}" step="10" /> <span id="steady-value"></span></label></p>
       <div class="stack">
         <button id="open-rides">My rides</button>
@@ -189,6 +193,9 @@ export function showRideControls(
   slider("#feel", Math.round(start.hillFeel * 100), "%", (percent) => actions.setHillFeel(percent / 100));
   slider("#road", Math.round(start.roadFeel * 100), "%", (percent) => actions.setRoadFeel(percent / 100));
   slider("#volume", Math.round(start.volume * 100), "%", (percent) => actions.setVolume(percent / 100));
+  const timeOfDay = find<HTMLSelectElement>("#time-of-day");
+  timeOfDay.value = start.timeOfDay;
+  timeOfDay.addEventListener("change", () => actions.setTimeOfDay(timeOfDay.value as TimeOfDay));
   slider("#steady", start.steadyPowerW, "W", actions.setSteadyPower);
 
   pause.addEventListener("click", () => actions.setPaused(!isPaused));
