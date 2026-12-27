@@ -128,8 +128,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 .big button { min-height: 3.4rem; padding: 0.3rem; font-size: 1.15rem; border-radius: 0.9rem; }
 .big button { box-shadow: var(--raised); }
 .big button:not(.primary) { background: var(--card); }
-#settings, #devices, #routes, #workouts, #data, #credits, #message { position: static; margin-top: 0.6rem; padding: 0.8rem; }
-#settings, #devices, #routes, #workouts, #data, #credits { max-height: 70vh; overflow-y: auto; }
+#settings, #devices, #routes, #workouts, #rides, #data, #credits, #message { position: static; margin-top: 0.6rem; padding: 0.8rem; }
+#settings, #devices, #routes, #workouts, #rides, #data, #credits { max-height: 70vh; overflow-y: auto; }
 #settings > :first-child { margin-top: 0; }
 .choice { display: grid; gap: 0.15rem; text-align: left; }
 div.choice { margin-top: 0.8rem; }
@@ -138,7 +138,7 @@ div.choice { margin-top: 0.8rem; }
 .choice svg { display: block; width: 100%; height: 1.8rem; }
 .choice svg:not(.steps) polygon { fill: rgb(223 232 245 / 45%); }
 .choice[aria-current="true"] { border-color: var(--accent); }
-#routes p, #workouts p, #data p, #credits p { line-height: 1.4; }
+#routes p, #workouts p, #rides p, #data p, #credits p { line-height: 1.4; }
 #credits { font-size: 0.8rem; }
 #credits a { color: inherit; }
 #credits ul { padding-left: 1.1rem; }
@@ -151,13 +151,17 @@ div.choice { margin-top: 0.8rem; }
 .upload { display: grid; margin-top: 0.8rem; padding: 0.7rem; border: 1px solid var(--line); border-radius: 0.8rem; background: rgb(255 255 255 / 6%); font-size: 0.85rem; }
 .upload .primary { font-size: 0.95rem; }
 .upload details { margin-top: 0.5rem; }
-#routes .privacy, #workouts .privacy { font-size: 0.85rem; color: var(--soft); }
-.data .message, #routes .message, #workouts .message { color: var(--power); }
-.data .message:empty, #routes .message:empty, #workouts .message:empty { display: none; }
+#routes .privacy, #workouts .privacy, #rides .privacy { font-size: 0.85rem; color: var(--soft); }
+.data .message, #routes .message, #workouts .message, #rides .message { color: var(--power); }
+.data .message:empty, #routes .message:empty, #workouts .message:empty, #rides .message:empty { display: none; }
 .data { font-size: 0.9rem; }
 .data ul { margin-bottom: 0; padding-left: 1.1rem; }
 .data > p { margin: 0; }
 .data > .message:not(:empty) { margin-top: 0.6rem; }
+.facts-of-ride { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 0.8rem; margin: 0.8rem 0 0; }
+.facts-of-ride div { display: grid; }
+.facts-of-ride dt { color: var(--soft); font-size: 0.8rem; }
+.facts-of-ride dd { margin: 0; font-size: 1.1rem; font-weight: 700; }
 .me { display: grid; gap: 0.1rem; margin-top: 0.8rem; }
 .me b { font-size: 1.15rem; }
 .me span { color: var(--soft); font-size: 0.9rem; }

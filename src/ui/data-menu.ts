@@ -66,6 +66,7 @@ export function showDataMenu(parent: HTMLElement, { save, read, isBusy }: Action
     const facts = add(details, "ul");
     for (const fact of [
       "Your name, weights, FTP and settings, your training programs, and the routes you added.",
+      "Not your rides. Save those one by one under My rides.",
       "Not the routes that come with the game, and not the maps: those are loaded again.",
       "The file is not locked. It shows your weight and where your routes are, so keep it to yourself.",
       "The game does not send it anywhere.",

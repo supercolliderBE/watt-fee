@@ -33,6 +33,7 @@ interface Actions {
   openRoutes(): void;
   /** The same for the menu with training programs. */
   openWorkouts(): void;
+  openRides(): void;
   /** And for the menu about the rider. */
   openData(): void;
 }
@@ -83,6 +84,9 @@ export function showRideControls(
     <div id="workouts" class="card" hidden>
       <div class="heading"><button id="back-from-workouts">‹ Back</button><b>Training programs</b></div>
     </div>
+    <div id="rides" class="card" hidden>
+      <div class="heading"><button id="back-from-rides">‹ Back</button><b>My rides</b></div>
+    </div>
     <div id="data" class="card" hidden>
       <div class="heading"><button id="back-from-data">‹ Back</button><b>Profiles</b></div>
       <div class="me"><b></b><span></span></div>
@@ -105,6 +109,7 @@ export function showRideControls(
       <p id="feel-part"><label class="slider">Hill feel <input id="feel" type="range" min="0" max="100" step="10" /> <span id="feel-value"></span></label></p>
       <p id="steady-part"><label class="slider"><span>Your power at <span id="steady-at"></span></span> <input id="steady" type="range" min="${start.steadyPower.min}" max="${start.steadyPower.max}" step="10" /> <span id="steady-value"></span></label></p>
       <div class="stack">
+        <button id="open-rides">My rides</button>
         <button id="open-data">Profiles</button>
         <button id="save-log">Save the log</button>
         <button id="open-credits">Credits</button>
@@ -123,6 +128,7 @@ export function showRideControls(
   const openDevices = button("#open-devices");
   const routeMenu = find("#routes");
   const workoutMenu = find("#workouts");
+  const rideMenu = find("#rides");
   const dataMenu = find("#data");
   const credits = find("#credits");
   const showRider = () => {
@@ -131,8 +137,9 @@ export function showRideControls(
     find(".me span").textContent = `${rider.riderKg} kg · bike ${rider.bikeKg} kg · FTP ${rider.ftpW ? `${rider.ftpW} W` : "not set"}`;
   };
   /** Shows one of the menus, or none. */
-  const show = (open: "settings" | "devices" | "routes" | "workouts" | "data" | "credits" | undefined) => {
+  const show = (open: "settings" | "devices" | "routes" | "workouts" | "rides" | "data" | "credits" | undefined) => {
     credits.hidden = open !== "credits";
+    rideMenu.hidden = open !== "rides";
     dataMenu.hidden = open !== "data";
     routeMenu.hidden = open !== "routes";
     workoutMenu.hidden = open !== "workouts";
@@ -141,11 +148,12 @@ export function showRideControls(
     menu.setAttribute("aria-expanded", String(open !== undefined));
   };
   show("settings");
-  menu.addEventListener("click", () => show(settings.hidden && deviceMenu.hidden && routeMenu.hidden && workoutMenu.hidden && dataMenu.hidden && credits.hidden ? "settings" : undefined));
-  for (const [menuName, openMenu, back] of [["devices", openDevices, button("#back")], ["routes", button("#open-routes"), button("#back-from-routes")], ["workouts", button("#open-workouts"), button("#back-from-workouts")], ["data", button("#open-data"), button("#back-from-data")], ["credits", button("#open-credits"), button("#back-from-credits")]] as const) {
+  menu.addEventListener("click", () => show(settings.hidden && deviceMenu.hidden && routeMenu.hidden && workoutMenu.hidden && rideMenu.hidden && dataMenu.hidden && credits.hidden ? "settings" : undefined));
+  for (const [menuName, openMenu, back] of [["devices", openDevices, button("#back")], ["routes", button("#open-routes"), button("#back-from-routes")], ["workouts", button("#open-workouts"), button("#back-from-workouts")], ["rides", button("#open-rides"), button("#back-from-rides")], ["data", button("#open-data"), button("#back-from-data")], ["credits", button("#open-credits"), button("#back-from-credits")]] as const) {
     openMenu.addEventListener("click", () => {
       if (menuName === "routes") actions.openRoutes();
       if (menuName === "workouts") actions.openWorkouts();
+      if (menuName === "rides") actions.openRides();
       if (menuName === "data") {
         showRider();
         actions.openData();
@@ -206,6 +214,8 @@ export function showRideControls(
     routeMenu,
     /** Where the training programs are shown. */
     workoutMenu,
+    /** Where the rides are shown. */
+    rideMenu,
     /** Where everything is saved and loaded. */
     dataMenu,
     show,

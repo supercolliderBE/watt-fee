@@ -6,6 +6,7 @@ const POSSIBLE = [
   ["🏔️", "Ride real roads", "Climb Mont Ventoux before breakfast. The hills, woods, water and villages around the road come from real maps."],
   ["📍", "Bring your own ride", "Add a GPX file of a ride you did outside, and do it again without the rain."],
   ["🎯", "Follow a training program", "Load a ZWO, ERG, MRC or FIT file. A smart trainer holds the right power for your FTP, on any route you like."],
+  ["📈", "Keep every ride", "Each ride is recorded every second, like on a bike computer. Save it as a FIT file, and add it to Garmin or Strava."],
   ["🥐", "Meet a giant croissant", "Many countries have their own snacks beside the road. They have eyes. We cannot explain it."],
 ];
 
@@ -22,10 +23,35 @@ const NEEDS = [
   ["Nothing at all", "Click Try without any sensors, and steer the power with the arrow keys. Your legs will not notice."],
 ];
 
+/** Only what was really tried is called tested. Keep it the same as "Tested devices" in README.md. */
+const WORKS: { title: string; className: string; items: string[] }[] = [
+  { title: "Tested", className: "yes", items: [
+    "Chrome on a Mac",
+    "Tacx Neo 2T smart trainer, with firmware 2.7.0",
+    "Garmin HRM200 heart rate strap",
+  ] },
+  { title: "Should work, not tested yet", className: "maybe", items: [
+    "Edge on a Mac, and Chrome or Edge on Windows",
+    "Other smart trainers and bikes with Bluetooth FTMS, which most newer ones have",
+    "Bluetooth power meters, speed sensors, cadence sensors and other heart rate monitors",
+    "Training programs on a real trainer. Try a short one first",
+    "Android phones and tablets with Chrome. The game is made for a larger screen",
+  ] },
+  { title: "Does not work", className: "no", items: [
+    "iPad and iPhone, in any browser, also Chrome. Apple does not let web pages use Bluetooth",
+    "Safari and Firefox, on any computer",
+    "Sensors with only ANT+, and trainers without Bluetooth",
+    "A trainer that another app is using. Close Zwift and the like first",
+    "Riding without internet: the game and its maps come from there",
+    "Riding with others. For now, it is just you and the croissant",
+  ] },
+];
+
 const PRIVACY = [
   "There is no account, no advertising and no tracking.",
-  "Your name, weights, FTP, routes and training programs are kept in this browser, on this computer. They are not sent to us or to other riders.",
+  "Your name, weights, FTP, routes, training programs and rides are kept in this browser, on this computer. They are not sent to us or to other riders.",
   "To draw the real land, the game asks for maps of the area around a route: hills from Amazon, woods and water from Microsoft, buildings and roads from OpenFreeMap. They can see your internet address and roughly where the route is, but not who you are or how you ride.",
+  "Each ride is recorded in this browser. Only you decide whether to save it as a file and give it to Garmin, Strava or anyone else.",
   "Like any website, the one that this page comes from can see your internet address.",
   "Going to another computer? Save your profile to a file under Menu, Profiles, and load it there.",
   "You can remove your profile at any time under Change rider. Clearing the browser's data removes it too, so save a file first if you want to keep it.",
@@ -53,12 +79,14 @@ export function showStart(root: HTMLElement, game: string, hasBluetooth: boolean
           <p>What fee? There isn't one. You pay in watts.</p>
           <div class="promise"><h2>Private from the first pedal stroke</h2><ul>${pairs(PROMISES)}</ul><a href="#privacy">What happens with my data?</a></div>
           <p class="go">${launch}<a href="#how">How does it work?</a></p>
+          <p class="limits">For Chrome or Edge on a computer. <b>Not for iPad or iPhone.</b> This is an early test version. <a href="#works">See what works</a></p>
           ${hasBluetooth ? "" : `<p class="note">This browser cannot connect to trainers and sensors. Open this page in Chrome or Edge on a computer. You can still look around here.</p>`}
         </div>
       </header>
       <section><h2>What you can do</h2><ul class="cards">${cards(POSSIBLE)}</ul></section>
       <section id="how"><h2>How it works</h2><p>Your trainer tells the game how hard you pedal, and that moves your rider. The road goes up? Then the trainer gets heavier.</p><ol class="steps">${pairs(STEPS)}</ol></section>
       <section><h2>What you need</h2><p>A computer with Bluetooth, and Chrome or Edge. Safari, Firefox, iPhones and iPads cannot connect to a trainer from a web page. And one of these:</p><ul class="needs">${pairs(NEEDS)}</ul></section>
+      <section id="works"><h2>What works, and what doesn't</h2><p>This is an early version, tested by very few people so far. If your trainer is not in the first list, you may be the first to try it.</p><div class="works">${WORKS.map(({ title, className, items }) => `<div class="${className}"><h3>${title}</h3><ul>${items.map((item) => `<li>${item}</li>`).join("")}</ul></div>`).join("")}</div></section>
       <section id="privacy"><h2>Your privacy</h2><ul class="facts">${PRIVACY.map((fact) => `<li>${fact}</li>`).join("")}</ul></section>
       <section class="last"><h2>Ready?</h2><p>The game is still being made, so some things may wobble. Put your bike on something that doesn't, fill a bottle, and stop if you feel unwell.</p><p class="go">${launch}</p></section>
       <footer><details><summary>Credits and map sources</summary>${CREDITS}</details></footer>

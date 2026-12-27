@@ -38,6 +38,14 @@ body { margin: 0; }
 .icon { display: block; margin-bottom: 0.5rem; font-size: 2rem; line-height: 1; }
 .steps { counter-reset: step; }
 .steps li::before { counter-increment: step; content: counter(step); display: grid; place-content: center; width: 2.1rem; height: 2.1rem; margin-bottom: 0.8rem; border-radius: 50%; background: var(--green); color: #0b1a14; font-weight: 800; }
+.limits { font-size: 0.92rem; }
+.works { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem; margin-top: 1.4rem; }
+.works > div { padding: 1.3rem; border: 1px solid var(--line); border-top: 4px solid var(--mark); border-radius: 1.2rem; background: var(--card); box-shadow: var(--raised); }
+.works .yes { --mark: #3ddc97; }
+.works .maybe { --mark: #ffc53d; }
+.works .no { --mark: #ff7a6b; }
+.works ul { display: grid; gap: 0.55rem; margin: 0.8rem 0 0; padding-left: 1.1rem; color: var(--soft); }
+.works li::marker { color: var(--mark); }
 .facts { max-width: 48rem; margin: 1rem 0 0; padding-left: 1.2rem; }
 .facts li + li { margin-top: 0.6rem; }
 .start footer { padding-top: 4rem; padding-bottom: 3rem; color: var(--soft); font-size: 0.85rem; }

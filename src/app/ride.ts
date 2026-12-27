@@ -6,6 +6,7 @@ import { SpeedCadenceSensor } from "../adapters/devices/speed-cadence-sensor.ts"
 import { LARGEST_FILE_BYTES, readGpx } from "../adapters/files/gpx.ts";
 import { LARGEST_WORKOUT_BYTES, readWorkoutFile } from "../adapters/files/workout-file.ts";
 import { countryAt, flagAt } from "../adapters/places/country.ts";
+import { writeFitRide } from "../adapters/files/fit-ride.ts";
 import { writeBackup } from "../adapters/storage/backup.ts";
 import { Riders } from "../adapters/storage/riders.ts";
 import { streetMapAround } from "../adapters/terrain/street-map.ts";
@@ -17,8 +18,10 @@ import { LoadControl } from "../core/load-control.ts";
 import { RecentAverage } from "../core/recent-average.ts";
 import { DEFAULT_HILL_FEEL, HillControl } from "../core/ride/hill-control.ts";
 import { sprintPower } from "../core/ride/posture.ts";
+import { RideRecorder, summaryOf } from "../core/ride/ride-recorder.ts";
 import { Ride } from "../core/ride/ride.ts";
 import { TargetControl } from "../core/ride/target-control.ts";
+import { toDegrees } from "../core/route/location.ts";
 import type { Route } from "../core/route/route.ts";
 import { RouteProblem, routeFromTrack } from "../core/route/track.ts";
 import type { Sensor, Trainer } from "../core/trainer.ts";
@@ -31,6 +34,7 @@ import { keepScreenOn } from "../ui/keep-screen-on.ts";
 import { askProfile } from "../ui/profile-form.ts";
 import { DEVICES, showRideControls, type DeviceKind } from "../ui/ride-controls.ts";
 import { showRouteMenu } from "../ui/route-menu.ts";
+import { rideFileName, showRideList } from "../ui/ride-list.ts";
 import { addPart, showRideScreen } from "../ui/ride-screen.ts";
 import { fileNameOf, saveFile } from "../ui/save-file.ts";
 import { SessionLog } from "../ui/session-log.ts";
@@ -44,6 +48,8 @@ import { Ground } from "../world/ground.ts";
 
 const LONGEST_FRAME_S = 1; // while the page is hidden nothing is drawn, and the ride waits
 const LOG_RIDE_EVERY_MS = 5000;
+const SAVE_RIDE_EVERY_MS = 10_000; // a crash loses no more than this
+const SHORTEST_RIDE_S = 10;
 
 const riders = new Riders(localStorage, sessionStorage);
 /** Riding also works if the browser does not allow saving. */
@@ -59,6 +65,7 @@ const { slot, profile, problem } = await findRider(riders);
 if (problem) log.add(`Not saved in this browser: ${problem}`);
 const store = riders.store(slot);
 const routeStore = riders.routes(slot);
+const rideStore = riders.rides(slot);
 /** The FTP can change during a ride, when a training program starts. */
 const riderNow = () => store.load() ?? profile;
 document.body.replaceChildren();
@@ -155,6 +162,32 @@ function prepare(trainer: Trainer) {
   return { trainer, load, hills, target };
 }
 
+const recorder = new RideRecorder();
+const recordedId = crypto.randomUUID();
+let recordedWorkout: string | undefined;
+let isPretendRide = false;
+let savedAt = -Infinity;
+let savedSamples = 0;
+let couldNotSave = false;
+/** The ride of this moment, also if the browser does not keep it. */
+const rideNow = () => recorder.samples.length < SHORTEST_RIDE_S ? undefined
+  : { id: recordedId, routeName: route.name, workoutName: recordedWorkout, isPretend: isPretendRide, summary: summaryOf(recorder.samples), fit: writeFitRide(recorder.samples) };
+/** Keeps the ride so far, in place of what was kept of it before. */
+const keepRide = async () => {
+  const { samples } = recorder;
+  if (samples.length < SHORTEST_RIDE_S || samples.length === savedSamples) return;
+  savedSamples = samples.length;
+  try {
+    await rideStore.save(rideNow()!);
+    couldNotSave = false;
+  } catch (error) {
+    savedSamples = 0;
+    if (!couldNotSave) log.add(`The ride could not be kept: ${error}`);
+    if (!couldNotSave) controls.setMessage("Your ride cannot be kept in this browser. You can still save it as a file under My rides, before you close this page.");
+    couldNotSave = true;
+  }
+};
+
 /** The training program that the rider is doing. */
 let program: { run: WorkoutRun; panel: ReturnType<typeof showWorkoutPanel> } | undefined;
 
@@ -235,6 +268,7 @@ const controls = showRideControls(document.body, { rider: riderNow, hillFeel, st
     location.reload();
   },
   setPaused: (isPaused) => {
+    void keepRide();
     ride.isPaused = isPaused;
     program?.run.wait();
     log.add(isPaused ? "Paused" : "Continued");
@@ -255,6 +289,7 @@ const controls = showRideControls(document.body, { rider: riderNow, hillFeel, st
   saveLog: () => log.save(),
   openRoutes: () => showAllRoutes(),
   openWorkouts: () => showWorkouts(),
+  openRides: () => void showRides(),
   openData: () => showData(),
 });
 const openRoutes = () => {
@@ -271,6 +306,7 @@ const stopProgram = () => {
 const startProgram = (workout: Workout, ftpW: number | undefined) => {
   stopProgram();
   const run = new WorkoutRun(workout, ftpW);
+  recordedWorkout = workout.name;
   program = { run, panel: showWorkoutPanel(document.querySelector<HTMLElement>(".effort")!, run, ftpW ?? store.loadFtp()) };
   ride.isEndless = true;
   log.add(`Training program: ${workout.steps.length} steps, ${run.durationS} s, FTP ${ftpW ?? "not needed, in"} W`);
@@ -324,6 +360,28 @@ const showAllRoutes = showRouteMenu(controls.routeMenu, [DEFAULT_ROUTE, ...FAMOU
   },
   isBusy,
 });
+const showRides = showRideList(controls.rideMenu, {
+  list: async () => {
+    const now = rideNow();
+    const kept = await rideStore.list().catch((error: unknown) => {
+      log.add(`Rides could not be read: ${error}`);
+      if (!now) throw error;
+      return [];
+    });
+    return [...(now ? [now] : []), ...kept.filter(({ id }) => id !== recordedId)];
+  },
+  currentId: recordedId,
+  save: (saved) => saveFile(rideFileName(saved), saved.fit, "application/vnd.ant.fit"),
+  remove: ({ id }) => rideStore.remove(id),
+});
+/** Tells the rider that it is done, and shows the ride with the button for its file. */
+const celebrate = async (message: string) => {
+  await keepRide();
+  controls.setMessage(couldNotSave ? `${message} Your ride cannot be kept in this browser, so save its file now.` : `${message} Your ride is saved.`);
+  if (recorder.samples.length < SHORTEST_RIDE_S) return;
+  void showRides(recordedId);
+  controls.show("rides");
+};
 const showData = showDataMenu(controls.dataMenu, {
   // Asks for the routes again, so that a problem is told to the rider and no routes are missing without a word.
   save: async () => {
@@ -336,7 +394,10 @@ const showData = showDataMenu(controls.dataMenu, {
 if (route.location && !ground) controls.setMessage("The real hills could not be loaded, so the land is made up. Check the internet connection and reload the page to try again.");
 const updateScreenLock = keepScreenOn(() => [current.trainer, ...Object.values(sensors ?? {})].some(({ state }) => state !== "disconnected"), (error) => log.add(`The screen may turn off: ${error}`));
 // May not complete while the page closes, so nothing relies on it.
-window.addEventListener("pagehide", () => current.load.release());
+window.addEventListener("pagehide", () => {
+  current.load.release();
+  void keepRide();
+});
 
 window.addEventListener("keydown", (event) => {
   if (pretend.state !== "connected" || event.target instanceof HTMLInputElement) return;
@@ -353,6 +414,7 @@ const shown = ({ state, name }: Sensor, note?: string) => ({ connection: state, 
 let previous = performance.now();
 let loggedAt = -Infinity;
 let hasStarted = false;
+let wasFinished = false;
 const frame = (now: number) => {
   const elapsedS = Math.min(LONGEST_FRAME_S, Math.max(0, (now - previous) / 1000));
   previous = now;
@@ -365,13 +427,31 @@ const frame = (now: number) => {
   rider.cadenceRpm = cadenceRpm ?? cadence.get(time);
   hasStarted ||= (rider.powerW ?? 0) > 0; // the clock starts with the first push
   if (hasStarted) ride.advance(elapsedS);
+  const heartRateBpm = heartRate.get(time);
+  if (hasStarted && !ride.isPaused && !wasFinished) {
+    const { east, north, height } = ride.roadAt(rider);
+    isPretendRide ||= pretend.state === "connected";
+    recorder.add({
+      timeS: time / 1000, distanceM: rider.riddenM, speedMps: rider.speedMps, heightM: height, ...(route.location && toDegrees(route.location, east, north)),
+      powerW: estimatedW === undefined ? rider.powerW : undefined, // a guess is not a measurement
+      cadenceRpm: rider.cadenceRpm, heartRateBpm,
+    });
+    if (now - savedAt >= SAVE_RIDE_EVERY_MS) {
+      savedAt = now;
+      void keepRide();
+    }
+  }
+  if (ride.isFinished && !wasFinished) {
+    wasFinished = true;
+    void celebrate("You made it to the finish. Well done!");
+  }
   if (program && !ride.isPaused && !hills.isReleased) {
     const { run } = program;
     // The trainer's own cadence, because that is what decides when it lets go.
     run.advance(elapsedS, { powerW: rider.powerW, cadenceRpm: cadence.get(time) ?? rider.cadenceRpm });
     if (run.isDone) {
       stopProgram();
-      controls.setMessage("Training program finished. Well done! The hills are back.");
+      void celebrate("Training program finished. Well done! The hills are back, and if you ride on, that is added to your ride.");
     }
   }
   const { gradientPercent } = ride.roadAt(rider);
@@ -391,7 +471,6 @@ const frame = (now: number) => {
     log.add(`Ride: ${rider.riddenM.toFixed(0)} m, ${(rider.speedMps * 3.6).toFixed(1)} km/h, road ${gradientPercent.toFixed(1)} %, trainer ${targetW === undefined ? `${hills.trainerPercent} %` : `target ${targetW} W`}, power ${rider.powerW?.toFixed(0) ?? "-"} W${estimatedW === undefined ? "" : " (estimated)"}`);
   }
   view.draw(ride.isPaused ? 0 : elapsedS);
-  const heartRateBpm = heartRate.get(time);
   updateScreen({ powerW: estimatedW ?? shownPower.get(time), heartRateBpm, isEstimated: estimatedW !== undefined });
   program?.panel.update({ powerW: estimatedW ?? shownPower.get(time), isPaused: ride.isPaused });
   const load = targetW !== undefined ? `holds ${targetW} W for your training program` : !hasHills ? "measures your power. You see the hills, but cannot feel them." : hills.isReleased ? "released, easy pedalling" : `hill on the trainer ${hills.trainerPercent.toFixed(1)} %`;

@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { isSavedRide, type SavedRide } from "../../core/ride/ride-recorder.ts";
+import { isRoute, type Route } from "../../core/route/route.ts";
 import { BrowserStorage } from "./browser-storage.ts";
-import { RouteStorage } from "./route-storage.ts";
+import { BrowserTable } from "./browser-table.ts";
 
 const DATA = "watt-fee.data";
 const DATABASE = "watt-fee";
+const RIDES = "watt-fee.rides";
 const CHOSEN = "watt-fee.rider";
 const ASK = "?";
 
@@ -64,13 +67,18 @@ export class Riders {
     return new BrowserStorage(this.storage, slot ? `${DATA}.${slot}` : DATA);
   }
 
-  routes(slot: string): RouteStorage {
-    return new RouteStorage(slot ? `${DATABASE}-${slot}` : DATABASE);
+  routes(slot: string): BrowserTable<Route> {
+    return new BrowserTable(slot ? `${DATABASE}-${slot}` : DATABASE, "routes", isRoute);
+  }
+
+  rides(slot: string): BrowserTable<SavedRide> {
+    return new BrowserTable(slot ? `${RIDES}.${slot}` : RIDES, "rides", isSavedRide);
   }
 
   /** Deletes everything of one rider. */
   async remove(slot: string): Promise<void> {
     await this.routes(slot).removeAll();
+    await this.rides(slot).removeAll();
     this.storage.removeItem(slot ? `${DATA}.${slot}` : DATA);
   }
 }

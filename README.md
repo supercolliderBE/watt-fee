@@ -37,6 +37,10 @@ Riding without a smart trainer is also possible, with a Bluetooth power meter, s
 
 Trainers that use the standard FTMS protocol should also work, but **none has been tested yet**. Still to check on a real one: how it reads resistance levels, which trainers do differently.
 
+## Your rides
+
+Every ride is recorded once per second, the same as the most detailed setting of Garmin devices, and kept in your browser. Menu, My rides saves it as a FIT file for Garmin Connect, Strava and other training websites. Estimated power is left out.
+
 ## Libraries
 
 Used in the app:
