@@ -4,6 +4,7 @@ import { HeartRateMonitor } from "../adapters/devices/heart-rate-monitor.ts";
 import { SimulatedTrainer } from "../adapters/devices/simulated-trainer.ts";
 import { SpeedCadenceSensor } from "../adapters/devices/speed-cadence-sensor.ts";
 import { LARGEST_FILE_BYTES, readGpx } from "../adapters/files/gpx.ts";
+import { countryAt } from "../adapters/places/country.ts";
 import { BrowserStorage } from "../adapters/storage/browser-storage.ts";
 import { RouteStorage } from "../adapters/storage/route-storage.ts";
 import { TerrainTiles } from "../adapters/terrain/terrain-tiles.ts";
@@ -206,6 +207,7 @@ showRouteMenu(controls.routeMenu, [FIRST_ROUTE], ownRoutes, route, {
   },
   save: (made) => routeStore.save(made),
   remove: ({ id }) => routeStore.remove(id),
+  countryOf: ({ location }) => location && countryAt(location.latitude, location.longitude),
   ride: ({ id }) => {
     trySaving(() => store.saveRouteId(id));
     location.reload();

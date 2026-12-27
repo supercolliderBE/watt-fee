@@ -110,6 +110,8 @@ div.choice { margin-top: 0.8rem; }
 .loading { position: fixed; inset: 0; display: grid; place-content: center; margin: 0; background: #d3e2ea; color: #22334d; font: 600 1.4rem system-ui, sans-serif; }
 #routes .message { color: var(--power); }
 #routes .message:empty { display: none; }
+.country > summary { font-weight: 600; }
+.country p { margin: 0; font-size: 0.85rem; }
 .name { display: grid; gap: 0.3rem; margin-top: 0.7rem; }
 .name input { padding: 0.4rem 0.6rem; border: 1px solid var(--line); border-radius: 0.5rem; background: rgb(255 255 255 / 10%); color: var(--text); font: inherit; }
 .heading { display: flex; align-items: center; gap: 0.8rem; }

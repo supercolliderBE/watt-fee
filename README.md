@@ -36,6 +36,7 @@ Trainers that use the standard FTMS protocol should also work, but **none has be
 Used in the app:
 
 - `three` (MIT licence): draws the 3D world.
+- `@rapideditor/country-coder` (ISC licence): knows the borders of countries, to group routes by country.
 
 Used for development only:
 
