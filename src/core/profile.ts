@@ -8,7 +8,6 @@ export interface RiderProfile {
   bikeKg: number;
 }
 
-export const DEFAULT_NAME = "Rider";
 export const LONGEST_NAME = 20;
 
 /** Wide limits, only to catch typing mistakes. */

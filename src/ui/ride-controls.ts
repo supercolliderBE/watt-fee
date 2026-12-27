@@ -32,12 +32,11 @@ export interface ControlsState {
 /** The buttons of a ride. Returns functions that update them and show a message. */
 export function showRideControls(root: HTMLElement, hillFeel: number, actions: Actions) {
   const panel = document.createElement("div");
-  panel.className = "card controls";
+  panel.className = "controls";
   panel.innerHTML = `
-    <div class="big"><button id="pause">Pause</button><button id="release">Release</button></div>
-    <p id="message" role="alert"></p>
-    <details open>
-      <summary>Settings</summary>
+    <div class="big"><button id="pause">Pause</button><button id="release">Release</button><button id="menu" aria-controls="settings">Menu</button></div>
+    <p id="message" class="card" role="alert"></p>
+    <div id="settings" class="card">
       <p id="state"></p>
       <div class="stack">
         <button id="connect" class="primary">Connect trainer</button>
@@ -52,7 +51,7 @@ export function showRideControls(root: HTMLElement, hillFeel: number, actions: A
         <button id="change-rider">Change name or weight</button>
         <button id="save-log">Save the log</button>
       </div>
-    </details>`;
+    </div>`;
   root.append(panel);
   const find = <T extends HTMLElement>(selector: string) => panel.querySelector<T>(selector)!;
   const [release, connect, pretend, disconnect] = ["#release", "#connect", "#pretend", "#disconnect"].map((id) => find<HTMLButtonElement>(id)) as
@@ -65,7 +64,14 @@ export function showRideControls(root: HTMLElement, hillFeel: number, actions: A
   let isReleased = false;
   let isPaused = false;
   let hadStarted = false;
-  const settings = find<HTMLDetailsElement>("details");
+  const settings = find("#settings");
+  const menu = find<HTMLButtonElement>("#menu");
+  const showSettings = (isOpen: boolean) => {
+    settings.hidden = !isOpen;
+    menu.setAttribute("aria-expanded", String(isOpen));
+  };
+  showSettings(true);
+  menu.addEventListener("click", () => showSettings(settings.hidden !== false));
   let previousDevices = "";
 
   feel.value = String(Math.round(hillFeel * 100));
@@ -86,7 +92,9 @@ export function showRideControls(root: HTMLElement, hillFeel: number, actions: A
     actions.connect!().catch((error: unknown) => setMessage(describeConnectError(error, NO_TRAINER_CHOSEN)));
   });
   pretend.addEventListener("click", () => {
-    setMessage("Up and down arrows: power. Left and right arrows: cadence.");
+    const hint = "Up and down arrows: power. Left and right arrows: cadence.";
+    setMessage(hint);
+    setTimeout(() => find("#message").textContent === hint && setMessage(""), 8000);
     void actions.pretend();
   });
   disconnect.addEventListener("click", () => {
@@ -115,8 +123,8 @@ export function showRideControls(root: HTMLElement, hillFeel: number, actions: A
       release.classList.toggle("primary", isReleased);
       // Out of the way when the ride starts, and back when a lost device must be connected again.
       const devices = `${connection === "connected"} ${strap?.connection === "connected"}`;
-      if (state.hasStarted && !hadStarted) settings.open = false;
-      else if (devices !== previousDevices && devices.includes("false") && previousDevices.includes("true")) settings.open = true;
+      if (state.hasStarted && !hadStarted) showSettings(false);
+      else if (devices !== previousDevices && devices.includes("false") && previousDevices.includes("true")) showSettings(true);
       hadStarted = state.hasStarted;
       previousDevices = devices;
       pause.disabled = !state.hasStarted;

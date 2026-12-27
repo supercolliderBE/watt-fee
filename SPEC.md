@@ -222,7 +222,7 @@ Stored on the rider's device and in their data folder. Everything is optional ex
 
 | Field | Used for | If missing |
 |---|---|---|
-| Username | Shown on screen and to others in group rides. Local only until reserved (1.11) | "Rider" |
+| Username | Shown on screen and to others in group rides. Local only until reserved (1.11) | Nothing shown; "Rider" in group rides |
 | Weight | Speed on climbs, watts per kg | Ask before the first ride |
 | Bike weight | Total mass | Ask, with 8 kg filled in |
 | Height | Better air resistance estimate | Standard value |
@@ -240,9 +240,9 @@ Stored on the rider's device and in their data folder. Everything is optional ex
 
 An original layout, readable from about 2 metres while pedalling hard.
 
-**Always visible:** power (3 second average), heart rate, cadence, speed, elapsed time, distance ridden and remaining, current gradient.
+**Always visible:** power (3 second average) as the main number, heart rate, cadence, speed, elapsed time, distance ridden, current gradient.
 
-**Route:** elevation profile with the rider's position, height gained and remaining, and distance to the top of the current climb.
+**Route:** a small elevation profile with the rider's position, and the distance to the top while on a climb. Lap, distance left, height gained and height left appear while paused, to keep the screen calm (the owner's choice).
 
 **During a workout:** current step, target against actual power, time left in the step, the next step, a bar showing progress through the whole plan, and controls to pause, skip, or raise and lower intensity.
 

@@ -11,27 +11,34 @@ export interface RideNumbers {
 }
 
 /** Shows the numbers of a ride over the 3D view. Returns a function that updates them. */
-export function showRideScreen(root: HTMLElement, ride: Ride, routeName: string, riderName: string): (numbers: RideNumbers) => void {
+export function showRideScreen(root: HTMLElement, ride: Ride, routeName: string, riderName: string | undefined): (numbers: RideNumbers) => void {
   document.title = DISPLAY_NAME;
-  const main = addPart(root, "card main");
-  addPart(main, "rider").textContent = riderName;
-  const power = addNumber(main, "W", { kind: "power" });
-  const heartRate = addNumber(main, "bpm", { kind: "heart" });
-  const cadence = addNumber(main, "rpm", { kind: "cadence" });
-  const speed = addNumber(main, "km/h");
-  const gradient = addNumber(main, "%");
+  const effort = addPart(root, "card effort");
+  if (riderName) addPart(effort, "rider").textContent = riderName;
+  const power = addNumber(effort, "W", { kind: "power" });
+  const body = addPart(effort, "body");
+  const heartRate = addNumber(body, "bpm", { kind: "heart" });
+  const cadence = addNumber(body, "rpm", { kind: "cadence" });
+
+  const top = addPart(root, "top");
+  const progress = addPart(top, "card progress");
+  const speed = addNumber(progress, "km/h");
+  const ridden = addNumber(progress, "km");
+  const time = addNumber(progress, "");
+  const note = addPart(top, "note");
 
   const bottom = addPart(root, "card route");
-  const row = addPart(bottom, "row");
-  const showLap = addNumber(row, "", { label: routeName });
-  const time = addNumber(row, "", { label: "Time" });
-  const ridden = addNumber(row, "km", { label: "Ridden" });
-  const left = addNumber(row, "km", { label: "Left in lap" });
-  const climbed = addNumber(row, "m", { label: "Climbed" });
-  const climbLeft = addNumber(row, "m", { label: "Climb left in lap" });
-  const toTop = addNumber(row, "m", { label: "To the top" });
-  const profile = addPart(bottom, "profile");
-  const note = addPart(root, "note");
+  // Only while paused, when there is time to read them.
+  const details = addPart(bottom, "details");
+  const showLap = addNumber(details, "", { label: routeName });
+  const left = addNumber(details, "km", { label: "Left in lap" });
+  const climbed = addNumber(details, "m", { label: "Climbed" });
+  const climbLeft = addNumber(details, "m", { label: "Climb left in lap" });
+  const strip = addPart(bottom, "strip");
+  const gradient = addNumber(strip, "%", { kind: "gradient" });
+  const profile = addPart(strip, "profile");
+  const climb = addPart(strip, "climb");
+  const toTop = addNumber(climb, "km", { label: "To the top" });
 
   const { road } = ride;
   const elevation = new Elevation(road);
@@ -52,7 +59,10 @@ export function showRideScreen(root: HTMLElement, ride: Ride, routeName: string,
     left(((road.lengthM - lapM) / 1000).toFixed(2));
     climbed(whole(gainedM));
     climbLeft(whole(lap * elevation.climbPerLapM - gainedM));
-    toTop(whole(elevation.toTopM(lapM)));
+    const toTopM = elevation.toTopM(lapM);
+    climb.style.visibility = toTopM === undefined ? "hidden" : ""; // keeps its place, so the graph does not jump
+    if (toTopM !== undefined) toTop((toTopM / 1000).toFixed(2));
+    details.hidden = !ride.isPaused;
     showPosition(lapM / road.lengthM);
     showLap(`Lap ${lap}`);
     note.hidden = hasStarted && !ride.isPaused;
@@ -81,7 +91,7 @@ function addNumber(parent: HTMLElement, unit: string, { label, kind = "" }: { la
   const item = addPart(parent, `number ${kind}`);
   if (label) addPart(item, "label").textContent = label;
   const value = addPart(item, "value", "span");
-  if (label) item.append(" ");
+  if (unit) item.append(" ");
   addPart(item, "unit", "span").textContent = unit;
   return (text) => {
     if (value.textContent !== text) value.textContent = text;
@@ -98,6 +108,8 @@ function drawProfile(parent: HTMLElement, heights: number[]): (part: number) => 
   const points = `0,100 ${line.join(" ")} 100,100`;
   parent.innerHTML = `
     <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+      <linearGradient id="ahead-shade" x2="0" y2="1"><stop offset="0" stop-color="#dfe8f5" stop-opacity="0.75" /><stop offset="1" stop-color="#8fa3bf" stop-opacity="0.25" /></linearGradient>
+      <linearGradient id="ridden-shade" x2="0" y2="1"><stop offset="0" stop-color="#7dffc4" /><stop offset="1" stop-color="#1c9c68" /></linearGradient>
       <clipPath id="ridden-part"><rect width="0" height="100" /></clipPath>
       <polygon points="${points}" class="ahead" />
       <polygon points="${points}" class="ridden" clip-path="url(#ridden-part)" />
