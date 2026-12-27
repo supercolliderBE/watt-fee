@@ -25,9 +25,9 @@ type LoadTile = (zoom: number, x: number, y: number) => Promise<Uint8Array | und
 export async function streetMapAround(
   location: RouteLocation, road: readonly { east: number; north: number }[], onProgress: (part: number) => void = () => {}, load: LoadTile = tileLoader(),
 ): Promise<{ buildings: Building[]; ways: Way[] }> {
-  const found: Building[] = [];
-  const ways: Way[] = [];
-  await inParallel(tilesAround(LEVEL, location, road), async ({ zoom, x, y }) => {
+  // The squares arrive in any order. They are put together in a fixed one, so that a route always gets the same world.
+  const squares = tilesAround(LEVEL, location, road).map((tile) => ({ tile, found: [] as Building[], ways: [] as Way[] }));
+  await inParallel(squares, async ({ tile: { zoom, x, y }, found, ways }) => {
     const file = await load(zoom, x, y);
     if (!file) return;
     const shapes = readShapes(file, ["building", "poi", "transportation", "waterway"]);
@@ -55,7 +55,7 @@ export async function streetMapAround(
       const nearest = here.reduce<(typeof here)[number] | undefined>((a, b) => (a && awayFrom(a) <= awayFrom(b) ? a : b), undefined);
       if (nearest && awayFrom(nearest) < CHURCH_WITHIN_M) nearest.building.isChurch = true;
     }
-    found.push(...here.map(({ building }) => building));
+    for (const { building } of here) found.push(building);
     for (const layer of ["transportation", "waterway"]) {
       for (const { tags, parts } of shapes.get(layer) ?? []) {
         const [kind, widthM] = layer === "waterway" ? (["water", WATERS[String(tags.class)]] as const) : (ROADS[String(tags.class)] ?? []);
@@ -65,7 +65,7 @@ export async function streetMapAround(
       }
     }
   }, onProgress);
-  return { buildings: found, ways };
+  return { buildings: squares.flatMap(({ found }) => found), ways: squares.flatMap(({ ways }) => ways) };
 }
 
 const middleOf = (points: Shape["parts"][number]) => ({

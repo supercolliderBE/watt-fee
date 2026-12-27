@@ -2,9 +2,12 @@
 
 type Flat = { east: number; north: number };
 
+/** One number for each block. Long routes look up millions of blocks, and making a text for each takes many times longer. */
+const keyOf = (column: number, row: number) => column * 2 ** 24 + row;
+
 /** Finds the parts of a road near a place, without looking at all of it. */
 export class RoadFinder {
-  private blocks = new Map<string, number[]>();
+  private blocks = new Map<number, number[]>();
   private places: readonly Flat[];
   private blockM: number;
 
@@ -12,7 +15,7 @@ export class RoadFinder {
     this.places = places;
     this.blockM = blockM;
     places.forEach(({ east, north }, i) => {
-      const key = `${Math.floor(east / blockM)} ${Math.floor(north / blockM)}`;
+      const key = keyOf(Math.floor(east / blockM), Math.floor(north / blockM));
       const block = this.blocks.get(key);
       if (block) block.push(i);
       else this.blocks.set(key, [i]);
@@ -24,7 +27,7 @@ export class RoadFinder {
     const found: number[] = [];
     const [first, last] = [Math.floor(south / this.blockM), Math.floor(north / this.blockM)];
     for (let c = Math.floor(west / this.blockM); c <= Math.floor(east / this.blockM); c++) {
-      for (let r = first; r <= last; r++) for (const i of this.blocks.get(`${c} ${r}`) ?? []) found.push(i);
+      for (let r = first; r <= last; r++) for (const i of this.blocks.get(keyOf(c, r)) ?? []) found.push(i);
     }
     return found.sort((a, b) => a - b);
   }
@@ -38,7 +41,7 @@ export class RoadFinder {
       if (ring > 0 && squared <= ((ring - 1) * this.blockM) ** 2) break;
       for (let c = -ring; c <= ring; c++) {
         for (let r = -ring; r <= ring; r += Math.abs(c) === ring ? 1 : 2 * ring) {
-          for (const i of this.blocks.get(`${column + c} ${row + r}`) ?? []) {
+          for (const i of this.blocks.get(keyOf(column + c, row + r)) ?? []) {
             const place = this.places[i]!;
             const away = (place.east - east) ** 2 + (place.north - north) ** 2;
             if (away < squared && isAllowed(i)) [best, squared] = [i, away];
