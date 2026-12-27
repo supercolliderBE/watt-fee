@@ -801,7 +801,7 @@ The route menu groups routes by the country they start in, found with borders th
 **Road surfaces** were added on the owner's request in December 2026, and are built, but the feeling is not yet checked on a real trainer. A road is tarmac, gravel or cobbles.
 
 - Where: a route can have a list `surfaces` in its segment (`src/core/route/surface.ts`), made from OpenStreetMap by the tools. A route without that list, such as an imported ride, gets gravel where the map of the land says "unpaved"; that map does not know cobbles. The French Grand Tour never gets gravel, because a race rides on paved roads.
-- Look and sound: `src/render/tarmac.ts`, no painted lines on gravel and cobbles, a small shake, a rumble and a crackle.
+- Look and sound: `src/render/tarmac.ts`, no painted lines on gravel and cobbles, a small shake, a rumble on cobbles, and separate knocking stones on gravel (the first version sounded like static to the owner).
 - Speed: gravel and cobbles roll slower (Crr 0.008 and 0.0065, tarmac 0.004), with or without a trainer.
 - Feeling (`src/core/ride/road-feel.ts`): only on a Tacx Neo, with FE-C page 0xFC on the connection that is already used. The message is not official; it is known from the open project pycycling (MIT). It never goes to other trainers. "Road feel" in the menu sets how strong, and 0 is off. The most is 40 % of what the trainer can do, because 50 % is said to feel intense and 100 % may damage it. It is off while a training program or anything else holds a target power, on Release, Pause, a hidden page, standing still, and when the trainer is disconnected.
 

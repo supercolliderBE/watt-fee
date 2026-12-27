@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { birdSong } from "../src/adapters/sound/bird-song.ts";
 import type { Cover } from "../src/core/route/location.ts";
 import { rideSounds } from "../src/core/ride/ride-sounds.ts";
+import { gravelSound } from "../src/adapters/sound/gravel.ts";
 import type { Surface } from "../src/core/route/surface.ts";
 import { Road } from "../src/core/route/route.ts";
 import { World } from "../src/world/generate.ts";
@@ -61,4 +62,13 @@ test("bird songs are short, and can be heard by people", () => {
       for (const hz of [fromHz, toHz]) expect(hz > 400 && hz < 8000, String(hz)).toBe(true);
     }
   }
+});
+
+test("gravel is separate stones, not a hiss, and repeats without a click", () => {
+  const sound = gravelSound(24000, 2, randomNumbers(3));
+  const power = (from: number, to: number) => sound.slice(from, to).reduce((sum, value) => sum + value ** 2, 0) / (to - from);
+  const loudest = sound.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+  expect(loudest / Math.sqrt(power(0, sound.length))).toBeGreaterThan(5); // a hiss stays below about 4
+  expect(loudest).toBeLessThan(2);
+  expect(Math.abs(sound[0]! - sound.at(-1)!)).toBeLessThan(0.1);
 });
