@@ -93,9 +93,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 .big button { min-height: 3.4rem; padding: 0.3rem; font-size: 1.15rem; border-radius: 0.9rem; }
 .big button { box-shadow: var(--raised); }
 .big button:not(.primary) { background: var(--card); }
-#settings, #message { position: static; margin-top: 0.6rem; padding: 0.8rem; }
-#settings { max-height: 70vh; overflow-y: auto; }
+#settings, #devices, #message { position: static; margin-top: 0.6rem; padding: 0.8rem; }
+#settings, #devices { max-height: 70vh; overflow-y: auto; }
 #settings > :first-child { margin-top: 0; }
+.heading { display: flex; align-items: center; gap: 0.8rem; }
 button.primary { background: var(--green); border-color: transparent; color: #0b1a14; }
 .stack { display: grid; gap: 0.5rem; margin-top: 0.8rem; }
 .device { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; color: var(--soft); }

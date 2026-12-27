@@ -75,7 +75,7 @@ function prepare(trainer: Trainer) {
       shownPower.clear();
       cadence.clear();
     }
-    if (state === "reconnecting") controls.setMessage("The connection was lost. Click Connect trainer or power meter and choose it again. The page also keeps trying by itself for 2 minutes.");
+    if (state === "reconnecting") controls.setMessage("The connection was lost. Under Devices, click Connect trainer or power meter and choose it again. The page also keeps trying by itself for 2 minutes.");
     else if (state === "connected" && previousState === "reconnecting") controls.setMessage("Reconnected.");
     else if (state === "disconnected" && previousState === "reconnecting") controls.setMessage("Not reconnected. Check that it is awake and Bluetooth is on, then connect again.");
     previousState = state;

@@ -45,12 +45,12 @@ export function showRideControls(
   panel.innerHTML = `
     <div class="big"><button id="pause">Pause</button><button id="release">Release</button><button id="menu" aria-controls="settings">Menu</button></div>
     <p id="message" class="card" role="alert"></p>
-    <div id="settings" class="card">
+    <div id="devices" class="card" hidden>
+      <div class="heading"><button id="back">‹ Back</button><b>Devices</b></div>
       <div class="stack">
         ${KINDS.map((kind) => `
         <button id="connect-${kind}">Connect ${DEVICES[kind]}</button>
         <div id="device-${kind}" class="device"><span></span><button aria-label="Disconnect ${DEVICES[kind]}">Disconnect</button></div>`).join("")}
-        <button id="pretend">Try without any sensors</button>
       </div>
       <details>
         <summary>Which ones do I need?</summary>
@@ -61,6 +61,12 @@ export function showRideControls(
           <li><b>Heart rate</b> is always optional: a strap, armband or watch.</li>
         </ul>
       </details>
+    </div>
+    <div id="settings" class="card">
+      <div class="stack">
+        <button id="open-devices"></button>
+        <button id="pretend">Try without any sensors</button>
+      </div>
       <p id="feel-part"><label class="slider">Hill feel <input id="feel" type="range" min="0" max="100" step="10" /> <span id="feel-value"></span></label></p>
       <p id="steady-part"><label class="slider"><span>Your power at <span id="steady-at"></span></span> <input id="steady" type="range" min="${start.steadyPower.min}" max="${start.steadyPower.max}" step="10" /> <span id="steady-value"></span></label></p>
       <div class="stack">
@@ -77,21 +83,33 @@ export function showRideControls(
   let isPaused = false;
   let hadStarted = false;
   const settings = find("#settings");
-  const showSettings = (isOpen: boolean) => {
-    settings.hidden = !isOpen;
-    menu.setAttribute("aria-expanded", String(isOpen));
+  const deviceMenu = find("#devices");
+  const openDevices = button("#open-devices");
+  /** Shows one of the two menus, or none. */
+  const show = (open: "settings" | "devices" | undefined) => {
+    settings.hidden = open !== "settings";
+    deviceMenu.hidden = open !== "devices";
+    menu.setAttribute("aria-expanded", String(open !== undefined));
   };
-  showSettings(true);
-  menu.addEventListener("click", () => showSettings(settings.hidden !== false));
+  show("settings");
+  menu.addEventListener("click", () => show(settings.hidden && deviceMenu.hidden ? "settings" : undefined));
+  openDevices.addEventListener("click", () => {
+    show("devices");
+    button("#back").focus();
+  });
+  button("#back").addEventListener("click", () => {
+    show("settings");
+    openDevices.focus();
+  });
   let connectedBefore: DeviceKind[] = [];
 
   const slider = (id: string, value: number, unit: string, onChange: (value: number) => void) => {
     const input = find<HTMLInputElement>(id);
-    const show = () => (find(`${id}-value`).textContent = `${input.value} ${unit}`);
+    const showValue = () => (find(`${id}-value`).textContent = `${input.value} ${unit}`);
     input.value = String(value);
-    show();
+    showValue();
     input.addEventListener("input", () => {
-      show();
+      showValue();
       onChange(input.valueAsNumber);
     });
   };
@@ -139,8 +157,11 @@ export function showRideControls(
 
       // Out of the way when the ride starts, and back when a lost device must be connected again.
       const connected = KINDS.filter((kind) => devices[kind].connection === "connected");
-      if (hasStarted && !hadStarted) showSettings(false);
-      else if (connectedBefore.some((kind) => !connected.includes(kind))) showSettings(true);
+      if (hasStarted && !hadStarted) show(undefined);
+      else if (connectedBefore.some((kind) => !connected.includes(kind))) show("devices");
+      const count = connected.length === 0 ? "Connect devices" : connected.length === 1 ? "1 device connected" : `${connected.length} devices connected`;
+      if (openDevices.textContent !== count) openDevices.textContent = count;
+      openDevices.classList.toggle("primary", connected.length === 0);
       hadStarted = hasStarted;
       connectedBefore = connected;
 

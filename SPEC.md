@@ -523,7 +523,7 @@ Steps 8 and 9 may swap or wait if the strap or the KICKR is not available. Waiti
 2. Tacx FE-C over Bluetooth
 3. Cycling power only: show data, and say clearly that control is unavailable
 
-**Without a smart trainer.** The ride page has four connect buttons: trainer or power meter, speed sensor, cadence sensor, and heart rate. Each is optional and they can be combined. A separate cadence sensor goes before the trainer's own cadence. Without anything that measures power, power is estimated from the wheel's speed, or from cadence alone, which cannot notice gears. The rider sets what 30 km/h or 90 rpm takes them, the ride screen then shows "W est.", and measured power always wins. Estimated power must stay recognisable in recordings, sharing and group rides.
+**Without a smart trainer.** The ride page has four connect buttons, in a menu behind **Connect devices**: trainer or power meter, speed sensor, cadence sensor, and heart rate. Each is optional and they can be combined. A separate cadence sensor goes before the trainer's own cadence. Without anything that measures power, power is estimated from the wheel's speed, or from cadence alone, which cannot notice gears. The rider sets what 30 km/h or 90 rpm takes them, the ride screen then shows "W est.", and measured power always wins. Estimated power must stay recognisable in recordings, sharing and group rides.
 
 Let the rider override the choice in the device screen, and remember it for that device.
 
