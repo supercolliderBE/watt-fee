@@ -17,7 +17,8 @@ The game needs the browser to pass on Bluetooth. Chrome, Edge and Opera do; Fire
 
 - [ ] Try Opera, Brave and Vivaldi, which are related to Chrome, and list those that work on the start page
 - [ ] Try Firefox with the add-on WebBT, which also needs a small helper program
-- [ ] Make sure that everything except the sensors works in Firefox and Safari: looking around, routes, profiles, My rides
+- [x] Make sure that everything except the sensors works in Safari: looking around, routes, profiles, My rides (Safari 26.6 on a Mac)
+- [ ] The same in Firefox
 - [ ] A desktop app for Mac and Windows (Milestone 5). It needs no browser at all, so it is the real answer for everybody else
 - [ ] An app for iPad and iPhone, after the desktop app. It needs a paid Apple developer account
 

@@ -27,6 +27,7 @@ const NEEDS = [
 const WORKS: { title: string; className: string; items: string[] }[] = [
   { title: "Tested", className: "yes", items: [
     "Chrome on a Mac",
+    "Safari on a Mac, but only to look around without a trainer",
     "Tacx Neo 2T smart trainer, with firmware 2.7.0",
     "Garmin HRM200 heart rate strap",
   ] },
@@ -39,7 +40,7 @@ const WORKS: { title: string; className: string; items: string[] }[] = [
   ] },
   { title: "Does not work", className: "no", items: [
     "iPad and iPhone, in any browser, also Chrome. Apple does not let web pages use Bluetooth",
-    "Safari and Firefox, on any computer",
+    "A trainer or sensors in Safari or Firefox, on any computer. They do not let web pages use Bluetooth",
     "Sensors with only ANT+, and trainers without Bluetooth",
     "A trainer that another app is using. Close Zwift and the like first",
     "Riding without internet: the game and its maps come from there",
@@ -54,6 +55,7 @@ const PRIVACY = [
   "Each ride is recorded in this browser. Only you decide whether to save it as a file and give it to Garmin, Strava or anyone else.",
   "Like any website, the one that this page comes from can see your internet address.",
   "Going to another computer? Save your profile to a file under Menu, Profiles, and load it there.",
+  "Safari throws away what a page has saved if you do not use that page for a week. So if you ride around in Safari, save your profile to a file.",
   "You can remove your profile at any time under Change rider. Clearing the browser's data removes it too, so save a file first if you want to keep it.",
 ];
 
@@ -88,7 +90,7 @@ export function showStart(root: HTMLElement, game: string, hasBluetooth: boolean
           <div class="promise"><h2>Private from the first pedal stroke</h2><ul>${pairs(PROMISES)}</ul><a href="#privacy">What happens with my data?</a></div>
           <p class="go">${launch}<a href="#how">How does it work?</a></p>
           <p class="limits">For Chrome or Edge on a computer. <b>Not for iPad or iPhone.</b> This is an early test version. <a href="#works">See what works</a></p>
-          ${hasBluetooth ? "" : `<p class="note">This browser cannot connect to trainers and sensors. Open this page in Chrome or Edge on a computer. You can still look around here.</p>`}
+          ${hasBluetooth ? "" : `<p class="note">This browser cannot connect to trainers and sensors. For a real ride, open this page in Chrome or Edge on a computer. You can still look around here: launch the game and click <b>Try without any sensors</b>.</p>`}
         </div>
       </header>
       <section><h2>What you can do</h2><ul class="cards">${cards(POSSIBLE)}</ul></section>

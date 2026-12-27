@@ -68,6 +68,7 @@ export function showRideControls(
     <p id="message" class="card" role="alert"></p>
     <div id="devices" class="card" hidden>
       <div class="heading"><button id="back">‹ Back</button><b>Sensors</b></div>
+      <p id="no-bluetooth"><b>This browser cannot connect to sensors.</b> Safari and Firefox do not let web pages use Bluetooth. Open this page in Chrome or Edge on a computer to ride with your trainer. Everything else works here too.</p>
       <div class="stack">
         ${KINDS.map((kind) => `
         <button id="connect-${kind}">Connect ${DEVICES[kind]}</button>
@@ -196,7 +197,9 @@ export function showRideControls(
     if (isReleased) actions.resume();
     else actions.release();
   });
-  if (!actions.connect) setMessage("This browser cannot use Bluetooth. Open this page in Chrome or Edge on a computer.");
+  // Without Bluetooth there is still a lot to see, so the menu leads there.
+  find("#no-bluetooth").hidden = actions.connect !== undefined;
+  pretend.classList.toggle("primary", !actions.connect);
   for (const kind of KINDS) {
     button(`#connect-${kind}`).addEventListener("click", () => {
       setMessage("");
@@ -245,15 +248,14 @@ export function showRideControls(
       else if (connectedBefore.some((kind) => !connected.includes(kind))) show("devices");
       const count = connected.length === 0 ? "Connect sensors" : connected.length === 1 ? "1 sensor connected" : `${connected.length} sensors connected`;
       if (openDevices.textContent !== count) openDevices.textContent = count;
-      openDevices.classList.toggle("primary", connected.length === 0);
+      openDevices.classList.toggle("primary", connected.length === 0 && actions.connect !== undefined);
       hadStarted = hasStarted;
       connectedBefore = connected;
 
       for (const kind of KINDS) {
         const { connection, name, note } = devices[kind];
         const connect = button(`#connect-${kind}`);
-        connect.hidden = !(connection === "disconnected" || connection === "reconnecting");
-        connect.disabled = !actions.connect;
+        connect.hidden = !actions.connect || !(connection === "disconnected" || connection === "reconnecting");
         connect.classList.toggle("primary", kind === "main" && connected.length === 0);
         const row = find(`#device-${kind}`);
         row.hidden = connection === "disconnected";
