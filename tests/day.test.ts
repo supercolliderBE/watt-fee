@@ -23,7 +23,7 @@ test("light and sky never jump, in a whole day and into the next", () => {
     for (const name of ["haze", "middle", "high", "glow", "above", "below"] as const) {
       for (const part of ["r", "g", "b"] as const) expect(Math.abs(now[name][part] - before[name][part])).toBeLessThan(0.02);
     }
-    for (const name of ["lightPower", "aroundPower", "glowPower", "night"] as const) expect(Math.abs(now[name] - before[name])).toBeLessThan(0.04);
+    for (const name of ["lightPower", "aroundPower", "glowPower", "night", "lamps"] as const) expect(Math.abs(now[name] - before[name])).toBeLessThan(0.04);
     // The light goes from the sun to the moon while neither shines.
     if (now.from.angleTo(before.from) > 0.02) expect(Math.max(now.lightPower, before.lightPower)).toBeLessThan(0.03);
     expect(now.from.y).toBeGreaterThan(0.05);
@@ -33,6 +33,7 @@ test("light and sky never jump, in a whole day and into the next", () => {
 test("other times stay as they are, and the sun goes there the short way", () => {
   expect(sunAt("night", 0)).toEqual(sunAt("night", 5000));
   expect(daylightAt(sunAt("night", 0)).night).toBe(1);
+  expect((["day", "sunset", "night"] as const).map((time) => daylightAt(sunAt(time, 0)).lamps)).toEqual([0, expect.closeTo(0.4, 0), 1]);
   expect([birdsAwake(sunAt("day", 0)), birdsAwake(sunAt("night", 0))]).toEqual([1, 0]);
   expect(sunBetween({ up: 0, towards: 350 }, { up: 10, towards: 10 }, 0.5)).toEqual({ up: 5, towards: 360 });
 });

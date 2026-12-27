@@ -5,6 +5,7 @@ import {
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { TreatKind } from "../world/roadside.ts";
+import { lampLit } from "./lamps.ts";
 import { picture, write } from "./picture.ts";
 
 // Giant snacks with eyes. They are made about 1 high, with the front along z, and then made larger.
@@ -14,7 +15,7 @@ type Spot = [x: number, y: number, z: number];
 const paints = new Map<number, MeshLambertMaterial>();
 /** The same material for the same colour, for all snacks. */
 function paint(color: number): MeshLambertMaterial {
-  const made = paints.get(color) ?? new MeshLambertMaterial({ color, side: DoubleSide });
+  const made = paints.get(color) ?? lampLit(new MeshLambertMaterial({ color, side: DoubleSide }));
   paints.set(color, made);
   return made;
 }

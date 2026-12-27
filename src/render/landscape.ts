@@ -8,6 +8,7 @@ import { CELL_M, TILE_CELLS, TILE_M, TILE_ROW, type Land, type LandTile } from "
 import { surfaceAt } from "../core/route/surface.ts";
 import { positivePart, without, type Flat } from "../world/shapes.ts";
 import { Crowd, makeSpots, type Spots, type View } from "./crowd.ts";
+import { lampLit } from "./lamps.ts";
 import { isWater, landColor } from "./land-color.ts";
 import { bushShape, flowerShape, rockShape, treeShape, tuftShape, twigTexture } from "./plants.ts";
 import { roadMeshes, roadsideMaterial } from "./road-mesh.ts";
@@ -103,7 +104,7 @@ export class Landscape {
       new Crowd(this.group, bushShape(false, 21), leaves, NEAR_M, 500),
       new Crowd(this.group, bushShape(false, 21), unseen, 0, NEAR_M, casts),
     ]);
-    const stone = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const stone = lampLit(new MeshLambertMaterial({ vertexColors: true, flatShading: true }));
     for (const form of [0, 1, 2]) this.crowds.set(`rock${form}`, [new Crowd(this.group, rockShape(31 + form), stone, 0, 500, { casts: true, receives: true })]);
 
     // Small plants grow out of the ground as the rider comes closer, and move in the wind.
@@ -115,9 +116,9 @@ export class Landscape {
         transformed *= 1.0 - smoothstep(0.55, 1.0, distance(cameraPosition.xz, stands) / ${GRASS_M.toFixed(1)});
         transformed.x += 0.16 * position.y * position.y * sin(time * 1.7 + stands.x * 0.35 + stands.y * 0.2);`,
     };
-    const blades = extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { time: this.time }, small,
-      { common: MEADOW, color_fragment: "diffuseColor.rgb = meadow(diffuseColor.rgb, vPlace);", normal_fragment_begin: SOFT_LIGHT });
-    const petals = extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { time: this.time }, small, { normal_fragment_begin: SOFT_LIGHT });
+    const blades = lampLit(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { time: this.time }, small,
+      { common: MEADOW, color_fragment: "diffuseColor.rgb = meadow(diffuseColor.rgb, vPlace);", normal_fragment_begin: SOFT_LIGHT }));
+    const petals = lampLit(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { time: this.time }, small, { normal_fragment_begin: SOFT_LIGHT }));
     this.crowds.set("tuft", [new Crowd(this.group, tuftShape(), blades, 0, GRASS_M, { receives: true })]);
     for (const kind of ["daisy", "buttercup", "poppy", "bellflower"] as const) {
       this.crowds.set(kind, [new Crowd(this.group, flowerShape(kind), petals, 0, GRASS_M, { receives: true })]);
@@ -364,7 +365,7 @@ function cutOut({ corners: hole, topM }: Hole, corner: Flat, positions: number[]
  * is water: dark from above, and the colour of the sky when seen from low.
  */
 export function landMaterial(grain: Texture, time: IUniform<number>): MeshLambertMaterial {
-  return extend(new MeshLambertMaterial({ vertexColors: true }), { grain: { value: grain }, time, sky: { value: new Color(0xa9cbe2) } }, {
+  return lampLit(extend(new MeshLambertMaterial({ vertexColors: true }), { grain: { value: grain }, time, sky: { value: new Color(0xa9cbe2) } }, {
     common: "attribute float water;\nvarying float vWater;\nvarying vec3 vAway;\nvarying vec2 vPlace;",
     begin_vertex: "vPlace = vec2(position.x + modelMatrix[3].x, -position.z - modelMatrix[3].z);\nvWater = water;\nvAway = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition;",
   }, {
@@ -384,5 +385,5 @@ export function landMaterial(grain: Texture, time: IUniform<number>): MeshLamber
         vec3 surface = mix(vec3(0.035, 0.13, 0.19), sky, clamp(0.12 + 0.75 * low + 0.09 * waves, 0.0, 1.0));
         diffuseColor.rgb = mix(diffuseColor.rgb, surface * 0.8, wet);
       }`,
-  });
+  }));
 }

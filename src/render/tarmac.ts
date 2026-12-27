@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { DoubleSide, MeshLambertMaterial, type Texture } from "three";
+import { lampLit } from "./lamps.ts";
 import { extend, SPOTS } from "./shading.ts";
 
 /**
@@ -9,13 +10,13 @@ import { extend, SPOTS } from "./shading.ts";
  * of it is gravel, and cobbles, and metres along the road again, counted from close by because small stones need exact numbers.
  */
 export function tarmacMaterial(widthM: number, lengthM: number, grain: Texture): MeshLambertMaterial {
-  return extend(new MeshLambertMaterial({ side: DoubleSide }), { grain: { value: grain } }, {
+  return lampLit(extend(new MeshLambertMaterial({ side: DoubleSide }), { grain: { value: grain } }, {
     common: "attribute vec2 road;\nattribute vec3 surface;\nvarying vec2 vRoad;\nvarying vec3 vSurface;",
     begin_vertex: "vRoad = road;\nvSurface = surface;",
   }, {
     common: SURFACE,
     map_fragment: `diffuseColor.rgb = surfaceOf(vRoad, vSurface, ${(widthM / 2).toFixed(2)}, ${lengthM.toFixed(1)});`,
-  });
+  }));
 }
 
 const SURFACE = /* glsl */ `

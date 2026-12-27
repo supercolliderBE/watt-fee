@@ -5,6 +5,7 @@ import { CELL_M } from "../world/land.ts";
 import { alongLand, type Flat } from "../world/shapes.ts";
 import type { Span } from "../world/spans.ts";
 import { Ways, type PlacedWay } from "../world/ways.ts";
+import { lampLit } from "./lamps.ts";
 import { DECK_M, PARAPET, TUBE, TUNNEL_HALF_M, TUNNEL_HIGH_M } from "./road-mesh.ts";
 import { Faces, PLAIN, STONES } from "./roadside.ts";
 import { extend, SPOTS } from "./shading.ts";
@@ -84,7 +85,7 @@ export function wayMeshes(world: World, stretch: number, origin: Flat, dry: Mate
  * 1 for a track and 2 for a street.
  */
 export function wayMaterial(grain: Texture): MeshLambertMaterial {
-  return extend(new MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false }), { grain: { value: grain } }, {
+  return lampLit(extend(new MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false }), { grain: { value: grain } }, {
     common: "attribute vec4 way;\nvarying vec4 vWay;\nvarying vec2 vPlace;",
     begin_vertex: "vWay = way;\nvPlace = vec2(position.x + modelMatrix[3].x, -position.z - modelMatrix[3].z);",
   }, {
@@ -104,7 +105,7 @@ export function wayMaterial(grain: Texture): MeshLambertMaterial {
       diffuseColor.a = smoothstep(-0.1 - soft, 0.12 + soft, inside);
       if (vWay.w > 0.5 && !isStreet) diffuseColor.a *= 1.0 - 0.75 * (1.0 - smoothstep(0.2, 0.5, abs(vWay.x) + ragged));
       diffuseColor.a *= smoothstep(0.1, 0.7, vWay.z + 0.25 * spots(vPlace * 0.9));`,
-  });
+  }));
 }
 
 /** Both sides of a way. */

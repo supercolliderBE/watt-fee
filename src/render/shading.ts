@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, RepeatWrapping, type IUniform, type Material } from "three";
+import { type Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, RepeatWrapping, type IUniform, type Material } from "three";
 
 const GRAIN_PIXELS = 1024;
 
@@ -16,6 +16,9 @@ export function extend<M extends Material>(material: M, uniforms: Record<string,
   material.customProgramCacheKey = () => JSON.stringify([vertex, fragment]);
   return material;
 }
+
+/** A color, written in the language of the graphics card. */
+export const glsl = ({ r, g, b }: Color) => `vec3(${[r, g, b].map((part) => part.toFixed(4)).join(", ")})`;
 
 /** Variation that never repeats, for use on the graphics card. */
 export const SPOTS = /* glsl */ `

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { CanvasTexture, MeshLambertMaterial, SRGBColorSpace } from "three";
+import { lampLit } from "./lamps.ts";
 
 const FONT = "800 100px system-ui, sans-serif";
 
@@ -14,7 +15,7 @@ export function picture(width: number, height: number, draw: (pen: CanvasRenderi
   const map = new CanvasTexture(canvas);
   map.colorSpace = SRGBColorSpace;
   map.anisotropy = 8;
-  return new MeshLambertMaterial({ map });
+  return lampLit(new MeshLambertMaterial({ map }));
 }
 
 export function write(pen: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, color: string, widest?: number): void {

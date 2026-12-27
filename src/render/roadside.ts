@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   BoxGeometry, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Mesh,
-  FrontSide, MeshLambertMaterial, Object3D, PlaneGeometry, TubeGeometry, Vector3, type Side,
+  FrontSide, MeshLambertMaterial, Object3D, PlaneGeometry, TubeGeometry, Vector3, type IUniform, type Side,
 } from "three";
 import { HOUSE_SIZES, type Post, type Roadside, type Sign } from "../world/roadside.ts";
+import { lampLit } from "./lamps.ts";
 import { picture, write } from "./picture.ts";
 import { extend, randomNumbers, SPOTS } from "./shading.ts";
 import { treatModel } from "./treats.ts";
@@ -18,7 +19,7 @@ const DARK = "#1c2733";
 /** Draws everything people have built beside the road. */
 export class RoadsideModels {
   private walls = builtMaterial();
-  private wood = new MeshLambertMaterial();
+  private wood = lampLit(new MeshLambertMaterial());
   private roadWidthM: number;
   private routeName: string;
 
@@ -62,7 +63,7 @@ function archModel(roadWidthM: number, title: string, routeName: string): Group 
   const [teal, yellow] = [new Color(TEAL), new Color(YELLOW)];
   const colors = Array.from({ length: places.count }, (_, i) => (Math.abs(places.getY(i) - 1.9) < 0.35 ? yellow : teal).toArray());
   tube.setAttribute("color", new Float32BufferAttribute(colors.flat(), 3));
-  group.add(new Mesh(tube, new MeshLambertMaterial({ vertexColors: true })));
+  group.add(new Mesh(tube, lampLit(new MeshLambertMaterial({ vertexColors: true }))));
 
   const text = picture(1536, 256, (pen) => {
     pen.fillStyle = DARK;
@@ -71,7 +72,7 @@ function archModel(roadWidthM: number, title: string, routeName: string): Group 
     write(pen, title, 768, 104, 132, "#ffffff");
     write(pen, routeName, 768, 208, 62, YELLOW, 1180);
   });
-  const plain = new MeshLambertMaterial({ color: DARK });
+  const plain = lampLit(new MeshLambertMaterial({ color: DARK }));
   const banner = new Mesh(new BoxGeometry(1.06, 1.25, 7.5), [text, text, plain, plain, plain, plain]);
   banner.position.y = top - 0.4;
   const line = new Mesh(new PlaneGeometry(roadWidthM - 0.8, 0.8).rotateX(-Math.PI / 2).rotateY(Math.PI / 2), picture(1024, 128, (pen) => checks(pen, 0, 0, 64, 16, 2)));
@@ -105,7 +106,7 @@ function signModel(sign: Sign): Group {
       for (const [x, y] of corners) pen.lineTo(x * w, y * h);
       pen.fill();
     };
-    if (sign.kind === "distance") write(pen, `${sign.km} km`, w / 2, h * 0.53, 104, ink);
+    if (sign.kind === "distance") write(pen, `${sign.km} km`, w / 2, h * 0.53, 104, ink, w * 0.84);
     else if (sign.kind === "climb") {
       form([[0.1, 0.46], [0.9, 0.46], [0.9, 0.12]]);
       write(pen, `${(sign.lengthM / 1000).toFixed(1)} km`, w / 2, h * 0.61, 84, ink);
@@ -122,7 +123,7 @@ function signModel(sign: Sign): Group {
     }
   });
   const group = new Group();
-  const metal = new MeshLambertMaterial({ color: 0x9aa1a6 });
+  const metal = lampLit(new MeshLambertMaterial({ color: 0x9aa1a6 }));
   const middle = sign.kind === "bend" ? 1.35 : 1.6 + height / 2;
   const board = new Mesh(new BoxGeometry(0.04, height, width), [metal, front, metal, metal, metal, metal]);
   board.position.y = middle;
@@ -219,7 +220,7 @@ vec3 wall(vec3 color, vec2 q, float kind, inout float relief) {
 }
 
 // A window in each column on each floor, and here and there a door. \`on\` counts columns across, and metres up.
-vec3 openings(vec3 color, vec2 on, inout float relief) {
+vec3 openings(vec3 color, vec2 on, inout float relief, inout vec3 lamp) {
   float floorAt = floor(on.y / ${FLOOR_M.toFixed(1)});
   vec2 cell = vec2(floor(on.x), floorAt);
   vec2 p = vec2((fract(on.x) - 0.5) * ${COLUMN_M_GLSL}, on.y - floorAt * ${FLOOR_M.toFixed(1)});
@@ -262,6 +263,10 @@ vec3 openings(vec3 color, vec2 on, inout float relief) {
     // Rooms are dark, some have curtains, and the sky shows in the glass.
     vec3 glass = mix(vec3(0.02, 0.03, 0.04), vec3(0.2, 0.29, 0.37), clamp(0.3 + 0.45 * up + 0.35 * spots(vec2(p.x * 1.3 + some * 40.0, up * 0.8)), 0.0, 0.8));
     float curtain = chance(cell + 31.0) > 0.45 ? smoothstep(0.2, 0.26, side + 0.05 * up) : 0.0;
+    // At dusk the lamps go on one by one, in a bit more than half of the rooms.
+    float turn = 0.05 + 1.55 * chance(cell + 77.0);
+    vec3 warm = mix(vec3(1.0, 0.56, 0.2), vec3(1.0, 0.78, 0.46), chance(cell + 12.0));
+    lamp = warm * smoothstep(turn, turn + 0.05, lit) * (0.75 + 0.3 * up - 0.4 * curtain) * shade;
     return mix(glass, vec3(0.42, 0.4, 0.36) * (0.85 + 0.15 * sin(p.x * 60.0)), 0.6 * curtain) * shade;
   }
   if (hasShutters && side > 0.52 && side < 0.98 && abs(up) < 0.67) {
@@ -280,19 +285,23 @@ vec3 openings(vec3 color, vec2 on, inout float relief) {
 }
 `;
 
+/** How many lamps are on behind the windows, from 0 to 1. The same for all buildings. */
+export const LIT: IUniform<number> = { value: 0 };
+
 /** For things with stones, planks or tiles, given by `surface`: metres across and up, and what it is made of. */
 export function builtMaterial(side: Side = FrontSide): MeshLambertMaterial {
-  return extend(new MeshLambertMaterial({ vertexColors: true, side }), {}, {
+  return lampLit(extend(new MeshLambertMaterial({ vertexColors: true, side }), { lit: LIT }, {
     common: "attribute vec3 surface;\nvarying vec3 vSurface;",
     begin_vertex: "vSurface = surface;",
   }, {
-    common: `${SPOTS}\nvarying vec3 vSurface;\n${WALL}`,
+    common: `${SPOTS}\nuniform float lit;\nvarying vec3 vSurface;\n${WALL}`,
     // Lines fade where they would be thinner than a pixel, or they would shimmer.
     color_fragment: `
       vec2 on = vSurface.xy;
       float sharp = clamp(1.3 - 5.0 * max(fwidth(on.x), fwidth(on.y)), 0.0, 1.0);
       float made = vSurface.z;
       float relief = 0.0; // metres that a place sticks out
+      vec3 lamp = max(vec3(0.0), diffuseColor.rgb - 1.0) * 0.3; // what is brighter than white gives light itself
       if (made > 13.5) {
         diffuseColor.rgb *= 0.95 + 0.1 * spots(on * 0.4) + 0.3 * sharp * (chance(floor(on * 14.0)) - 0.5);
       } else if (made > 4.5) {
@@ -305,7 +314,7 @@ export function builtMaterial(side: Side = FrontSide): MeshLambertMaterial {
         }
         diffuseColor.rgb = wall(diffuseColor.rgb, q, kind, relief);
         if (q.y > 0.0) diffuseColor.rgb *= 0.84 + 0.16 * smoothstep(0.0, 0.8, q.y + 0.2 * spots(vec2(q.x * 1.5, 2.0))); // splashes from the ground
-        if (hasWindows && q.y > 0.0) diffuseColor.rgb = openings(diffuseColor.rgb, on, relief);
+        if (hasWindows && q.y > 0.0) diffuseColor.rgb = openings(diffuseColor.rgb, on, relief, lamp);
       } else if (made > 3.5) {
         vec2 cell = vec2(on.x / 0.55 + 0.5 * mod(floor(on.y / 0.28), 2.0), on.y / 0.28);
         vec2 edge = min(fract(cell), 1.0 - fract(cell));
@@ -322,7 +331,8 @@ export function builtMaterial(side: Side = FrontSide): MeshLambertMaterial {
         vec2 tile = vec2(on.x / 0.3 + 0.5 * mod(floor(on.y / 0.34), 2.0), on.y / 0.34);
         diffuseColor.rgb *= 1.0 + 0.08 * spots(on * 0.8) + sharp * (0.26 * (chance(floor(tile)) - 0.5) - 0.38 * (1.0 - smoothstep(0.0, 0.22, fract(tile.y))) - 0.15 * (1.0 - smoothstep(0.0, 0.12, fract(tile.x))));
         relief = sharp * (0.035 * (1.0 - fract(tile.y)) + 0.02 * sin(3.14 * fract(tile.x)));
-      }`,
+      }
+      totalEmissiveRadiance += lamp;`,
     normal_fragment_maps: `
       // Turns the light on what sticks out, as if it were really there.
       vec3 toRight = dFdx(-vViewPosition), toTop = dFdy(-vViewPosition);
@@ -330,7 +340,7 @@ export function builtMaterial(side: Side = FrontSide): MeshLambertMaterial {
       float turned = dot(toRight, r1);
       vec3 bent = abs(turned) * normal - sign(turned) * (dFdx(relief) * r1 + dFdy(relief) * r2);
       if (dot(bent, bent) > 0.0) normal = normalize(mix(normal, normalize(bent), 0.75));`,
-  });
+  }));
 }
 
 /** Collects flat surfaces. */

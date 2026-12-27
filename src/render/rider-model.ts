@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Mesh,
-  MeshPhongMaterial, Object3D, SphereGeometry, TorusGeometry, TubeGeometry, Vector3, type Material,
+  AdditiveBlending, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, DataTexture, Float32BufferAttribute, Group, InstancedMesh, LinearFilter, Mesh,
+  MeshPhongMaterial, Object3D, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, TubeGeometry, Vector3, type Material, type Matrix4,
 } from "three";
 import type { Look } from "../core/profile.ts";
 import { PostureChoice, type Posture } from "../core/ride/posture.ts";
-import { extend, SPOTS } from "./shading.ts";
+import { lampLit, shineLamps } from "./lamps.ts";
+import { extend, glsl, SPOTS } from "./shading.ts";
 
 // The model faces along x, y is up and z is to the right. All sizes are in metres.
 
@@ -24,7 +25,7 @@ const BAR = at(0.43, 0.92);
 const [LYCRA, LYCRA_SIDE] = [new Color(0x1b1f27), new Color(0x2c3440)];
 const SOCK = new Color(0xeef3f4);
 const GAP = new Color(0x14161a);
-const plain = (color: number, shininess = 8) => new MeshPhongMaterial({ color, shininess, specular: shininess > 20 ? 0x777777 : 0x111111 });
+const plain = (color: number, shininess = 8) => lampLit(new MeshPhongMaterial({ color, shininess, specular: shininess > 20 ? 0x777777 : 0x111111 }));
 const SKIN = plain(0xc58f6c);
 const WHITE = plain(0xf1f3f5, 40);
 const BLACK = plain(0x17191d, 40);
@@ -32,7 +33,7 @@ const RUBBER = plain(0x1d1d1f);
 const METAL = plain(0xaeb4bb, 90);
 const HAIR = plain(0x3a2a20);
 /** Cloth with fine folds, which are only light and shade. */
-const cloth = (shininess: number, foldM: number, print = "") => extend(
+const cloth = (shininess: number, foldM: number, print = "") => lampLit(extend(
   new MeshPhongMaterial({ vertexColors: true, shininess, specular: 0x222222 }), {},
   { common: "attribute vec3 onShape; varying vec3 vCloth; varying vec3 vOnShape;", begin_vertex: "vCloth = position; vOnShape = onShape;" },
   {
@@ -47,9 +48,8 @@ const cloth = (shininess: number, foldM: number, print = "") => extend(
       normal = normalize(abs(size) * normal - sign(size) * (dFdx(fold) * sideX + dFdy(fold) * sideY));
     `,
   },
-);
+));
 const CLOTH = cloth(10, 0.0035);
-const glsl = ({ r, g, b }: Color) => `vec3(${[r, g, b].map((part) => part.toFixed(4)).join(", ")})`;
 
 /** What a rider wears and rides, so that everybody can be told apart from far away. */
 interface Kit { main: Color; dark: Color; band: Color; pale: Color; shell: Color; paint: Material; jersey: Material }
@@ -93,8 +93,12 @@ const KITS: Record<Look, Kit> = {
     print = mix(print, ${pale}, BETWEEN(sash, 0.53, 0.565));`),
 };
 const SHORTS = cloth(26, 0.0012);
-const PAINTED = new MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0x666666 });
+const PAINTED = lampLit(new MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0x666666 }));
 const LIGHT = new MeshPhongMaterial({ color: 0xff2020, emissive: 0xcc0000 });
+const LENS = new MeshPhongMaterial({ color: 0xf4f6ff, emissive: 0xfff4dc, emissiveIntensity: 0 });
+const [TAIL, LAMP] = [at(-0.24, 0.825), at(0.5, 0.93)];
+const BEAM_TO = at(19, 0); // it meets the road a good way ahead
+const RED_FROM = at(-0.89, 0.625); // well behind the lamp, or the legs would be bright red
 
 /** The rider moves around the hips, and the head around the neck. The handlebars turn around the front of the frame. */
 const [HIPS, NECK] = [at(-0.17, 0.97), at(0.3, 1.49)];
@@ -150,6 +154,7 @@ export class RiderModel {
   readonly group = new Group();
   private bike = new Group();
   private steering = new Group();
+  private redGlow = new Sprite(new SpriteMaterial({ map: glowPicture(), color: 0xff2a1a, blending: AdditiveBlending, depthWrite: false, fog: false, transparent: true }));
   private wheels: Group[];
   private cranks = new Group();
   private pelvis = new Group();
@@ -189,6 +194,9 @@ export class RiderModel {
     );
     this.steering.position.copy(HEAD_BOTTOM);
     this.steering.add(around(HEAD_BOTTOM, this.wheels[1]!, handlebars(kit)));
+    this.redGlow.position.copy(TAIL).add(at(-0.03, 0));
+    this.redGlow.scale.setScalar(0.42);
+    this.bike.add(this.redGlow);
     this.bike.add(this.wheels[0]!, this.cranks, frame(kit), this.steering);
     const body = upperBody(look, build, kit);
     this.pelvis.position.copy(HIPS);
@@ -208,6 +216,17 @@ export class RiderModel {
     for (const { upper, lower, hand } of this.arms) this.group.add(upper, lower, hand);
     this.group.rotation.order = "YZX";
     this.move({ turnedM: 0, speedMps: 0, powerW: 0, cadenceRpm: 0, gradientPercent: 0, bend: 0 }, 0);
+  }
+
+  /** Lights the lamps on the bike and what they shine on. `on` goes from 0 to 1, and `view` is what turns the world to the camera. */
+  setLamps(on: number, view: Matrix4): void {
+    this.group.updateWorldMatrix(true, true);
+    const steered = (place: Vector3) => this.steering.localToWorld(place.clone().sub(HEAD_BOTTOM)); // the beam turns with the front wheel
+    shineLamps(on, { beamFrom: steered(LAMP), beamTo: steered(BEAM_TO), redFrom: this.bike.localToWorld(RED_FROM.clone()) }, view);
+    LENS.emissiveIntensity = on;
+    LIGHT.emissiveIntensity = 0.6 + 0.9 * on;
+    this.redGlow.material.opacity = 0.75 * on;
+    this.redGlow.visible = on > 0;
   }
 
   move({ turnedM, speedMps, powerW, cadenceRpm, gradientPercent, bend }: RiderMoves, elapsedS: number): void {
@@ -464,12 +483,29 @@ function frame({ paint }: Kit): Group {
   return made;
 }
 
+/** A soft round spot, brightest in the middle. */
+function glowPicture(): DataTexture {
+  const size = 64;
+  const pixels = new Uint8Array(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    const away = Math.hypot((i % size) + 0.5 - size / 2, Math.floor(i / size) + 0.5 - size / 2) / (size / 2);
+    const bright = 255 * Math.max(0, 1 - away) ** 2.6;
+    pixels.set([bright, bright, bright, 255], i * 4);
+  }
+  const picture = new DataTexture(pixels, size, size);
+  picture.magFilter = LinearFilter;
+  picture.needsUpdate = true;
+  return picture;
+}
+
 /** All that turns with the front wheel. */
 function handlebars({ paint }: Kit): Group {
   const made = new Group();
   made.add(
     tube(BLACK, 0.016, HEAD_TOP, at(0.335, 0.895)), tube(BLACK, 0.015, at(0.335, 0.895), BAR), tube(BLACK, 0.013, at(BAR.x, BAR.y, -0.2), at(BAR.x, BAR.y, 0.2)),
     tube(paint, 0.016, at(HEAD_BOTTOM.x, HEAD_BOTTOM.y, -0.035), at(HEAD_BOTTOM.x, HEAD_BOTTOM.y, 0.035)),
+    // The headlight, below the bar
+    tube(BLACK, 0.02, at(LAMP.x - 0.085, LAMP.y), at(LAMP.x - 0.012, LAMP.y)), ball(LENS, 0.012, 0.019, 0.019, LAMP.x - 0.01, LAMP.y),
   );
   for (const side of [-1, 1]) {
     const beside = (from: Vector3, z: number) => at(from.x, from.y, side * z);

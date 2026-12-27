@@ -24,6 +24,8 @@ export interface Daylight {
   glowPower: number;
   /** From 0 to 1: how well stars and moon can be seen. */
   night: number;
+  /** From 0 to 1: lamps on bikes and in houses go on at dusk. */
+  lamps: number;
 }
 
 /** For heights of the sun in degrees, from low to high. In between, everything is mixed. */
@@ -43,6 +45,7 @@ const LOOKS = [
 export const DAY_HAZE = LOOKS.at(-1)!.colors.haze;
 
 const SUN_TO_MOON_UP = -3; // the sun is this high when the moon takes over. Neither gives light then
+const LAMPS_UP = [5, -3] as const; // the sun, when the first and the last go on
 const LOWEST_LIGHT = 5; // degrees; lower, shadows would reach further than they are drawn
 const MOON_BESIDE = 150; // degrees from the sun, so that it is not right opposite
 
@@ -67,5 +70,6 @@ export function daylightAt({ up, towards }: Sun): Daylight {
     light: color("light"), lightPower: number("lightPower"),
     above: color("above"), below: color("below"), aroundPower: number("aroundPower"),
     haze: color("haze"), middle: color("middle"), high: color("high"), glow: color("glow"), glowPower: number("glowPower"), night: number("night"),
+    lamps: Math.min(1, Math.max(0, (LAMPS_UP[0] - up) / (LAMPS_UP[0] - LAMPS_UP[1]))),
   };
 }
