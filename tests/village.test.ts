@@ -4,6 +4,8 @@ import { streetMapAround } from "../src/adapters/terrain/street-map.ts";
 import { readShapes } from "../src/adapters/terrain/vector-tile.ts";
 import { areaOf, type Building } from "../src/core/route/building.ts";
 import { Road } from "../src/core/route/route.ts";
+import { World } from "../src/world/generate.ts";
+import { Ground } from "../src/world/ground.ts";
 import { Village } from "../src/world/village.ts";
 
 const location = { latitude: 46.5, longitude: 10.4, middleLatitude: 46.5 };
@@ -75,4 +77,19 @@ test("buildings never stand on the road", () => {
   expect(village.isFree(205, 25, 1)).toBe(false);
   expect(village.isFree(198, 25, 1)).toBe(true);
   expect(village.isFree(199, 25, 1)).toBe(false);
+});
+
+test("street lamps stand only between houses, with their arm over the road", () => {
+  const houses = Array.from({ length: 11 }, (_, i) => 200 + 25 * i).flatMap((east) => [box(east, 14, 10), box(east, -26, 10)]);
+  const world = new World(road, 1, new Ground({ heightAt: () => 100 }, location, undefined, { buildings: [...houses, box(850, 20, 10)], ways: [] }));
+  const lamps = world.stretches.flatMap((_, i) => world.stretch(i).roadside.lamps);
+  expect(lamps.length).toBeGreaterThan(3);
+  expect(lamps.length).toBeLessThan(14);
+  for (const { east, north, turn } of lamps) {
+    expect(east).toBeGreaterThan(120);
+    expect(east).toBeLessThan(550); // none at the lonely farm
+    expect(Math.abs(north)).toBeCloseTo(5.4, 0);
+    expect(Math.sin(turn)).toBeCloseTo(-Math.sign(north), 1);
+  }
+  expect(new Set(lamps.map(({ north }) => Math.sign(north))).size).toBe(2);
 });

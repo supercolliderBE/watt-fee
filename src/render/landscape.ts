@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshLambertMaterial,
+  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshLambertMaterial, Points,
   type Camera, type IUniform, type Object3D, type Texture, type Vector3,
 } from "three";
 import { GRASS_FIELDS, ROAD_WIDTH_M, type Place, type World } from "../world/generate.ts";
@@ -14,6 +14,7 @@ import { bushShape, flowerShape, rockShape, treeShape, tuftShape, twigTexture } 
 import { roadMeshes, roadsideMaterial } from "./road-mesh.ts";
 import { MOUTH_M, roundaboutMeshes } from "./roundabout.ts";
 import { RoadsideModels } from "./roadside.ts";
+import { StreetLamps } from "./street-lamps.ts";
 import { extend, SPOTS } from "./shading.ts";
 import { tarmacMaterial } from "./tarmac.ts";
 import { holesFor, stoneworks, wayMaterial, wayMeshes, type Hole } from "./ways.ts";
@@ -51,12 +52,14 @@ const SOFT_LIGHT = "normal = normalize(vNormal);\nnonPerturbedNormal = normal;";
 interface Piece {
   group: Group;
   spots: Map<string, Spots>;
+  lampHeads: Vector3[];
 }
 
 /** The road, the land and everything that grows, lies or stands on it. It is made while the rider goes along. */
 export class Landscape {
   readonly group = new Group();
   private world: World;
+  readonly streetLamps = new StreetLamps();
   private roadside: RoadsideModels;
   private tarmac: MeshLambertMaterial;
   private painted = roadsideMaterial();
@@ -154,6 +157,11 @@ export class Landscape {
     }
   }
 
+  /** Where the light of the street lamps comes from. */
+  get lampHeads(): Vector3[] {
+    return [...this.pieces.values()].flatMap(({ lampHeads }) => lampHeads);
+  }
+
   /** Makes the nearest thing that is missing. Returns false if there is nothing to do. */
   private makeNext(east: number, north: number): boolean {
     const { land, stretches } = this.world;
@@ -216,6 +224,7 @@ export class Landscape {
       for (const mesh of roundaboutMeshes(turn, turn.linkM - edgesToM, surfaceAt(world.surfaces, i === 0 ? 0 : lengthM), this.tarmac, this.painted)) group.add(mesh);
     });
     this.roadside.addTo(group, stretch.roadside, index);
+    const lampHeads = this.streetLamps.addTo(group, stretch.roadside.lamps);
     this.group.add(group);
 
     const spots = new Map<string, Spots>();
@@ -236,7 +245,7 @@ export class Landscape {
       tufts.push({ east, north, height, sizeM, turn });
     }
     add("tuft", tufts, this.landColorAt);
-    this.pieces.set(index, { group, spots });
+    this.pieces.set(index, { group, spots, lampHeads });
   }
 
   /** The colour between the four corners around a place, so that grass has the colour of the land below it. */
@@ -254,6 +263,7 @@ export class Landscape {
     const remove = (thing: Object3D) => {
       this.group.remove(thing);
       thing.traverse((part) => {
+        if (part instanceof Points) part.geometry.dispose();
         if (!(part instanceof Mesh)) return;
         part.geometry.dispose();
         if ("dispose" in part && typeof part.dispose === "function") part.dispose();

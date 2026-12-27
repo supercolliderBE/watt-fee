@@ -73,6 +73,16 @@ export class Village {
     return this.byStretch.get(stretch) ?? [];
   }
 
+  /** Whether at least this many buildings have their middle near a place. */
+  hasMany(count: number, { east, north }: Flat, reachM: number): boolean {
+    let found = 0;
+    return !this.finder.every(east - reachM, north - reachM, east + reachM, north + reachM, (i) => {
+      const building = this.all[i]!;
+      if (Math.hypot(building.east - east, building.north - north) < reachM) found++;
+      return found < count;
+    });
+  }
+
   /** Whether there is room for something this wide. */
   isFree(east: number, north: number, wideM: number): boolean {
     const reach = LARGEST_M + wideM;

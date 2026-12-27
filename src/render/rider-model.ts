@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  AdditiveBlending, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, DataTexture, Float32BufferAttribute, Group, InstancedMesh, LinearFilter, Mesh,
+  AdditiveBlending, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Mesh,
   MeshPhongMaterial, Object3D, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, TubeGeometry, Vector3, type Material, type Matrix4,
 } from "three";
 import type { Look } from "../core/profile.ts";
 import { PostureChoice, type Posture } from "../core/ride/posture.ts";
-import { lampLit, shineLamps } from "./lamps.ts";
+import { glowPicture, lampLit, shineLamps } from "./lamps.ts";
 import { extend, glsl, SPOTS } from "./shading.ts";
 
 // The model faces along x, y is up and z is to the right. All sizes are in metres.
@@ -482,21 +482,6 @@ function frame({ paint }: Kit): Group {
     );
   }
   return made;
-}
-
-/** A soft round spot, brightest in the middle. */
-function glowPicture(): DataTexture {
-  const size = 64;
-  const pixels = new Uint8Array(size * size * 4);
-  for (let i = 0; i < size * size; i++) {
-    const away = Math.hypot((i % size) + 0.5 - size / 2, Math.floor(i / size) + 0.5 - size / 2) / (size / 2);
-    const bright = 255 * Math.max(0, 1 - away) ** 2.6;
-    pixels.set([bright, bright, bright, 255], i * 4);
-  }
-  const picture = new DataTexture(pixels, size, size);
-  picture.magFilter = LinearFilter;
-  picture.needsUpdate = true;
-  return picture;
 }
 
 /** All that turns with the front wheel. */

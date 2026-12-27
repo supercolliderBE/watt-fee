@@ -141,7 +141,7 @@ export class World {
       return { east, north, height: land.heightAt(east, north), sizeM: 1, turn: random() * 2 * Math.PI };
     };
     const tries = (perM: number) => Math.round(perM * lengthOfStretch);
-    const things = [...roadside.fences.flat(), ...roadside.signs];
+    const things = [...roadside.fences.flat(), ...roadside.signs, ...roadside.lamps];
     const built = this.builtAround(index);
     /** Nothing large grows in a house or a giant snack, through a fence or in front of a sign. */
     const isFree = (place: Place, wideM: number) => !built.some(({ east, north, clearM }) => Math.hypot(east - place.east, north - place.north) < clearM)

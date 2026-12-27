@@ -11,6 +11,7 @@ import { daylightAt, type Daylight } from "./daylight.ts";
 import { FarLand } from "./far-land.ts";
 import { FAR_M, landMaterial, Landscape } from "./landscape.ts";
 import { RiderModel } from "./rider-model.ts";
+import { shineStreetLamps } from "./lamps.ts";
 import { LIT } from "./roadside.ts";
 import { grainTexture } from "./shading.ts";
 import { Sky } from "./sky.ts";
@@ -154,6 +155,8 @@ export class RideView {
     const sun = (this.shownSun = this.sunNow);
     const daylight = daylightAt(sun);
     LIT.value = daylight.lamps;
+    this.landscape.streetLamps.light(daylight.lamps);
+    shineStreetLamps(daylight.lamps > 0 ? this.landscape.lampHeads : [], this.camera);
     this.riders[0]!.model.setLamps(daylight.lamps, this.camera.matrixWorldInverse);
     this.lightAround(daylight, { east: here.east + SHADOW_M * 0.6 * lookEast, north: here.north + SHADOW_M * 0.6 * lookNorth, height: here.height });
     this.renderer.clear();

@@ -22,6 +22,8 @@ export interface Roadside {
   buildings: (PlacedBuilding & { height: number; lowestM: number })[];
   /** Silly giants. Their turn is the way the rider goes, a little away from the road, so that they look at the rider. */
   treats: Treat[];
+  /** Street lamps, only between houses. Their turn is the way their arm points: over the road. */
+  lamps: Place[];
 }
 
 export type TreatKind =
@@ -78,6 +80,10 @@ const TREAT_FROM_HOUSE_M = 16;
 const ISLAND_TREAT_M = 5;
 const ISLAND_SIGN_M = 7.2; // from the middle
 const ISLAND_SIGN_TURN = 0.45; // to the side where riders go, so that it does not hide what stands behind it
+const LAMP_AWAY_M = 5.4;
+const LAMP_EVERY_M = 34;
+const LAMP_HOUSES = { count: 3, nearM: 75 }; // fewer is only a farm
+const LAMP_FROM_SIGN_M = 4;
 const GARDEN_M = 27; // no fence this close to a house
 const MOST_SLOPE_M = 1.8; // between the highest and the lowest corner of a house
 const SHARP_BEND_M = 130; // radius
@@ -95,6 +101,7 @@ export class RoadsideBuilder {
   private village: Village | undefined;
   private ways: Ways | undefined;
   private treatKinds: TreatKind[];
+  private spanned: (readonly [fromM: number, toM: number])[];
   private builtTreats = new Map<number, Treat[]>();
   private builtHouses = new Map<number, House[]>();
 
@@ -108,7 +115,7 @@ export class RoadsideBuilder {
     this.finder = finder;
     this.rangeOf = rangeOf;
     // No signs on bridges, in tunnels or on side roads.
-    const spanned = (spans?.all ?? []).map(({ from, to }) => [road.drawn[from]!.distanceM - 5, road.drawn[to]!.distanceM + 5] as const);
+    const spanned = this.spanned = (spans?.all ?? []).map(({ from, to }) => [road.drawn[from]!.distanceM - 5, road.drawn[to]!.distanceM + 5] as const);
     this.signs = planSigns(road).filter(({ distanceM, side }) => {
       const { east, north, heading } = road.at(distanceM);
       return !spanned.some(([from, to]) => distanceM > from && distanceM < to)
@@ -142,6 +149,7 @@ export class RoadsideBuilder {
         return { ...building, height: Math.min(Math.max(...heights), lowestM + HIGHEST_FOOT_M), lowestM };
       }),
       treats: isOldRoad ? [] : this.treats(index),
+      lamps: isOldRoad ? [] : this.lamps(index),
     };
   }
 
@@ -223,6 +231,30 @@ export class RoadsideBuilder {
       break;
     }
     return treats;
+  }
+
+  /** In villages, on the right and on the left in turn. Where there is no room, the other side or nothing. */
+  private lamps(index: number): Place[] {
+    const { village, road } = this;
+    if (!village) return [];
+    const [fromM, toM] = this.metres(index);
+    const things = [...this.signs.map(({ distanceM, side }) => this.beside(distanceM, side * SIGN_AWAY_M)), ...archesOf(road).flatMap(({ distanceM }) => [-1, 1].map((side) => this.beside(distanceM, side * LAMP_AWAY_M)))];
+    const lamps: Place[] = [];
+    for (let slot = Math.ceil(fromM / LAMP_EVERY_M); slot * LAMP_EVERY_M < toM; slot++) {
+      const at = slot * LAMP_EVERY_M;
+      if (this.spanned.some(([from, to]) => at > from && at < to) || !village.hasMany(LAMP_HOUSES.count, road.at(at), LAMP_HOUSES.nearM)) continue;
+      const usual = slot % 2 ? 1 : -1;
+      for (const [side, moveM] of [[usual, 0], [usual, 6], [-usual, 0], [-usual, 6]] as const) {
+        const place = this.beside(at + moveM, side * LAMP_AWAY_M);
+        const isFree = Math.abs(place.height - road.at(at + moveM).height) < 1.2 && this.finder.isClear(place.east, place.north, LAMP_AWAY_M - 0.4)
+          && village.isFree(place.east, place.north, 0.2) && (this.ways?.isFree(place.east, place.north, 0.4) ?? true)
+          && things.every((thing) => Math.hypot(thing.east - place.east, thing.north - place.north) > LAMP_FROM_SIGN_M);
+        if (!isFree) continue;
+        lamps.push({ ...place, turn: place.turn + (side * Math.PI) / 2 });
+        break;
+      }
+    }
+    return lamps;
   }
 
   /** Every post has a fixed place on the road, so that fences go on from one stretch to the next. */
