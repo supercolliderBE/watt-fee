@@ -6,6 +6,11 @@ const TABLE = "routes";
 /** Keeps the rider's own routes in this browser. They are too large for the settings. */
 export class RouteStorage implements RouteStore {
   private database: Promise<IDBDatabase> | undefined;
+  private name: string;
+
+  constructor(name: string) {
+    this.name = name;
+  }
 
   async list(): Promise<Route[]> {
     const saved: unknown[] = await this.run("readonly", (table) => table.getAll());
@@ -20,9 +25,20 @@ export class RouteStorage implements RouteStore {
     await this.run("readwrite", (table) => table.delete(id));
   }
 
+  async removeAll(): Promise<void> {
+    (await this.database)?.close();
+    this.database = undefined;
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.deleteDatabase(this.name);
+      // If another tab still uses it, the browser deletes it when that tab is closed.
+      request.onsuccess = request.onblocked = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
   private open(): Promise<IDBDatabase> {
     this.database ??= new Promise((resolve, reject) => {
-      const request = indexedDB.open("watt-fee", 1);
+      const request = indexedDB.open(this.name, 1);
       request.onupgradeneeded = () => request.result.createObjectStore(TABLE, { keyPath: "id" });
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);

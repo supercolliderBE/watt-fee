@@ -5,15 +5,19 @@ import { addPart } from "./ride-screen.ts";
 /** What is in a file with saved data. */
 export interface FoundData {
   name: string | undefined;
-  riderKg: number | undefined;
+  riderKg: number;
   routes: number;
   workouts: number;
-  /** Starts the game again when it is done. */
-  load(): Promise<void>;
+  /** The names of the riders in this browser that have nothing to do with the file. */
+  others: string[];
+  /** Adds the rider of the file. This and `update` start the game again when they are done. */
+  add(): Promise<void>;
+  /** Present if the same rider is already here. */
+  update?: { name: string; load(): Promise<void> };
 }
 
 interface Actions {
-  /** Absent on the first visit, when there is nothing to save yet. */
+  /** Absent while nobody is riding yet. */
   save?: () => Promise<void>;
   read(file: File): Promise<FoundData>;
   /** Whether loading would end a ride or a connection. */
@@ -22,7 +26,7 @@ interface Actions {
 
 /** Lets the rider save everything in a file, and load it in another browser. Returns a function that goes back to the start of the menu. */
 export function showDataMenu(parent: HTMLElement, { save, read, isBusy }: Actions): () => void {
-  const body = addPart(parent, "data");
+  const body = addPart(parent, "data upload");
   const add = (parentOf: HTMLElement, tag: string, text = "", className = "") => {
     const part = addPart(parentOf, className, tag);
     part.textContent = text; // never as HTML: names come from files
@@ -39,16 +43,16 @@ export function showDataMenu(parent: HTMLElement, { save, read, isBusy }: Action
 
   const showStart = (message = "") => {
     body.replaceChildren();
-    if (save) add(body, "p", "Going to ride on another computer, or in another browser? Save your data in a file, take the file with you, and load it there.");
+    if (save) add(body, "p", "Riding on another computer or in another browser? Take your profile, routes and training programs with you in a file.");
     const text = add(body, "p", message, "message");
     text.setAttribute("role", "status");
     const buttons = add(body, "div", "", "stack");
     if (save) {
-      addButton(buttons, "Save my data to a file", () => {
+      addButton(buttons, "Save my profile to a file", () => {
         save().then(() => (text.textContent = "Saved. The file is in your downloads folder."), (error: unknown) => (text.textContent = `Your data could not be saved: ${reasonOf(error)}`));
       }, "primary");
     }
-    addButton(buttons, "Load my data from a file", () => picker.click());
+    addButton(buttons, "Load a profile from a file", () => picker.click());
     picker.onchange = () => {
       const file = picker.files?.[0];
       picker.value = ""; // so that the same file can be chosen again
@@ -68,24 +72,28 @@ export function showDataMenu(parent: HTMLElement, { save, read, isBusy }: Action
     ]) add(facts, "li", fact);
   };
 
-  const showFound = ({ name, riderKg, routes, workouts, load }: FoundData) => {
+  const showFound = ({ name, riderKg, routes, workouts, others, add: addRider, update }: FoundData) => {
     body.replaceChildren();
     add(body, "p", "This file has:");
     const list = add(body, "ul");
-    if (riderKg !== undefined) add(list, "li", `The settings of ${name ?? "a rider without a name"}, ${riderKg} kg`);
+    add(list, "li", `The settings of ${name ?? "a rider without a name"}, ${riderKg} kg`);
     add(list, "li", count(routes, "route"));
     add(list, "li", count(workouts, "training program"));
-    if (save) add(body, "p", "Your name, weights and settings here are replaced by those in the file. The routes and training programs that you have here stay, and those in the file are added.");
+    if (update) add(body, "p", `${update.name} already rides here. Updating replaces their name, weights and settings by those in the file. Their routes and training programs stay, and those in the file are added.`);
+    if (others.length > 0) add(body, "p", `Nothing changes for ${others.join(", ")}.`);
     if (isBusy()) add(body, "p", "This ends your ride, and you will have to connect your sensors again.");
     const problem = add(body, "p", "", "message");
     const buttons = add(body, "div", "", "stack");
-    const button = addButton(buttons, "Load this data", () => {
-      button.disabled = true;
+    const addLoad = (text: string, load: () => Promise<void>, className?: string) => addButton(buttons, text, () => {
+      const all = buttons.querySelectorAll("button");
+      for (const button of all) button.disabled = true;
       load().catch((error: unknown) => {
-        button.disabled = false;
+        for (const button of all) button.disabled = false;
         problem.textContent = `Your data could not be loaded: ${reasonOf(error)}`;
       });
-    }, "primary");
+    }, className);
+    if (update) addLoad(`Update ${update.name}`, update.load, "primary");
+    addLoad(update ? "Add as a separate rider" : others.length > 0 ? "Add this rider" : "Load this profile", addRider, update ? undefined : "primary");
     addButton(buttons, "Cancel", () => showStart());
   };
 

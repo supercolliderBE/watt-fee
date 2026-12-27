@@ -381,7 +381,11 @@ watt-fee/
 - **Keep secrets out.** Strava tokens never go in the folder or ZIP; the rider reconnects Strava after moving. The anonymous profile key has its own recovery file (1.1), because anyone holding it can act as that rider.
 - The folder is not encrypted and contains heart rate and location data. Tell riders this before they share or sync it.
 
-**Built in December 2026, on the owner's request:** "Save or move my data" in the menu saves everything in one JSON file (`watt-fee-data-<date>.json`, format `watt-fee-backup`): what `data.json` will have, and the rider's own routes. It can be loaded in any browser, also on the welcome page. The profile and settings of the file replace those that are there, after a question; routes and training programs are only added. It is not a ZIP, because there are no FIT files yet. When rides are recorded, the ZIP takes over, and this format must still be read.
+**Built in December 2026, on the owner's request:** "My profile" in the menu saves everything in one JSON file (`watt-fee-data-<date>.json`, format `watt-fee-backup`): what `data.json` will have, and the rider's own routes. It can be loaded in any browser, also on the welcome page.
+
+**More riders in one browser** (owner's decision): each has their own profile, settings, training programs and routes, in a separate place in the browser's storage. Loading a file adds a rider and never changes another one. Only if the same rider is already there (known by a random `riderId` in the file) can they choose to update that rider instead. With more than one rider the game asks who is riding when it is opened, and not when a route is chosen. A rider can be removed there. There are no passwords: this keeps data apart, not secret.
+
+It is not a ZIP, because there are no FIT files yet. When rides are recorded, the ZIP takes over, and this format must still be read.
 
 Build ZIP export and import with ride recording in Milestone 4, and the folder in the same milestone if browser testing goes well.
 

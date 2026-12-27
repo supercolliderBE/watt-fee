@@ -156,7 +156,36 @@ div.choice { margin-top: 0.8rem; }
 .data .message:empty, #routes .message:empty, #workouts .message:empty { display: none; }
 .data { font-size: 0.9rem; }
 .data ul { margin-bottom: 0; padding-left: 1.1rem; }
-body > .data { max-width: 26rem; }
+.data > p { margin: 0; }
+.data > .message:not(:empty) { margin-top: 0.6rem; }
+.me { display: grid; gap: 0.1rem; margin-top: 0.8rem; }
+.me b { font-size: 1.15rem; }
+.me span { color: var(--soft); font-size: 0.9rem; }
+
+/* Pages without a ride: the first visit, who is riding, and the settings of a rider */
+.page {
+  position: fixed; inset: 0; display: grid; align-content: safe center; justify-items: center; gap: 1.2rem; padding: 2rem 1rem; overflow-y: auto;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 400' preserveAspectRatio='none'%3E%3Cpath d='M0 210 170 90 300 180 470 40 660 200 800 110 960 210 1090 130 1200 190V400H0z' fill='%23324c72'/%3E%3Cpath d='M0 290Q200 190 420 270T820 250T1200 230V400H0z' fill='%231f5a55'/%3E%3Cpath d='M0 350Q260 260 560 330T1200 300V400H0z' fill='%23133b3a'/%3E%3C/svg%3E") bottom / 100% 48vh no-repeat,
+    linear-gradient(180deg, #16233f, #3d5f8f 45%, #e79a6b 80%);
+}
+.game-name { font-size: 2.6rem; font-weight: 800; letter-spacing: -0.03em; text-shadow: 0 3px 14px rgb(0 0 0 / 45%); }
+.sheet { width: min(27rem, 100%); padding: 1.6rem; border: 1px solid var(--line); border-radius: 1.4rem; background: var(--card); box-shadow: var(--raised); }
+.sheet h1 { margin: 0; font-size: 1.5rem; }
+.sheet p { margin: 0.5rem 0 0; line-height: 1.45; }
+.sheet .apart { margin-top: 1.4rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
+.sheet .wide { width: 100%; margin-top: 0.7rem; }
+.sheet button { min-height: 2.8rem; }
+.profile-form { display: grid; gap: 1rem; margin-top: 1.2rem; }
+.profile-form label { display: grid; gap: 0.35rem; color: var(--soft); font-size: 0.9rem; }
+.profile-form input { width: 100%; min-width: 0; padding: 0.7rem 0.8rem; border: 1px solid var(--line); border-radius: 0.7rem; background: rgb(0 0 0 / 28%); color: var(--text); font: 600 1.15rem system-ui, sans-serif; }
+.weights { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
+.with-unit { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.5rem; }
+.sheet .hint { margin: 0; color: var(--soft); font-size: 0.85rem; }
+.rider { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; }
+.rider .choice { align-items: center; font-size: 1.1rem; }
+.rider button:not(.choice) { border-color: transparent; background: none; box-shadow: none; color: var(--soft); font-weight: 400; }
+.sheet .data { margin-top: 0; padding: 0; border: 0; background: none; }
 .group > summary { font-weight: 600; }
 .group p { margin: 0; font-size: 0.85rem; }
 .name { display: grid; gap: 0.3rem; margin-top: 0.7rem; }
@@ -179,8 +208,3 @@ details li + li { margin-top: 0.4rem; }
 #steady-part .slider { flex-wrap: wrap; }
 #steady-part .slider > :first-child { flex: 1 0 100%; margin-bottom: -0.4rem; }
 .slider input { flex: 1; min-width: 0; accent-color: var(--accent); }
-
-/* The questions about the rider */
-form { max-width: 32rem; line-height: 1.5; }
-body:has(form) { padding: 2rem; }
-form input { padding: 0.4rem 0.6rem; border: 1px solid var(--line); border-radius: 0.5rem; background: rgb(255 255 255 / 10%); color: var(--text); font: inherit; }

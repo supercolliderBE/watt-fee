@@ -15,8 +15,11 @@ export const workoutsIn = ({ workouts }: Record<string, unknown>): Workout[] => 
 export class BrowserStorage implements ProfileStore {
   private storage: Pick<Storage, "getItem" | "setItem">;
 
-  constructor(storage: Pick<Storage, "getItem" | "setItem">) {
+  private key: string;
+
+  constructor(storage: Pick<Storage, "getItem" | "setItem">, key = KEY) {
     this.storage = storage;
+    this.key = key;
   }
 
   load(): RiderProfile | undefined {
@@ -93,6 +96,16 @@ export class BrowserStorage implements ProfileStore {
     this.saveIn("settings", { workoutId: id });
   }
 
+  /** Tells whose data this is, also on another computer. Random, so it says nothing about the rider. */
+  loadRiderId(): string | undefined {
+    const { riderId } = this.read();
+    return typeof riderId === "string" ? riderId : undefined;
+  }
+
+  saveRiderId(id: string): void {
+    this.write({ riderId: id });
+  }
+
   /** Everything, also what this version does not know. */
   loadAll(): Record<string, unknown> {
     return this.read();
@@ -123,12 +136,12 @@ export class BrowserStorage implements ProfileStore {
   }
 
   private write(parts: Record<string, unknown>): void {
-    this.storage.setItem(KEY, JSON.stringify({ version: FORMAT_VERSION, ...this.read(), ...parts }));
+    this.storage.setItem(this.key, JSON.stringify({ version: FORMAT_VERSION, ...this.read(), ...parts }));
   }
 
   private read(): Record<string, unknown> {
     try {
-      const data: unknown = JSON.parse(this.storage.getItem(KEY) ?? "{}");
+      const data: unknown = JSON.parse(this.storage.getItem(this.key) ?? "{}");
       return typeof data === "object" && data !== null && !Array.isArray(data) ? { ...data } : {};
     } catch {
       return {}; // damaged or not allowed: the rider is asked again

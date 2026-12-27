@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { RiderProfile } from "../core/profile.ts";
 import { describeConnectError, NOTHING_CHOSEN } from "./connect-error.ts";
 import { CREDITS } from "./credits.ts";
+import { nameOf } from "./rider-list.ts";
 
 /** What a rider can connect, in the order of the buttons. */
 export const DEVICES = {
@@ -19,6 +21,8 @@ interface Actions {
   pretend(): Promise<void>;
   /** Shows the questions about the rider again. */
   changeRider(): void;
+  /** Asks who is riding. */
+  switchRider(): void;
   setPaused(isPaused: boolean): void;
   release(): void;
   resume(): void;
@@ -29,7 +33,7 @@ interface Actions {
   openRoutes(): void;
   /** The same for the menu with training programs. */
   openWorkouts(): void;
-  /** And for the menu that saves and loads everything. */
+  /** And for the menu about the rider. */
   openData(): void;
 }
 
@@ -49,7 +53,7 @@ export interface ControlsState {
 
 /** The buttons of a ride. Returns functions that update them and show a message. */
 export function showRideControls(
-  root: HTMLElement, start: { hillFeel: number; steadyPowerW: number; steadyPower: { min: number; max: number } }, actions: Actions,
+  root: HTMLElement, start: { rider: RiderProfile; hillFeel: number; steadyPowerW: number; steadyPower: { min: number; max: number } }, actions: Actions,
 ) {
   const panel = document.createElement("div");
   panel.className = "controls";
@@ -80,7 +84,12 @@ export function showRideControls(
       <div class="heading"><button id="back-from-workouts">‹ Back</button><b>Training programs</b></div>
     </div>
     <div id="data" class="card" hidden>
-      <div class="heading"><button id="back-from-data">‹ Back</button><b>My data</b></div>
+      <div class="heading"><button id="back-from-data">‹ Back</button><b>My profile</b></div>
+      <div class="me"><b></b><span></span></div>
+      <div class="stack">
+        <button id="change-rider">User settings</button>
+        <button id="switch-rider">Change rider</button>
+      </div>
     </div>
     <div id="credits" class="card" hidden>
       <div class="heading"><button id="back-from-credits">‹ Back</button><b>Credits</b></div>
@@ -96,8 +105,7 @@ export function showRideControls(
       <p id="feel-part"><label class="slider">Hill feel <input id="feel" type="range" min="0" max="100" step="10" /> <span id="feel-value"></span></label></p>
       <p id="steady-part"><label class="slider"><span>Your power at <span id="steady-at"></span></span> <input id="steady" type="range" min="${start.steadyPower.min}" max="${start.steadyPower.max}" step="10" /> <span id="steady-value"></span></label></p>
       <div class="stack">
-        <button id="change-rider">User settings</button>
-        <button id="open-data">Save or move my data</button>
+        <button id="open-data">My profile</button>
         <button id="save-log">Save the log</button>
         <button id="open-credits">Credits</button>
       </div>
@@ -117,6 +125,9 @@ export function showRideControls(
   const workoutMenu = find("#workouts");
   const dataMenu = find("#data");
   const credits = find("#credits");
+  const { rider } = start;
+  find(".me b").textContent = nameOf(rider);
+  find(".me span").textContent = `${rider.riderKg} kg · bike ${rider.bikeKg} kg`;
   /** Shows one of the menus, or none. */
   const show = (open: "settings" | "devices" | "routes" | "workouts" | "data" | "credits" | undefined) => {
     credits.hidden = open !== "credits";
@@ -181,6 +192,7 @@ export function showRideControls(
     void actions.pretend();
   });
   changeRider.addEventListener("click", actions.changeRider);
+  find("#switch-rider").addEventListener("click", actions.switchRider);
   find("#save-log").addEventListener("click", actions.saveLog);
 
   return {
@@ -226,7 +238,7 @@ export function showRideControls(
       }
       const isIdle = KINDS.every((kind) => kind === "heartRate" || devices[kind].connection === "disconnected");
       pretend.hidden = !isIdle;
-      changeRider.hidden = !isIdle || hasStarted; // it starts the page again
+      changeRider.hidden = find("#switch-rider").hidden = !isIdle || hasStarted; // it starts the page again
       // Only what makes a difference with these devices.
       find("#feel-part").hidden = !(isIdle || (devices.main.connection !== "disconnected" && hasHills));
       find("#steady-part").hidden = estimatedAt === undefined;
