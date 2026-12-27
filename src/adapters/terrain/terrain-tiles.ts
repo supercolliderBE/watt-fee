@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { toDegrees, type HeightMap, type RouteLocation } from "../../core/route/location.ts";
+import type { HeightMap, RouteLocation } from "../../core/route/location.ts";
+import { forgetPictures, inParallel, keyOf, loadPicture, onMap, PIXELS, tilesAround, wrapped, type Level } from "./map-pictures.ts";
 
 // Terrain Tiles: the heights of the whole earth as small square pictures, free and without a key.
 // See https://registry.opendata.aws/terrain-tiles. The credits it asks for are in src/ui/credits.ts.
 const SOURCE = "https://elevation-tiles-prod.s3.amazonaws.com/terrarium";
-const SAVED_IN = "watt-fee-terrain";
-const PIXELS = 256; // each way in a picture
 
-interface Level { zoom: number; aroundM: number }
 /** Fine heights around the road (about 25 m in Europe), and coarse ones for mountains far away. */
 const [FINE, COARSE]: [Level, Level] = [{ zoom: 12, aroundM: 3500 }, { zoom: 10, aroundM: 42_000 }];
-const AT_ONCE = 8;
-const LONGEST_WAIT_MS = 20_000;
 
 /** Gets the heights in one picture, row by row from the north-west. */
 type LoadTile = (url: string) => Promise<Float32Array>;
@@ -26,21 +22,15 @@ export class TerrainTiles implements HeightMap {
   ): Promise<TerrainTiles> {
     const map = new TerrainTiles();
     const wanted = [FINE, COARSE].flatMap((level) => tilesAround(level, location, road));
-    let done = 0;
-    const work = async () => {
-      for (let next = wanted.shift(); next; next = wanted.shift()) {
-        const { zoom, x, y } = next;
-        map.tiles.set(keyOf(zoom, x, y), await load(`${SOURCE}/${zoom}/${x}/${y}.png`));
-        onProgress(++done / (done + wanted.length));
-      }
-    };
-    await Promise.all(Array.from({ length: AT_ONCE }, work));
+    await inParallel(wanted, async ({ zoom, x, y }) => {
+      map.tiles.set(keyOf(zoom, x, y), await load(`${SOURCE}/${zoom}/${x}/${y}.png`));
+    }, onProgress);
     return map;
   }
 
   /** Deletes the saved pictures, which show where someone's routes are. They are loaded again when needed. */
   static async forgetSaved(): Promise<void> {
-    await caches.delete(SAVED_IN);
+    await forgetPictures();
   }
 
   heightAt(latitude: number, longitude: number): number {
@@ -64,50 +54,10 @@ export class TerrainTiles implements HeightMap {
   }
 }
 
-const wrapped = (x: number, zoom: number) => ((x % 2 ** zoom) + 2 ** zoom) % 2 ** zoom;
-const keyOf = (zoom: number, x: number, y: number) => (zoom * 2 ** 16 + x) * 2 ** 16 + y;
-
-/** Where a place is on the map of the world, counted in tiles from the north-west. */
-function onMap(zoom: number, latitude: number, longitude: number): { x: number; y: number } {
-  const angle = (Math.max(-85, Math.min(85, latitude)) * Math.PI) / 180;
-  return { x: ((longitude + 180) / 360) * 2 ** zoom, y: ((1 - Math.asinh(Math.tan(angle)) / Math.PI) / 2) * 2 ** zoom };
-}
-
-function tilesAround({ zoom, aroundM }: Level, location: RouteLocation, road: readonly { east: number; north: number }[]) {
-  const found = new Map<number, { zoom: number; x: number; y: number }>();
-  let last: { east: number; north: number } | undefined;
-  for (const { east, north } of road) {
-    if (last && Math.hypot(last.east - east, last.north - north) < aroundM / 10) continue;
-    last = { east, north };
-    const reach = aroundM * 1.1; // also covers the road up to the next place that is looked at
-    const [low, high] = [-reach, reach].map((metres) => {
-      const { latitude, longitude } = toDegrees(location, east + metres, north - metres);
-      return onMap(zoom, latitude, longitude);
-    }) as [{ x: number; y: number }, { x: number; y: number }];
-    for (let x = Math.floor(low.x); x <= high.x; x++) {
-      for (let y = Math.max(0, Math.floor(low.y)); y <= Math.min(2 ** zoom - 1, high.y); y++) {
-        found.set(keyOf(zoom, wrapped(x, zoom), y), { zoom, x: wrapped(x, zoom), y });
-      }
-    }
-  }
-  return [...found.values()];
-}
-
-/** Loads one picture. It is then kept in this browser, so that the same route also works without internet. */
 async function loadTile(url: string): Promise<Float32Array> {
-  const saved = await caches.open(SAVED_IN).catch(() => undefined); // some browsers do not allow saving
-  let answer = await saved?.match(url);
-  if (!answer) {
-    // No cookies and no address of this page are sent along.
-    answer = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(LONGEST_WAIT_MS) });
-    if (!answer.ok) throw new Error(`The terrain service answered ${answer.status}`);
-    await saved?.put(url, answer.clone()).catch(() => {});
-  }
-  const picture = await createImageBitmap(await answer.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
-  const pen = new OffscreenCanvas(PIXELS, PIXELS).getContext("2d", { willReadFrequently: true })!;
-  pen.drawImage(picture, 0, 0);
-  picture.close();
-  return heightsOf(pen.getImageData(0, 0, PIXELS, PIXELS).data);
+  const pixels = await loadPicture(url);
+  if (!pixels) throw new Error("The terrain service does not have this place");
+  return heightsOf(pixels);
 }
 
 const LOWEST_M = -7; // the lowest polders. Lower is the bottom of the sea

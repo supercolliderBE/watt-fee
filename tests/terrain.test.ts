@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect, test } from "vitest";
+import { CoverTiles } from "../src/adapters/terrain/cover-tiles.ts";
 import { heightsOf, TerrainTiles } from "../src/adapters/terrain/terrain-tiles.ts";
-import { toDegrees, toMetres } from "../src/core/route/location.ts";
+import { toDegrees, toMetres, type Cover } from "../src/core/route/location.ts";
 import { Road } from "../src/core/route/route.ts";
 import { routeFromTrack } from "../src/core/route/track.ts";
 import { World } from "../src/world/generate.ts";
@@ -78,4 +79,45 @@ test("in tight hairpins, land never covers a road", () => {
       for (const away of [-3.5, 0, 3.5]) expect(land.heightAt(east + Math.sin(heading) * away, north - Math.cos(heading) * away)).toBeLessThan(height);
     }
   }
+});
+
+test("reads what covers the land, also where two sheets of the map meet and where the map ends", async () => {
+  const asked: string[] = [];
+  // Woods on every sheet west of 9 degrees, and water on the others. One sheet does not exist.
+  const paint = async (url: string) => {
+    asked.push(url);
+    const west = Number(url.match(/N\d\dE(\d{3})/)![1]);
+    const [zoom, x] = url.match(/(\d+)\/(\d+)\/\d+@/)!.slice(1).map(Number) as [number, number];
+    if (url.includes("N42")) return undefined;
+    return Uint8ClampedArray.from({ length: 256 * 256 * 4 }, (_, i) => {
+      const longitude = ((x + (Math.floor(i / 4) % 256) / 256) / 2 ** zoom) * 360 - 180;
+      const isMine = longitude >= west && longitude < west + 3;
+      return isMine ? (west < 9 ? [0, 100, 0, 255] : [0, 100, 200, 255])[i % 4]! : 0;
+    });
+  };
+  const map = await CoverTiles.around({ latitude: 45.05, longitude: 8.999, middleLatitude: 45 }, [{ east: 0, north: 0 }], () => {}, paint);
+  expect(new Set(asked.map((url) => url.match(/v200_(\w+)/)![1]))).toEqual(new Set(["N45E006", "N45E009", "N42E006", "N42E009"]));
+  for (const away of [0.005, 0.3]) {
+    expect(map.coverAt(45.05, 9 - away)).toBe("trees");
+    expect(map.coverAt(45.05, 9 + away)).toBe("water");
+  }
+  expect(map.coverAt(44.68, 9.01)).toBeUndefined();
+});
+
+test("trees stand only in real woods, nothing stands in water, and the sea is level", () => {
+  const track = Array.from({ length: 300 }, (_, i) => ({ latitude: 46.5, longitude: 10.4 + (i * 10) / 76_000, heightM: 20 }));
+  const { route } = routeFromTrack(track, "Test", "id", 1);
+  const road = new Road(route.segments[0]!.points, route.segments[0]!.isLoop);
+  // Woods in the north, and in the south a sea that touches the road.
+  const map = { heightAt: (latitude: number) => (latitude < 46.5 ? -7 : 20) };
+  const covers = { coverAt: (latitude: number): Cover => (latitude < 46.5 ? "water" : "trees") };
+  const ground = new Ground(map, route.location!, covers);
+  expect(ground.heightAt(100, -500)).toBe(0);
+  const world = new World(road, 1, ground);
+  const stretches = world.stretches.map((_, i) => world.stretch(i));
+  expect(stretches.flatMap(({ trees }) => trees).length).toBeGreaterThan(1000);
+  for (const { trees, bushes, rocks, roadside } of stretches) {
+    for (const { north } of [...trees, ...bushes, ...rocks, ...roadside.houses, ...roadside.treats]) expect(north).toBeGreaterThan(-15);
+  }
+  expect(world.land.coverAt(100, -5)).toBe("grass"); // not on the road
 });

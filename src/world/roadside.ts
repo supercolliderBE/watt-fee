@@ -119,7 +119,8 @@ export class RoadsideBuilder {
     if (known) return known;
     const houses: House[] = [];
     this.builtHouses.set(index, houses);
-    if (index % FARM_EVERY !== 1) return houses;
+    // Neighbours are asked for too, also before the start and after the end.
+    if (index % FARM_EVERY !== 1 || this.rangeOf(index).from >= this.road.drawn.length - 1) return houses;
     const random = randomNumbers(this.seed * 6133 + index * 15731);
     const addHouse = (kind: "house" | "barn", place: Place): boolean => {
       const { long, deep } = HOUSE_SIZES[kind];
@@ -129,6 +130,8 @@ export class RoadsideBuilder {
         return this.land.heightAt(place.east + x * cos - y * sin, place.north + x * sin + y * cos);
       });
       const [lowestM, highestM] = [Math.min(...corners), Math.max(...corners)];
+      const cover = this.land.coverAt(place.east, place.north);
+      if (cover === "water" || cover === "bare" || cover === "snow") return false;
       if (highestM - lowestM > MOST_SLOPE_M || !this.finder.isClear(place.east, place.north, HOUSE_AWAY_M - 1)) return false;
       houses.push({ ...place, kind, height: highestM + 0.15, lowestM });
       return true;
@@ -156,7 +159,7 @@ export class RoadsideBuilder {
     this.builtTreats.set(index, treats);
     if (index % TREAT_EVERY !== 0) return treats;
     const random = randomNumbers(this.seed * 4177 + index * 9973);
-    const houses = [index - 1, index, index + 1].flatMap((i) => (i < 0 || i * this.rangeOf(0).to >= this.road.drawn.length ? [] : this.houses(i)));
+    const houses = [index - 1, index, index + 1].flatMap((i) => this.houses(i));
     const [fromM, toM] = this.metres(index);
     const firstM = index === 0 ? ARCH_M + 25 : fromM;
     for (let i = 0; i < TREAT_TRIES; i++) {
@@ -166,7 +169,7 @@ export class RoadsideBuilder {
       const around = [[2, 0], [-2, 0], [0, 2], [0, -2]].map(([east, north]) => this.land.heightAt(place.east + east!, place.north + north!));
       const lowestM = Math.min(...around);
       const isLevel = Math.max(...around) - lowestM < 1.8 && Math.abs(place.height - this.road.at(at).height) < 3;
-      if (!isLevel || !this.finder.isClear(place.east, place.north, TREAT_AWAY_M - 1)) continue;
+      if (this.land.coverAt(place.east, place.north) === "water" || !isLevel || !this.finder.isClear(place.east, place.north, TREAT_AWAY_M - 1)) continue;
       if (houses.some((house) => Math.hypot(house.east - place.east, house.north - place.north) < TREAT_FROM_HOUSE_M)) continue;
       const kind = this.treatKinds[(index / TREAT_EVERY) % this.treatKinds.length]!;
       treats.push({ ...place, height: lowestM, kind, sizeM: 3.6 + 0.8 * random(), turn: place.turn - side * 0.4 });
@@ -178,7 +181,7 @@ export class RoadsideBuilder {
   /** Every post has a fixed place on the road, so that fences go on from one stretch to the next. */
   private fences(index: number): Post[][] {
     const [fromM, toM] = this.metres(index);
-    const houses = [index - 1, index, index + 1].flatMap((i) => (i < 0 ? [] : this.houses(i)));
+    const houses = [index - 1, index, index + 1].flatMap((i) => this.houses(i));
     const fences: Post[][] = [];
     for (const side of [-1, 1]) {
       let posts: Post[] = [];

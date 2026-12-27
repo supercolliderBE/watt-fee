@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Cover } from "../core/route/location.ts";
 import { RoadFinder } from "../core/route/road-finder.ts";
 import type { Road } from "../core/route/route.ts";
 import type { Ground } from "./ground.ts";
@@ -38,6 +39,7 @@ export const ROAD_WIDTH_M = 7;
 const STRETCH_SAMPLES = 26; // 130 m
 // Places that are tried for each metre of road. In open meadows most stay empty.
 const TREES_PER_M = 1.57;
+const TREES_PER_M_IN_WOODS = 2.3; // where real woods are known, all other places stay nearly empty
 const BUSHES_PER_M = 0.63;
 const ROCKS_PER_M = 0.36;
 const FLOWERS_PER_M = 6.3;
@@ -45,6 +47,14 @@ const TUFTS_PER_M = 26;
 const GRASS_FROM_M = 4.1; // from the middle of the road
 const GRASS_WIDTH_M = 24;
 const SIZES: Record<TreeKind, [min: number, more: number]> = { spruce: [7, 10], pine: [8, 7], oak: [6, 6], birch: [6, 5] };
+/** Where the real cover of the land is known: which part of the places that are tried gets one. */
+const GROWS: Record<"trees" | "bushes" | "rocks" | "flowers" | "grass", Partial<Record<Cover, number>>> = {
+  trees: { trees: 1, buildings: 0.12, wetland: 0.08, shrubs: 0.06, grass: 0.04, crops: 0.015, bare: 0.004 },
+  bushes: { shrubs: 1, trees: 0.4, wetland: 0.3, buildings: 0.2, grass: 0.12, moss: 0.1, bare: 0.06, crops: 0.03 },
+  rocks: { bare: 1, moss: 0.4, snow: 0.2, shrubs: 0.2, grass: 0.1, trees: 0.08 },
+  flowers: { grass: 1, wetland: 0.8, moss: 0.6, shrubs: 0.5, crops: 0.3, buildings: 0.3, trees: 0.2 },
+  grass: { grass: 1, wetland: 1, crops: 0.8, shrubs: 0.8, buildings: 0.7, moss: 0.5, trees: 0.45, bare: 0.06 },
+};
 const TREE_CLEAR_M = 9; // from the middle of the road
 const HOUSE_CLEAR_M = 13; // from the middle of a house
 const TREAT_CLEAR_M = 5;
@@ -101,17 +111,22 @@ export class World {
     /** Nothing large grows in a house or a giant snack, through a fence or in front of a sign. */
     const isFree = (place: Place, wideM: number) => !built.some(({ east, north, clearM }) => Math.hypot(east - place.east, north - place.north) < clearM)
       && !things.some((thing) => Math.hypot(thing.east - place.east, thing.north - place.north) < wideM + 0.3);
+    /** The part of places like this one that gets something. Without a map, `madeUp` decides. */
+    const chance = (kind: keyof typeof GROWS, place: Place, madeUp: number) => {
+      const cover = land.coverAt(place.east, place.north);
+      return cover ? (GROWS[kind][cover] ?? 0) : madeUp;
+    };
     const woods = (place: Place) => noise(seed + 5, place.east / 130, place.north / 130) + 0.5 * noise(seed + 6, place.east / 45, place.north / 45);
     const { ground } = land;
     /** From 0 in the valley to 1 on high mountains. */
     const highness = (place: Place) => (ground ? (place.height - ground.treeLineM + 1000) / 1000 : (place.height - land.lowestM) / 180);
 
-    for (let i = tries(TREES_PER_M); i > 0; i--) {
+    for (let i = tries(land.ground?.hasCovers ? TREES_PER_M_IN_WOODS : TREES_PER_M); i > 0; i--) {
       // Most stand near the road, where they show how fast the rider goes. The others make the hills green.
       const place = beside(TREE_CLEAR_M, random() < 0.6 ? 220 * random() ** 2 : TREES_AWAY_M * random());
-      if (!place || random() > 0.3 + 1.1 * woods(place)) continue;
+      if (!place || random() > chance("trees", place, 0.3 + 1.1 * woods(place))) continue;
       const isHigh = highness(place) > 0.17 + 0.28 * random();
-      if (ground && place.height > ground.treeLineM - 150 * random()) continue;
+      if (ground && !land.coverAt(place.east, place.north) && place.height > ground.treeLineM - 150 * random()) continue;
       const conifers = noise(seed + 7, place.east / 180, place.north / 180) + (random() - 0.5) * 0.7 > 0 || isHigh;
       const kind: TreeKind = conifers ? (random() < 0.7 ? "spruce" : "pine") : random() < 0.6 ? "oak" : "birch";
       const [min, more] = SIZES[kind];
@@ -120,20 +135,20 @@ export class World {
     }
     for (let i = tries(BUSHES_PER_M); i > 0; i--) {
       const place = beside(6.5, 160 * random() ** 2);
-      if (!place || random() > 0.4 + woods(place)) continue;
+      if (!place || random() > chance("bushes", place, 0.4 + woods(place))) continue;
       const bush = { ...place, sizeM: 0.6 + 1.1 * random() };
       if (isFree(bush, bush.sizeM)) made.bushes.push(bush);
     }
     for (let i = tries(ROCKS_PER_M); i > 0; i--) {
       const place = beside(5.5, 260 * random() ** 1.5);
       // More of them high up.
-      if (!place || random() > 0.15 + 0.9 * Math.min(1, Math.max(0, highness(place)))) continue;
+      if (!place || random() > chance("rocks", place, 0.15 + 0.9 * Math.min(1, Math.max(0, highness(place))))) continue;
       const rock = { ...place, sizeM: 0.25 + 1.5 * random() ** 3 };
       if (isFree(rock, rock.sizeM)) made.rocks.push(rock);
     }
     for (let i = tries(FLOWERS_PER_M); i > 0; i--) {
       const place = beside(GRASS_FROM_M + 0.3, 30 * random() ** 1.5);
-      if (!place || noise(seed + 8, place.east / 14, place.north / 14) < 0.25 + 0.3 * random()) continue;
+      if (!place || noise(seed + 8, place.east / 14, place.north / 14) < 0.25 + 0.3 * random() || random() > chance("flowers", place, 1)) continue;
       const which = noise(seed + 9, place.east / 60, place.north / 60) + 0.15 * (random() - 0.5);
       const kind: FlowerKind = which < -0.3 ? "poppy" : which < 0 ? "daisy" : which < 0.3 ? "buttercup" : "bellflower";
       made.flowers.push({ ...place, kind, sizeM: 0.25 + 0.2 * random() });
@@ -141,7 +156,7 @@ export class World {
     const grass: number[] = [];
     for (let i = tries(TUFTS_PER_M); i > 0; i--) {
       const place = beside(GRASS_FROM_M, GRASS_WIDTH_M * random() ** 1.6);
-      if (!place) continue;
+      if (!place || random() > chance("grass", place, 1)) continue;
       const lush = 1 + 0.5 * noise(seed + 10, place.east / 7, place.north / 7);
       grass.push(place.east, place.north, place.height, (0.16 + 0.2 * random()) * lush, place.turn);
     }

@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { toDegrees, type RouteLocation } from "../../core/route/location.ts";
+
+// Maps of the whole earth, cut into small square pictures. All services number them in the same way.
+
+const SAVED_IN = "watt-fee-terrain";
+export const PIXELS = 256; // each way in a picture
+const AT_ONCE = 8;
+const LONGEST_WAIT_MS = 20_000;
+const NOT_THERE = [404, 424]; // what services answer for places that they have no map of, such as open sea
+
+export interface Level { zoom: number; aroundM: number }
+
+export const wrapped = (x: number, zoom: number) => ((x % 2 ** zoom) + 2 ** zoom) % 2 ** zoom;
+export const keyOf = (zoom: number, x: number, y: number) => (zoom * 2 ** 16 + x) * 2 ** 16 + y;
+
+/** Where a place is on the map of the world, counted in tiles from the north-west. */
+export function onMap(zoom: number, latitude: number, longitude: number): { x: number; y: number } {
+  const angle = (Math.max(-85, Math.min(85, latitude)) * Math.PI) / 180;
+  return { x: ((longitude + 180) / 360) * 2 ** zoom, y: ((1 - Math.asinh(Math.tan(angle)) / Math.PI) / 2) * 2 ** zoom };
+}
+
+export function tilesAround({ zoom, aroundM }: Level, location: RouteLocation, road: readonly { east: number; north: number }[]) {
+  const found = new Map<number, { zoom: number; x: number; y: number }>();
+  let last: { east: number; north: number } | undefined;
+  for (const { east, north } of road) {
+    if (last && Math.hypot(last.east - east, last.north - north) < aroundM / 10) continue;
+    last = { east, north };
+    const reach = aroundM * 1.1; // also covers the road up to the next place that is looked at
+    const [low, high] = [-reach, reach].map((metres) => {
+      const { latitude, longitude } = toDegrees(location, east + metres, north - metres);
+      return onMap(zoom, latitude, longitude);
+    }) as [{ x: number; y: number }, { x: number; y: number }];
+    for (let x = Math.floor(low.x); x <= high.x; x++) {
+      for (let y = Math.max(0, Math.floor(low.y)); y <= Math.min(2 ** zoom - 1, high.y); y++) {
+        found.set(keyOf(zoom, wrapped(x, zoom), y), { zoom, x: wrapped(x, zoom), y });
+      }
+    }
+  }
+  return [...found.values()];
+}
+
+/** Does the same with everything, a few at a time. `onProgress` gets the part that is ready, from 0 to 1. */
+export async function inParallel<T>(all: readonly T[], work: (one: T) => Promise<void>, onProgress: (part: number) => void): Promise<void> {
+  const waiting = [...all];
+  let done = 0;
+  await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+    for (let next = waiting.shift(); next; next = waiting.shift()) {
+      await work(next);
+      onProgress(++done / all.length);
+    }
+  }));
+}
+
+/**
+ * Loads the pixels of one picture: red, green, blue and alpha, row by row from the north-west. It is then kept in this
+ * browser, so that the same route also works without internet. Undefined if the service has no map of this place.
+ */
+export async function loadPicture(url: string): Promise<Uint8ClampedArray | undefined> {
+  const saved = await caches.open(SAVED_IN).catch(() => undefined); // some browsers do not allow saving
+  let answer = await saved?.match(url);
+  if (!answer) {
+    // No cookies and no address of this page are sent along.
+    answer = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(LONGEST_WAIT_MS) });
+    if (NOT_THERE.includes(answer.status)) return undefined;
+    if (!answer.ok) throw new Error(`The map service answered ${answer.status}`);
+    await saved?.put(url, answer.clone()).catch(() => {});
+  }
+  const picture = await createImageBitmap(await answer.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+  const pen = new OffscreenCanvas(PIXELS, PIXELS).getContext("2d", { willReadFrequently: true })!;
+  pen.drawImage(picture, 0, 0);
+  picture.close();
+  return pen.getImageData(0, 0, PIXELS, PIXELS).data;
+}
+
+/** Deletes all saved pictures. */
+export async function forgetPictures(): Promise<void> {
+  await caches.delete(SAVED_IN);
+}

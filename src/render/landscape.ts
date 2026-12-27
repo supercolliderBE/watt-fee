@@ -6,7 +6,7 @@ import {
 import { GRASS_FIELDS, ROAD_WIDTH_M, type Place, type World } from "../world/generate.ts";
 import { CELL_M, TILE_CELLS, TILE_M, TILE_ROW, type Land, type LandTile } from "../world/land.ts";
 import { Crowd, makeSpots, type Spots, type View } from "./crowd.ts";
-import { landColor } from "./land-color.ts";
+import { isWater, landColor } from "./land-color.ts";
 import { bushShape, flowerShape, rockShape, treeShape, tuftShape, twigTexture } from "./plants.ts";
 import { roadMeshes, roadsideMaterial } from "./road-mesh.ts";
 import { RoadsideModels } from "./roadside.ts";
@@ -67,20 +67,22 @@ export class Landscape {
     this.world = world;
     this.roadside = new RoadsideModels(ROAD_WIDTH_M, routeName);
     this.tarmac = tarmacMaterial(ROAD_WIDTH_M, world.road.isLoop ? world.road.lengthM : 1e9, grain);
-    this.landMaterial = landMaterial(grain);
+    this.landMaterial = landMaterial(grain, this.time);
 
     // Shadows come from the simplest form of a tree. Leaves get no shadows themselves: that would be slow, and
     // too dark. Their light depends on where in the crown they are.
     const unseen = new MeshLambertMaterial({ colorWrite: false, depthWrite: false });
     const leaves = extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, map: twigTexture(), alphaTest: 0.4, alphaToCoverage: true }), {}, {}, { normal_fragment_begin: SOFT_LIGHT });
+    // A real forest has many more trees, which hide each other: simpler ones will do closer by.
+    const [near, middle] = world.land.ground?.hasCovers ? [NEAR_M * 0.5, MIDDLE_M * 0.5] : [NEAR_M, MIDDLE_M];
     const casts = { casts: true, onlyInView: false };
     for (const kind of ["spruce", "pine", "oak", "birch"] as const) {
       // Two forms of each kind, so that neighbours differ.
       for (const form of [0, 1]) {
         this.crowds.set(`${kind}${form}`, [
-          new Crowd(this.group, treeShape(kind, 2, 11 + form), leaves, 0, NEAR_M),
-          new Crowd(this.group, treeShape(kind, 1, 11 + form), leaves, NEAR_M, MIDDLE_M),
-          new Crowd(this.group, treeShape(kind, 0, 11), leaves, MIDDLE_M, FAR_M, { shrinks: true }),
+          new Crowd(this.group, treeShape(kind, 2, 11 + form), leaves, 0, near),
+          new Crowd(this.group, treeShape(kind, 1, 11 + form), leaves, near, middle),
+          new Crowd(this.group, treeShape(kind, 0, 11), leaves, middle, FAR_M, { shrinks: true }),
           new Crowd(this.group, treeShape(kind, 0, 11), unseen, 0, SHADOW_M, casts),
         ]);
       }
@@ -251,7 +253,7 @@ function varied({ turn }: Place, color: Color): void {
 
 /** Draws one tile. Also puts the colours of its corners in `colors`, row by row from the south. */
 function landMesh(land: Land, { east, north, heights }: LandTile, colors: Color[], material: MeshLambertMaterial): Mesh {
-  const [positions, normals, indices]: [number[], number[], number[]] = [[], [], []];
+  const [positions, normals, water, indices]: [number[], number[], number[], number[]] = [[], [], [], []];
   const at = (column: number, row: number) => heights[(row + 1) * TILE_ROW + column + 1]!;
   const row1 = TILE_CELLS + 1;
   for (let row = 0; row <= TILE_CELLS; row++) {
@@ -261,7 +263,11 @@ function landMesh(land: Land, { east, north, heights }: LandTile, colors: Color[
       const [x, z] = [at(column - 1, row) - at(column + 1, row), at(column, row + 1) - at(column, row - 1)];
       const size = Math.hypot(x, 2 * CELL_M, z);
       normals.push(x / size, (2 * CELL_M) / size, z / size);
-      colors.push(landColor(land, height, (2 * CELL_M) / size));
+      const [x0, y0] = [east + column * CELL_M, north + row * CELL_M];
+      const cover = land.coverAt(x0, y0);
+      const up = (2 * CELL_M) / size;
+      water.push(isWater(cover, up) ? 1 : 0);
+      colors.push(landColor(land, cover, x0, y0, height, up));
       if (row === TILE_CELLS || column === TILE_CELLS) continue;
       const corner = row * row1 + column;
       // The same two triangles as in Land.heightAt().
@@ -272,6 +278,7 @@ function landMesh(land: Land, { east, north, heights }: LandTile, colors: Color[
   geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
   geometry.setAttribute("normal", new Float32BufferAttribute(normals, 3));
   geometry.setAttribute("color", new Float32BufferAttribute(colors.flatMap((color) => color.toArray()), 3));
+  geometry.setAttribute("water", new Float32BufferAttribute(water, 1));
   geometry.setIndex(indices);
   const mesh = new Mesh(geometry, material);
   mesh.position.set(east, 0, -north);
@@ -279,18 +286,30 @@ function landMesh(land: Land, { east, north, heights }: LandTile, colors: Color[
   return mesh;
 }
 
-/** Also used for land further away, where its small patches cannot be seen: they would flicker. */
-export function landMaterial(grain: Texture): MeshLambertMaterial {
-  return extend(new MeshLambertMaterial({ vertexColors: true }), { grain: { value: grain } }, {
-    common: "varying vec2 vPlace;",
-    begin_vertex: "vPlace = vec2(position.x + modelMatrix[3].x, -position.z - modelMatrix[3].z);",
+/**
+ * Also used for land further away, where its small patches cannot be seen: they would flicker. Where `water` is 1 it
+ * is water: dark from above, and the colour of the sky when seen from low.
+ */
+export function landMaterial(grain: Texture, time: IUniform<number>): MeshLambertMaterial {
+  return extend(new MeshLambertMaterial({ vertexColors: true }), { grain: { value: grain }, time, sky: { value: new Color(0xa9cbe2) } }, {
+    common: "attribute float water;\nvarying float vWater;\nvarying vec3 vAway;\nvarying vec2 vPlace;",
+    begin_vertex: "vPlace = vec2(position.x + modelMatrix[3].x, -position.z - modelMatrix[3].z);\nvWater = water;\nvAway = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition;",
   }, {
-    common: `uniform sampler2D grain;\n${MEADOW}`,
+    common: `uniform sampler2D grain;\nuniform float time;\nuniform vec3 sky;\nvarying float vWater;\nvarying vec3 vAway;\n${MEADOW}`,
     color_fragment: `
       diffuseColor.rgb *= 1.0 + 0.1 * spots(vPlace / 170.0) + 0.1 * spots(vPlace / 610.0 + 20.0);
       vec3 plain = diffuseColor.rgb;
       diffuseColor.rgb = meadow(diffuseColor.rgb, vPlace);
       diffuseColor.rgb *= 1.0 + 1.1 * (texture2D(grain, vPlace / 9.0).r - 0.5) + 0.9 * (texture2D(grain, vPlace.yx / 31.0).r - 0.5) + 0.1 * spots(vPlace / 0.7);
-      diffuseColor.rgb = mix(diffuseColor.rgb, plain, smoothstep(300.0, 1000.0, vFogDepth));`,
+      diffuseColor.rgb = mix(diffuseColor.rgb, plain, smoothstep(300.0, 1000.0, vFogDepth));
+      float wet = smoothstep(0.42, 0.58, vWater);
+      if (wet > 0.0) {
+        float away = length(vAway);
+        // Small waves, which cannot be seen from far away.
+        float waves = (spots(vPlace / vec2(1.9, 3.3) + time * 0.55) + spots(vPlace / vec2(4.1, 2.3) - time * 0.4)) * (1.0 - smoothstep(60.0, 500.0, away));
+        float low = pow(1.0 - clamp(abs(vAway.y) / away, 0.0, 1.0), 4.0);
+        vec3 surface = mix(vec3(0.035, 0.13, 0.19), sky, clamp(0.12 + 0.75 * low + 0.09 * waves, 0.0, 1.0));
+        diffuseColor.rgb = mix(diffuseColor.rgb, surface * 0.8, wet);
+      }`,
   });
 }

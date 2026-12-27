@@ -41,6 +41,12 @@ test("the country of every famous route has snacks of its own", () => {
   }
 });
 
+test.each(FAMOUS_ROUTES)("the world of $name goes on to the finish", ({ segments }) => {
+  const world = new World(new Road(segments[0]!.points, segments[0]!.isLoop), 1);
+  const last = world.stretches.length - 1;
+  expect([last - 1, last].flatMap((i) => world.stretch(i).roadside.arches.map(({ text }) => text))).toContain("FINISH");
+});
+
 test("all famous routes are there", () => {
   expect(FAMOUS_ROUTES.map(({ name }) => name).sort()).toEqual(Object.keys(KNOWN).sort());
   expect(new Set(FAMOUS_ROUTES.map(({ id }) => id)).size).toBe(FAMOUS_ROUTES.length);

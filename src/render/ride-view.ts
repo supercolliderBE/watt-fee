@@ -55,7 +55,7 @@ export class RideView {
     this.sky = new Sky(!land.ground);
     if (land.ground) {
       const fog = (this.scene.fog = new FogExp2(HAZE, CLEAR_AIR));
-      this.farLand = new FarLand(land, landMaterial(grain), this.sun, skyLight, SUN_DIRECTION, fog);
+      this.farLand = new FarLand(land, landMaterial(grain, { value: 0 }), this.sun, skyLight, SUN_DIRECTION, fog);
     } else this.scene.fog = new Fog(HAZE, 250, VIEW_M); // hides where the made-up land ends
     this.landscape = new Landscape(world, grain, routeName);
     this.scene.add(this.landscape.group);

@@ -69,7 +69,7 @@ export function showRouteMenu(panel: HTMLElement, builtIn: Route[], own: Route[]
       "The file is read here, in your browser, and not sent anywhere.",
       "Saved in this browser: the name, the shape of the road, its heights and where it is.",
       "Never saved: dates, times, heart rate, power, and which device you used.",
-      "One thing goes out: to show the real hills, the game asks Amazon's public map store for maps of the area. Amazon can then see your internet address and roughly where the route is, but not the ride itself.",
+      "One thing goes out: to show the real land, the game asks for maps of the area: hills from Amazon's public map store, and woods and water from Microsoft's. Both can then see your internet address and roughly where the route is, but not the ride itself.",
       "Deleting a route deletes it from this browser, together with all saved maps.",
       "If sharing with other riders is added later, nothing of yours is shared unless you choose to.",
     ]) add(facts, "li", fact);
@@ -134,7 +134,7 @@ export function showRouteMenu(panel: HTMLElement, builtIn: Route[], own: Route[]
     Object.assign(name, { value: route.name, maxLength: LONGEST_ROUTE_NAME });
     if (!hasHeights) add(body, "p", "This file has no heights, so the route will be flat.", "message");
     add(body, "p", route.location
-      ? "The road, its heights and its real location are kept, in this browser only. Dates, times, heart rate, power and your device are left out. To build the real hills, the game asks Amazon's public map store for the land around this route, so Amazon can see roughly where it is. Trees and houses are made up."
+      ? "The road, its heights and its real location are kept, in this browser only. Dates, times, heart rate, power and your device are left out. To build the real land, the game asks the public map stores of Amazon (hills) and Microsoft (woods and water) for maps of the area, so both can see roughly where it is. Houses and single trees are made up."
       : "Only the shape of the road is kept, in this browser. Dates, times, heart rate, power, your device and the real location are left out. The landscape is made up.");
     if (actions.isBusy()) add(body, "p", "Riding it now ends this ride, and you will have to connect your devices again.");
     const problem = add(body, "p", "", "message");

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { RoadFinder } from "../core/route/road-finder.ts";
+import type { Cover } from "../core/route/location.ts";
 import type { Road } from "../core/route/route.ts";
 import type { Ground } from "./ground.ts";
 import { noise } from "./random.ts";
@@ -23,6 +24,7 @@ const BLEND_M = 60;
 const BELOW_ROAD_M = 0.3;
 const REACH_M = 900; // the road further away has no influence on the land
 const REST_WEIGHT = 1 / 700 ** 3; // of the average height, for land that is far from any road
+const DRY_M = 14; // from the middle of the road; the map would let water touch it
 const ANOTHER_ROAD_M = 60; // along the road; less is the same piece of road
 const MOST_HILLS_M = 45;
 const MOST_DIFFERENCE_M = 25; // in a tunnel or on a bridge, the road is far from the real land
@@ -71,6 +73,12 @@ export class Land {
   /** The real land where no road has influence. */
   farHeightAt(east: number, north: number): number {
     return (this.ground?.heightAt(east, north) ?? 0) + this.usualDifferenceM;
+  }
+
+  /** What covers the real land, if that is known. Beside the road it is always green. */
+  coverAt(east: number, north: number): Cover | undefined {
+    const cover = this.ground?.coverAt(east, north);
+    return (cover === "water" || cover === "buildings") && !this.finder.isClear(east, north, DRY_M) ? "grass" : cover;
   }
 
   hasTile(column: number, row: number): boolean {

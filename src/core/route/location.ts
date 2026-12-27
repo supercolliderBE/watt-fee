@@ -26,3 +26,11 @@ export function toDegrees(location: RouteLocation, east: number, north: number):
 export interface HeightMap {
   heightAt(latitude: number, longitude: number): number;
 }
+
+/** What covers a place, seen from above. */
+export type Cover = "trees" | "shrubs" | "grass" | "crops" | "buildings" | "bare" | "snow" | "water" | "wetland" | "moss";
+
+/** Knows what covers the real land. */
+export interface CoverMap {
+  coverAt(latitude: number, longitude: number): Cover | undefined;
+}

@@ -210,13 +210,13 @@ The uploader picks the season, because timestamps are removed. Do not guess the 
 **The real world, in steps.** The owner checks each one on an own route before the next starts:
 
 1. Real hills and mountains, up to 40 km away. Built, with Terrain Tiles (zoom 12 near the road, 10 further away), loaded before the ride and kept in the browser. The map is moved up or down to fit the recorded heights, and the land is adjusted to meet the road. Walls hold up a road above a lower one. Without internet, without heights in the file, or for the built-in route, the land is made up. Snow and tree lines follow from the latitude.
-2. Real woods, fields and water (ESA WorldCover).
+2. Real woods, fields, bare rock, snow and water. Built, with ESA WorldCover (10 m, seen by satellites in 2021): zoom 13 near the road, 10 further away. ESA's own server cannot be read from a browser, so the pictures come from Microsoft's Planetary Computer: free and without a key, but without a promise that it always works. Without it, only the hills are real, as in step 1. The kind of tree is still made up, and villages are only a colour until step 3. Water on a slope is a satellite's mistake, and is drawn as rock.
 3. Buildings and villages (OpenStreetMap).
 4. Bridges, tunnels, rivers and side roads (OpenStreetMap).
 
 Every source is credited in the app, under Credits, in the words that it asks for.
 
-**Privacy:** a route keeps its real location, because the real world is built from it. The import screen says so, and says that the map service can see roughly where the route is. Before publishing, tell the rider that the real location becomes public.
+**Privacy:** a route keeps its real location, because the real world is built from it. The import screen says so, and says that the map services (Amazon and Microsoft) can see roughly where the route is. Before publishing, tell the rider that the real location becomes public.
 
 **Acceptance checks for the basic version:**
 
@@ -771,7 +771,7 @@ The style stays clean and slightly simplified, not realistic. The rest of the ap
 
 The route menu groups routes by the country they start in, found with borders that are part of the app. Riders can delete their own routes, also the one they are on. The name and country of the route are always shown above the elevation profile.
 
-**Famous routes** come with the game: Stelvio Pass, Alpe d'Huez, Mont Ventoux, Col du Tourmalet and the Grossglockner road, and since then twelve more, each from another country: Sa Calobra, the Tremola, Bealach na Bà, Trollstigen, Vršič, the Muur van Geraardsbergen, Schauinsland, Haleakalā, Alto de Letras, Mount Fuji, Mount Hotham and Chapman's Peak Drive. `tools/make-routes.ts` makes them from OpenStreetMap and Terrain Tiles, never from Strava or other people's rides. Their heights are smoothed, limited to about 13 % (20 % on the steepest roads) and fitted to the known height of the top. The route data is under the ODbL (routes/README.md). The map is too rough for short, steep walls: the Muur is about 10 % at its steepest in the game, and 17 to 20 % in reality. The sea is still drawn as land. The Routes menu always opens with the list and the button to add a ride, and explains there what happens with the rider's data.
+**Famous routes** come with the game: Stelvio Pass, Alpe d'Huez, Mont Ventoux, Col du Tourmalet and the Grossglockner road, and since then twelve more, each from another country: Sa Calobra, the Tremola, Bealach na Bà, Trollstigen, Vršič, the Muur van Geraardsbergen, Schauinsland, Haleakalā, Alto de Letras, Mount Fuji, Mount Hotham and Chapman's Peak Drive. `tools/make-routes.ts` makes them from OpenStreetMap and Terrain Tiles, never from Strava or other people's rides. Their heights are smoothed, limited to about 13 % (20 % on the steepest roads) and fitted to the known height of the top. The route data is under the ODbL (routes/README.md). The map is too rough for short, steep walls: the Muur is about 10 % at its steepest in the game, and 17 to 20 % in reality. The Routes menu always opens with the list and the button to add a ride, and explains there what happens with the rider's data.
 
 **Sharing routes online** is what the owner wants next, with the maker's username on each route. It needs a server, so it is the first part of Milestone 6. The owner decided in December 2026: sharing is a choice, asked for each route when a rider adds a GPX file, and never automatic; the server is a small one in the EU, in the owner's name; the owner moderates, with a report button for riders; at first only the owner and a few friends use it. **No server is made or paid for until the game itself is ready.** Until then friends test the game through GitHub, and the app does not ask about sharing, because it cannot do it yet. Usernames work as in 1.1 and 1.11: a key on the rider's computer, no account.
 

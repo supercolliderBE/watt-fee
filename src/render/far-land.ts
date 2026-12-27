@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  BufferGeometry, DirectionalLight, Float32BufferAttribute, FogExp2, HemisphereLight, Mesh, PerspectiveCamera, Scene, Vector3,
+  BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, FogExp2, HemisphereLight, Mesh, PerspectiveCamera, Scene, Vector3,
   type Material, type WebGLRenderer,
 } from "three";
 import type { Land } from "../world/land.ts";
-import { landColor } from "./land-color.ts";
+import { isWater, landColor } from "./land-color.ts";
 
 const SEEN_M = 40_000;
 const LARGEST_M = 25_600;
@@ -13,6 +13,7 @@ const CELLS = 48; // each way in a square
 const FINER_WITHIN = 1.2; // times its size: closer squares are divided into four
 const LOOK_AGAIN_M = 40;
 const MOST_KEPT = 500;
+const LOOKS = [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]] as const;
 
 interface Square { mesh: Mesh; isUsed: boolean }
 
@@ -112,7 +113,8 @@ export class FarLand {
     for (let r = 0; r < across; r++) {
       for (let c = 0; c < across; c++) heights[r * across + c] = land.farHeightAt(east + (c - 1) * cellM, north + (r - 1) * cellM);
     }
-    const [positions, normals, colors, indices]: [number[], number[], number[], number[]] = [[], [], [], []];
+    const [positions, normals, colors, water, indices]: [number[], number[], number[], number[], number[]] = [[], [], [], [], []];
+    const color = new Color();
     const inside = (i: number) => Math.min(CELLS + 1, Math.max(1, i));
     for (let r = 0; r < across; r++) {
       for (let c = 0; c < across; c++) {
@@ -123,7 +125,17 @@ export class FarLand {
         const [x, z] = [heights[at - 1]! - heights[at + 1]!, heights[at + across]! - heights[at - across]!];
         const length = Math.hypot(x, 2 * cellM, z);
         normals.push(x / length, (2 * cellM) / length, z / length);
-        colors.push(...landColor(land, heights[at]!, (2 * cellM) / length).toArray());
+        // Large cells often have more than one cover, so look at a few places in each.
+        const mixed = new Color(0, 0, 0);
+        let wet = 0;
+        for (const [a, b] of land.ground ? LOOKS : []) {
+          const [e, n] = [east + (cc - 1 + a) * cellM, north + (rr - 1 + b) * cellM];
+          const cover = land.ground?.coverAt(e, n);
+          if (isWater(cover, (2 * cellM) / length)) wet += 1 / LOOKS.length;
+          mixed.add(landColor(land, cover, e, n, heights[at]!, (2 * cellM) / length, color).multiplyScalar(1 / LOOKS.length));
+        }
+        water.push(wet);
+        colors.push(...mixed.toArray());
         if (r === across - 1 || c === across - 1) continue;
         const corner = r * across + c;
         indices.push(corner, corner + 1, corner + across, corner + 1, corner + across + 1, corner + across);
@@ -133,6 +145,7 @@ export class FarLand {
     geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
     geometry.setAttribute("normal", new Float32BufferAttribute(normals, 3));
     geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
+    geometry.setAttribute("water", new Float32BufferAttribute(water, 1));
     geometry.setIndex(indices);
     const mesh = new Mesh(geometry, this.material);
     mesh.position.set(east, 0, -north);

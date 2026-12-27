@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { toDegrees, type HeightMap, type RouteLocation } from "../core/route/location.ts";
+import { toDegrees, type Cover, type CoverMap, type HeightMap, type RouteLocation } from "../core/route/location.ts";
 
 /** The real land around a route, in the metres of that route. */
 export class Ground {
@@ -9,8 +9,11 @@ export class Ground {
   readonly treeLineM: number;
   private map: HeightMap;
   private location: RouteLocation;
+  private covers: CoverMap | undefined;
 
-  constructor(map: HeightMap, location: RouteLocation) {
+  /** Without `covers`, what grows where is made up. */
+  constructor(map: HeightMap, location: RouteLocation, covers?: CoverMap) {
+    this.covers = covers;
     this.map = map;
     this.location = location;
     // A rough rule, which fits the Alps, Norway and the mountains near the equator.
@@ -18,8 +21,22 @@ export class Ground {
     this.treeLineM = this.snowLineM - 750;
   }
 
+  /** Whether it is known what covers the land. */
+  get hasCovers(): boolean {
+    return this.covers !== undefined;
+  }
+
   heightAt(east: number, north: number): number {
     const { latitude, longitude } = toDegrees(this.location, east, north);
-    return this.map.heightAt(latitude, longitude);
+    const height = this.map.heightAt(latitude, longitude);
+    // The map of heights also has the bottom of the sea.
+    return height < 0 && this.coverAt(east, north) === "water" ? 0 : height;
+  }
+
+  coverAt(east: number, north: number): Cover | undefined {
+    if (!this.covers) return undefined;
+    const { latitude, longitude } = toDegrees(this.location, east, north);
+    // The map of what covers the land ends a little way out at sea.
+    return this.covers.coverAt(latitude, longitude) ?? (this.map.heightAt(latitude, longitude) <= 0 ? "water" : undefined);
   }
 }
