@@ -4,7 +4,7 @@ import type { Road } from "../core/route/route.ts";
 import type { Ground } from "./ground.ts";
 import { Land } from "./land.ts";
 import { noise, randomNumbers } from "./random.ts";
-import { RoadsideBuilder, type House, type Roadside } from "./roadside.ts";
+import { RoadsideBuilder, type Roadside } from "./roadside.ts";
 
 export interface Place {
   east: number;
@@ -47,6 +47,7 @@ const GRASS_WIDTH_M = 24;
 const SIZES: Record<TreeKind, [min: number, more: number]> = { spruce: [7, 10], pine: [8, 7], oak: [6, 6], birch: [6, 5] };
 const TREE_CLEAR_M = 9; // from the middle of the road
 const HOUSE_CLEAR_M = 13; // from the middle of a house
+const TREAT_CLEAR_M = 5;
 const TREES_AWAY_M = 600;
 
 /**
@@ -62,15 +63,15 @@ export class World {
   private finder: RoadFinder;
   private roadsides: RoadsideBuilder;
 
-  /** With `ground`, the hills and mountains are the real ones. */
-  constructor(road: Road, seed: number, ground?: Ground) {
+  /** With `ground`, the hills and mountains are the real ones. `country`, such as "Italy", decides which silly things stand beside the road. */
+  constructor(road: Road, seed: number, ground?: Ground, country?: string) {
     this.road = road;
     this.seed = seed;
     this.land = new Land(road, seed, ground);
     this.finder = new RoadFinder(road.drawn, 25);
     this.stretches = Array.from({ length: Math.ceil(road.drawn.length / STRETCH_SAMPLES) }, (_, i) =>
       road.drawn[Math.min(road.drawn.length - 1, Math.floor((i + 0.5) * STRETCH_SAMPLES))]!);
-    this.roadsides = new RoadsideBuilder(road, seed, this.land, this.finder, (index) => this.range(index));
+    this.roadsides = new RoadsideBuilder(road, seed, this.land, this.finder, (index) => this.range(index), country);
   }
 
   stretch(index: number): Stretch {
@@ -96,9 +97,9 @@ export class World {
     };
     const tries = (perM: number) => Math.round(perM * lengthOfStretch);
     const things = [...roadside.fences.flat(), ...roadside.signs];
-    const houses = this.housesAround(index);
-    /** Nothing large grows in a house, through a fence or in front of a sign. */
-    const isFree = (place: Place, wideM: number) => !houses.some((house) => Math.hypot(house.east - place.east, house.north - place.north) < HOUSE_CLEAR_M)
+    const built = this.builtAround(index);
+    /** Nothing large grows in a house or a giant snack, through a fence or in front of a sign. */
+    const isFree = (place: Place, wideM: number) => !built.some(({ east, north, clearM }) => Math.hypot(east - place.east, north - place.north) < clearM)
       && !things.some((thing) => Math.hypot(thing.east - place.east, thing.north - place.north) < wideM + 0.3);
     const woods = (place: Place) => noise(seed + 5, place.east / 130, place.north / 130) + 0.5 * noise(seed + 6, place.east / 45, place.north / 45);
     const { ground } = land;
@@ -159,9 +160,14 @@ export class World {
     return this.road.drawn.slice(from, to).filter(({ isRepeat }) => isRepeat).length > (to - from) / 2;
   }
 
-  private housesAround(index: number): House[] {
+  private builtAround(index: number): { east: number; north: number; clearM: number }[] {
     const here = this.stretches[index]!;
-    return this.stretches.flatMap((other, i) =>
-      (Math.hypot(other.east - here.east, other.north - here.north) < TREES_AWAY_M + 200 && !this.isOldRoad(i) ? this.roadsides.houses(i) : []));
+    return this.stretches.flatMap((other, i) => {
+      if (Math.hypot(other.east - here.east, other.north - here.north) > TREES_AWAY_M + 200 || this.isOldRoad(i)) return [];
+      return [
+        ...this.roadsides.houses(i).map(({ east, north }) => ({ east, north, clearM: HOUSE_CLEAR_M })),
+        ...this.roadsides.treats(i).map(({ east, north }) => ({ east, north, clearM: TREAT_CLEAR_M })),
+      ];
+    });
   }
 }

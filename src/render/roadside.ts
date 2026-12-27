@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Mesh,
-  FrontSide, MeshLambertMaterial, Object3D, PlaneGeometry, SRGBColorSpace, TubeGeometry, Vector3, type Side,
+  BoxGeometry, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Mesh,
+  FrontSide, MeshLambertMaterial, Object3D, PlaneGeometry, TubeGeometry, Vector3, type Side,
 } from "three";
 import { HOUSE_SIZES, type Post, type Roadside, type Sign } from "../world/roadside.ts";
+import { picture, write } from "./picture.ts";
 import { extend, randomNumbers, SPOTS } from "./shading.ts";
+import { treatModel } from "./treats.ts";
 
 // In Three.js, x is east, y is up and z is south. Models look along x, so their right side is z.
 
 const TEAL = "#127a7d";
 const YELLOW = "#f2b632";
 const DARK = "#1c2733";
-const FONT = "800 100px system-ui, sans-serif";
 
 /** Draws everything people have built beside the road. */
 export class RoadsideModels {
@@ -26,7 +27,7 @@ export class RoadsideModels {
   }
 
   /** `index` is that of the stretch, and decides what its houses look like. */
-  addTo(group: Group, { arches, signs, fences, houses }: Roadside, index: number): void {
+  addTo(group: Group, { arches, signs, fences, houses, treats }: Roadside, index: number): void {
     const add = (model: Object3D, { east, north, height }: Post, turn: number) => {
       model.position.set(east, height, -north);
       model.rotation.y = turn;
@@ -36,28 +37,9 @@ export class RoadsideModels {
     for (const arch of arches) add(archModel(this.roadWidthM, arch.text, this.routeName), arch, arch.turn);
     for (const place of signs) add(signModel(place.sign), place, place.turn);
     houses.forEach((house, i) => add(new Mesh(houseShape(house.kind, house.height - house.lowestM + 0.5, Math.floor(index / 4) + i), this.walls), house, house.turn));
+    for (const treat of treats) add(treatModel(treat.kind, treat.sizeM), treat, treat.turn);
     for (const posts of fences) add(fenceModel(posts, this.wood), posts[0]!, 0);
   }
-}
-
-/** A picture made with the browser's own drawing tools. */
-function picture(width: number, height: number, draw: (pen: CanvasRenderingContext2D) => void): MeshLambertMaterial {
-  const canvas = document.createElement("canvas");
-  Object.assign(canvas, { width, height });
-  const pen = canvas.getContext("2d")!;
-  pen.textAlign = "center";
-  pen.textBaseline = "middle";
-  draw(pen);
-  const map = new CanvasTexture(canvas);
-  map.colorSpace = SRGBColorSpace;
-  map.anisotropy = 8;
-  return new MeshLambertMaterial({ map });
-}
-
-function write(pen: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, color: string, widest?: number): void {
-  pen.font = FONT.replace("100", String(size));
-  pen.fillStyle = color;
-  pen.fillText(text, x, y, widest);
 }
 
 /** An inflated arch with a banner, and a chequered line on the road below it. */

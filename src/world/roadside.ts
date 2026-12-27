@@ -14,7 +14,20 @@ export interface Roadside {
   /** Each fence is a row of posts. */
   fences: Post[][];
   houses: House[];
+  /** Silly giants. Their turn is the way the rider goes, a little away from the road, so that they look at the rider. */
+  treats: Treat[];
 }
+
+export type TreatKind = "wine" | "croissant" | "cheese" | "pizza" | "espresso" | "gelato" | "pretzel" | "beer" | "cowbell" | "duck" | "banana";
+export type Treat = Place & { kind: TreatKind };
+
+/** What a country is known for, with a wink. */
+const TREATS: Record<string, TreatKind[]> = {
+  France: ["wine", "croissant", "cheese"],
+  Italy: ["pizza", "espresso", "gelato"],
+  Austria: ["pretzel", "beer", "cowbell"],
+};
+const OTHER_TREATS: TreatKind[] = ["duck", "banana"];
 
 /** The long side with the door looks to the right of the turn. `lowestM` is the lowest land below it. */
 export type House = Place & { kind: "house" | "barn"; lowestM: number };
@@ -36,6 +49,10 @@ const HOUSE_AWAY_M = 24;
 const POST_EVERY_M = 3;
 const FARM_EVERY = 4; // stretches
 const FARM_TRIES = 40;
+const TREAT_EVERY = 3; // stretches
+const TREAT_TRIES = 40;
+const TREAT_AWAY_M = 11.5;
+const TREAT_FROM_HOUSE_M = 16;
 const GARDEN_M = 27; // no fence this close to a house
 const MOST_SLOPE_M = 1.8; // between the highest and the lowest corner of a house
 const SHARP_BEND_M = 130; // radius
@@ -50,9 +67,12 @@ export class RoadsideBuilder {
   /** Which part of `road.drawn` belongs to a stretch. */
   private rangeOf: (index: number) => { from: number; to: number };
   private signs: { distanceM: number; side: number; sign: Sign }[];
+  private treatKinds: TreatKind[];
+  private builtTreats = new Map<number, Treat[]>();
   private builtHouses = new Map<number, House[]>();
 
-  constructor(road: Road, seed: number, land: Land, finder: RoadFinder, rangeOf: (index: number) => { from: number; to: number }) {
+  constructor(road: Road, seed: number, land: Land, finder: RoadFinder, rangeOf: (index: number) => { from: number; to: number }, country?: string) {
+    this.treatKinds = TREATS[country ?? ""] ?? OTHER_TREATS;
     this.road = road;
     this.seed = seed;
     this.land = land;
@@ -74,6 +94,7 @@ export class RoadsideBuilder {
       signs: this.signs.filter(isHere).map(({ distanceM, side, sign }) => ({ ...this.beside(distanceM, side * SIGN_AWAY_M), sign })),
       fences: isOldRoad ? [] : this.fences(index),
       houses: isOldRoad ? [] : this.houses(index),
+      treats: isOldRoad ? [] : this.treats(index),
     };
   }
 
@@ -110,6 +131,33 @@ export class RoadsideBuilder {
       break;
     }
     return houses;
+  }
+
+  /** One just after the start, and then one in every few stretches, if there is a level place for it. */
+  treats(index: number): Treat[] {
+    const known = this.builtTreats.get(index);
+    if (known) return known;
+    const treats: Treat[] = [];
+    this.builtTreats.set(index, treats);
+    if (index % TREAT_EVERY !== 0) return treats;
+    const random = randomNumbers(this.seed * 4177 + index * 9973);
+    const houses = [index - 1, index, index + 1].flatMap((i) => (i < 0 || i * this.rangeOf(0).to >= this.road.drawn.length ? [] : this.houses(i)));
+    const [fromM, toM] = this.metres(index);
+    const firstM = index === 0 ? ARCH_M + 25 : fromM;
+    for (let i = 0; i < TREAT_TRIES; i++) {
+      const at = firstM + (toM - firstM) * random();
+      const side = random() < 0.5 ? -1 : 1;
+      const place = this.beside(at, side * (TREAT_AWAY_M + 3 * random()));
+      const around = [[2, 0], [-2, 0], [0, 2], [0, -2]].map(([east, north]) => this.land.heightAt(place.east + east!, place.north + north!));
+      const lowestM = Math.min(...around);
+      const isLevel = Math.max(...around) - lowestM < 1.8 && Math.abs(place.height - this.road.at(at).height) < 3;
+      if (!isLevel || !this.finder.isClear(place.east, place.north, TREAT_AWAY_M - 1)) continue;
+      if (houses.some((house) => Math.hypot(house.east - place.east, house.north - place.north) < TREAT_FROM_HOUSE_M)) continue;
+      const kind = this.treatKinds[(index / TREAT_EVERY) % this.treatKinds.length]!;
+      treats.push({ ...place, height: lowestM, kind, sizeM: 3.6 + 0.8 * random(), turn: place.turn - side * 0.4 });
+      break;
+    }
+    return treats;
   }
 
   /** Every post has a fixed place on the road, so that fences go on from one stretch to the next. */

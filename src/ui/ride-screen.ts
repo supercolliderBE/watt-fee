@@ -5,7 +5,6 @@ import { Elevation } from "../core/route/elevation.ts";
 import type { Road } from "../core/route/route.ts";
 
 export interface RideNumbers {
-  hasStarted: boolean;
   /** Averaged, for reading. Absent when unknown, as is the heart rate. */
   powerW: number | undefined;
   heartRateBpm: number | undefined;
@@ -52,7 +51,7 @@ export function showRideScreen(root: HTMLElement, ride: Ride, route: { name: str
   const showPosition = drawProfile(profile, road);
   const rider = ride.riders[0]!;
 
-  return ({ hasStarted, powerW, heartRateBpm, isEstimated }) => {
+  return ({ powerW, heartRateBpm, isEstimated }) => {
     const lapM = rider.position.distanceM;
     const gainedM = elevation.gainedM(rider.riddenM);
     const lap = road.isLoop ? Math.floor(rider.riddenM / road.lengthM) + 1 : 1;
@@ -74,8 +73,8 @@ export function showRideScreen(root: HTMLElement, ride: Ride, route: { name: str
     details.hidden = !ride.isPaused;
     showPosition(lapM / road.lengthM);
     showLap(road.isLoop ? String(lap) : `${(road.lengthM / 1000).toFixed(1)} km`);
-    note.hidden = hasStarted && !ride.isPaused && !ride.isFinished;
-    note.textContent = ride.isFinished ? "Finished! Choose another route in the menu" : ride.isPaused ? "Paused" : "Start pedalling to begin";
+    note.hidden = !ride.isPaused && !ride.isFinished;
+    note.textContent = ride.isFinished ? "Finished! Choose another route in the menu" : "Paused";
   };
 }
 

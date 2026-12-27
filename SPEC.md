@@ -763,6 +763,8 @@ Decided while building: hill feel starts at 50 % and is remembered on the rider'
 3. Rider and bike: a natural-looking, gender-neutral rider on a road bike, built in code without outside models. Built before 2, as the owner asked.
 4. Things to ride past: fences, signs, houses and barns, a start and finish arch (20 m after the start, so that it is in view). Built.
 
+5. A little silliness, asked for by the owner: giant snacks with eyes beside the road, about every 400 m, from the country where the route starts (France, Italy and Austria; a duck or a banana elsewhere). They are in `src/world/roadside.ts` (which and where) and `src/render/treats.ts` (how they look). Built.
+
 The style stays clean and slightly simplified, not realistic. The rest of the appearance stays in Milestone 9.
 
 **Importing a ride as a route** was moved forward from Milestone 4 at the owner's request, and is built: GPX files only, saved in this browser, chosen under Routes. A ride of 500 m to 300 km is accepted. A road that is ridden more than once is drawn once. A ride that ends where it started becomes a loop, unless it comes back over its own road; that, and every one-way ride, stops at a finish. The world is made piece by piece around the rider, without a background worker, because each piece takes only a few milliseconds. Gradients are limited to 20 %. Bends are not cut off: a real pass with 48 hairpins came out 3 % too short. Still to come from 1.6: sections with their own landscape, bridges, and FIT and TCX files.

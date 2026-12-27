@@ -78,7 +78,7 @@ if (route.location) {
   }
   loading.remove();
 }
-const view = new RideView(document.body, ride, new World(ride.road, route.seed, ground), route.name);
+const view = new RideView(document.body, ride, new World(ride.road, route.seed, ground, countryOf(route)), route.name);
 const updateScreen = showRideScreen(document.body, ride, { name: route.name, country: countryOf(route), flag: route.location && flagAt(route.location.latitude, route.location.longitude) }, profile.name);
 const power = new LatestValue();
 const shownPower = new RecentAverage();
@@ -262,7 +262,7 @@ const frame = (now: number) => {
   }
   view.draw(ride.isPaused ? 0 : elapsedS);
   const heartRateBpm = heartRate.get(time);
-  updateScreen({ hasStarted, powerW: estimatedW ?? shownPower.get(time), heartRateBpm, isEstimated: estimatedW !== undefined });
+  updateScreen({ powerW: estimatedW ?? shownPower.get(time), heartRateBpm, isEstimated: estimatedW !== undefined });
   const load = !hasHills ? "measures your power. You see the hills, but cannot feel them." : hills.isReleased ? "released, easy pedalling" : `hill on the trainer ${hills.trainerPercent.toFixed(1)} %`;
   const off = { connection: "disconnected", name: "" } as const;
   controls.update({

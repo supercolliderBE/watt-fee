@@ -143,6 +143,22 @@ describe("the world", () => {
     for (const kind of ["distance", "climb", "top", "descent", "bend"]) expect(signs.some(({ sign }) => sign.kind === kind), kind).toBe(true);
   });
 
+  test("has the snacks of its country beside the road, never on it, with room around them", () => {
+    for (const [country, kinds] of [["France", ["wine", "croissant", "cheese"]], ["Italy", ["pizza", "espresso", "gelato"]], [undefined, ["duck", "banana"]]] as const) {
+      const made = new World(road, 7, undefined, country);
+      const stretches = made.stretches.map((_, i) => made.stretch(i));
+      const treats = stretches.flatMap(({ roadside }) => roadside.treats);
+      expect(new Set(treats.map(({ kind }) => kind))).toEqual(new Set(kinds));
+      expect(stretches[0]!.roadside.treats.length).toBe(1); // a rider soon sees the first one
+      for (const treat of treats) {
+        expect(Math.min(...road.samples.map((s) => Math.hypot(s.east - treat.east, s.north - treat.north)))).toBeGreaterThan(10);
+        for (const thing of stretches.flatMap(({ trees, roadside }) => [...trees, ...roadside.fences.flat()])) {
+          expect(Math.hypot(thing.east - treat.east, thing.north - treat.north)).toBeGreaterThan(2.5);
+        }
+      }
+    }
+  });
+
   test("is the same every time, and different with another seed", () => {
     // Also when it is made in another order, as for a rider who comes from the other side.
     const again = new World(road, 7);
