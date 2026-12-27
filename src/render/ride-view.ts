@@ -65,6 +65,8 @@ export class RideView {
   private snowFromM: number;
   /** From 0 in a tunnel to 1 outside. */
   private outside = 1;
+  /** From 0 for rain to 1 for snow, where the rider is. */
+  private snowPart = 0;
   private shownSun: Sun = { up: 0, towards: 0 };
   private glide: { from: Sun; startMs: number } | undefined;
   private camera = new PerspectiveCamera(WIDE, 1, 0.5, VIEW_M);
@@ -137,6 +139,11 @@ export class RideView {
     return this.shownWeather.falling;
   }
 
+  /** How much rain there is to hear: snow is silent, and a tunnel is dry. */
+  get rain(): number {
+    return this.shownWeather.falling * this.outside * (1 - this.snowPart);
+  }
+
   /** Above this height, it snows instead of raining. */
   private get snowLineM(): number {
     if (this.weatherChoice === "snow") return EVERYWHERE_M;
@@ -200,9 +207,9 @@ export class RideView {
     this.lightAround(daylight, { east: here.east + SHADOW_M * 0.6 * lookEast, north: here.north + SHADOW_M * 0.6 * lookNorth, height: here.height });
     if (this.fog instanceof FogExp2) this.fog.density = CLEAR_AIR * (1 + (RAIN_HAZE - 1) * weather.falling);
     this.outside += ((this.world.isInTunnel(followed.position.distanceM) ? 0 : 1) - this.outside) * (1 - Math.exp(-elapsedS * 5));
-    const snowPart = Math.min(1, Math.max(0, (here.height - this.snowFromM + 90) / 180));
+    this.snowPart = Math.min(1, Math.max(0, (here.height - this.snowFromM + 90) / 180));
     const seen = daylight.haze.clone().lerp(daylight.above, 0.5).multiplyScalar(1.15);
-    this.precipitation.update(this.camera, weather.falling * this.outside, snowPart, seen, this.renderer.domElement.height, passedS);
+    this.precipitation.update(this.camera, weather.falling * this.outside, this.snowPart, seen, this.renderer.domElement.height, passedS);
     this.renderer.clear();
     this.sky.draw(this.renderer, this.camera, daylight, (-sun.towards * Math.PI) / 180, elapsedS);
     this.renderer.clearDepth();

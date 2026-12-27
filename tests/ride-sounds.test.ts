@@ -38,6 +38,11 @@ test("the freewheel ticks only while the bike rolls and the rider does not pedal
   expect(rideSounds({ ...unknown, powerW: undefined }).freewheelTurns).toBeGreaterThan(0);
 });
 
+test("rain sounds the same at any speed, and there is none unless it rains", () => {
+  const rain = (speedMps: number, rain?: number) => rideSounds({ speedMps, powerW: 200, cadenceRpm: 85, birds: 0, surface: "tarmac", ...(rain === undefined ? {} : { rain }) }).rain;
+  expect([rain(0, 0.7), rain(12, 0.7), rain(12)]).toEqual([0.7, 0.7, 0]);
+});
+
 test("birds sing most near woods, less in towns and high mountains", () => {
   const road = new Road([[0, 0, 0], [500, 0, 0], [1000, 0, 0]], false);
   const location = { latitude: 46, longitude: 8, middleLatitude: 46 };

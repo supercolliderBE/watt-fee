@@ -561,7 +561,7 @@ const frame = (now: number) => {
   }
   view.draw(ride.isPaused ? 0 : elapsedS, elapsedS);
   const moves = !ride.isPaused && !ride.isFinished;
-  player.update(rideSounds({ speedMps: moves ? rider.speedMps : 0, powerW: rider.powerW, cadenceRpm: rider.cadenceRpm, birds: world.birdsAt(rider.position.distanceM) * birdsAwake(view.sunNow) * (1 - view.falling), surface: ride.surfaceAt(rider) }), elapsedS);
+  player.update(rideSounds({ speedMps: moves ? rider.speedMps : 0, powerW: rider.powerW, cadenceRpm: rider.cadenceRpm, birds: world.birdsAt(rider.position.distanceM) * birdsAwake(view.sunNow) * (1 - view.falling), rain: view.rain, surface: ride.surfaceAt(rider) }), elapsedS);
   updateScreen({ powerW: estimatedW ?? shownPower.get(time), heartRateBpm, isEstimated: estimatedW !== undefined });
   program?.panel.update({ powerW: estimatedW ?? shownPower.get(time), isPaused: ride.isPaused });
   const load = targetW !== undefined ? `holds ${targetW} W for your training program` : !hasHills ? "measures your power. You see the hills, but cannot feel them." : hills.isReleased ? "released, easy pedalling" : `hill on the trainer ${hills.trainerPercent.toFixed(1)} %`;

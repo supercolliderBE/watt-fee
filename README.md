@@ -64,7 +64,7 @@ A whole day passes in an hour of riding, with sunset after about 25 minutes. Wit
 
 ## Sound
 
-You hear the tyres (recordings of real bikes on tarmac, gravel and cobbles), the wind, the freewheel and the birds. “Sound” in the menu makes it louder, softer or silent.
+You hear the tyres (recordings of real bikes on tarmac, gravel and cobbles), the wind, the freewheel, the birds and the rain (a recording too). “Sound” in the menu makes it louder, softer or silent.
 
 ## Libraries
 

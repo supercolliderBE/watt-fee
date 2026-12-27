@@ -20,7 +20,7 @@ export function nextPiece(recordingS: number, last: Piece | undefined, random: (
   return { fromS, lengthS, rate };
 }
 
-/** The sound of tyres on one kind of road: random pieces of a recording that fade into each other, so that it never repeats. */
+/** The sound of tyres on one kind of road, or of rain: random pieces of a recording that fade into each other, so that it never repeats. */
 export class SurfaceSound {
   private context: BaseAudioContext;
   private gain: GainNode;

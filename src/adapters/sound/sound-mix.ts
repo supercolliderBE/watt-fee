@@ -5,12 +5,12 @@ import { SurfaceSound } from "./surface-sound.ts";
 
 const NOISE_S = 5; // long enough that nobody hears it start again
 const TEETH = 24; // clicks of the freewheel in one turn of the wheel
-const [TARMAC, COBBLES, GRAVEL, WIND, FREEWHEEL, BIRD] = [0.7, 1, 1, 1, 1.6, 0.25]; // how loud each is, compared to the others
+const [TARMAC, COBBLES, GRAVEL, WIND, FREEWHEEL, BIRD, RAIN] = [0.7, 1, 1, 1, 1.6, 0.25, 0.75]; // how loud each is, compared to the others
 const FOLLOW_S = 0.15; // sounds follow the ride smoothly
 const BIRD_EVERY_S = 3; // on average, where there are most birds
 const LONGEST_WAIT_S = 0.1; // so that a page that was hidden does not catch up on its birds
 
-/** Makes the sounds of a ride. The road is made of recordings, and the rest is worked out from noise and whistles. */
+/** Makes the sounds of a ride. The road and the rain are recordings, and the rest is worked out from noise and whistles. */
 export class SoundMix {
   private context: BaseAudioContext;
   private output: AudioNode;
@@ -18,6 +18,7 @@ export class SoundMix {
   private tarmac: SurfaceSound;
   private cobbles: SurfaceSound;
   private gravel: SurfaceSound;
+  private rain: SurfaceSound;
   private wind: { gain: GainNode; filter: BiquadFilterNode };
   private freewheel: { gain: GainNode; source: AudioBufferSourceNode };
   private untilBirdS = 1;
@@ -31,6 +32,7 @@ export class SoundMix {
     this.tarmac = road(new URL("./recordings/tarmac.mp3", import.meta.url));
     this.cobbles = road(new URL("./recordings/cobbles.mp3", import.meta.url));
     this.gravel = road(new URL("./recordings/gravel.mp3", import.meta.url));
+    this.rain = road(new URL("./recordings/rain.mp3", import.meta.url));
 
     // One turn of the wheel. Played faster, the clicks come faster, and the filters keep their tone the same.
     const everySamples = Math.floor(context.sampleRate / TEETH);
@@ -42,10 +44,11 @@ export class SoundMix {
   }
 
   /** `elapsedS` is the time since the last update. */
-  update({ tarmac, cobbles, gravel, wind, freewheelTurns, birds }: RideSounds, elapsedS: number): void {
+  update({ tarmac, cobbles, gravel, wind, freewheelTurns, birds, rain }: RideSounds, elapsedS: number): void {
     this.tarmac.update(TARMAC * Math.sqrt(tarmac), tarmac);
     this.cobbles.update(COBBLES * Math.sqrt(cobbles), cobbles);
     this.gravel.update(GRAVEL * Math.sqrt(gravel), gravel);
+    this.rain.update(RAIN * rain, 0.5);
     // Gusts, which never come at the same moments.
     const now = this.context.currentTime;
     const gust = 1 + 0.25 * Math.sin(now * 0.9) + 0.2 * Math.sin(now * 2.3 + 1);
