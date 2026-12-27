@@ -1,6 +1,7 @@
 node_modules/
 dist/
 /app/
+/maps/
 .DS_Store
 .env*
 *.log

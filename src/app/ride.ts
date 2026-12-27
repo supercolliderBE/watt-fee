@@ -10,6 +10,7 @@ import { writeFitRide } from "../adapters/files/fit-ride.ts";
 import { SoundPlayer } from "../adapters/sound/sound-player.ts";
 import { writeBackup } from "../adapters/storage/backup.ts";
 import { Riders } from "../adapters/storage/riders.ts";
+import { useMapsFrom } from "../adapters/terrain/map-pictures.ts";
 import { streetMapAround } from "../adapters/terrain/street-map.ts";
 import { CoverTiles } from "../adapters/terrain/cover-tiles.ts";
 import { TerrainTiles } from "../adapters/terrain/terrain-tiles.ts";
@@ -91,6 +92,7 @@ const countryOf = ({ location }: Route) => location && countryAt(location.latitu
 const ride = new Ride(route, [{ id: "me", massKg: profile.riderKg + profile.bikeKg }]);
 const rider = ride.riders[0]!;
 let ground: Ground | undefined;
+if (location.protocol === "watt-fee:") useMapsFrom("maps/"); // the desktop app brings the maps of all routes in the game
 if (route.location) {
   const loading = document.createElement("p");
   loading.className = "loading";

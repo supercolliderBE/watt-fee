@@ -22,7 +22,8 @@ The game needs the browser to pass on Bluetooth. Chrome, Edge and Opera do; Fire
 - [ ] A desktop app for Mac and Windows (Milestone 5). It needs no browser at all, so it is the real answer for everybody else
   - [x] The app on the owner's own Mac (`npm run app`)
   - [ ] Check it with the real trainer and heart rate strap
-  - [ ] Put the maps of all routes in the app, about 160 MB, so that they start at once
+  - [x] Put the maps of all routes in the app, so that they start without internet
+  - [ ] Long stages still take 4 to 6 seconds to start in the app: find out what takes the time
   - [ ] A download for friends, and then Windows
 - [ ] An app for iPad and iPhone, after the desktop app. It needs a paid Apple developer account
 

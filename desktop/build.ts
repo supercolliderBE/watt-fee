@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Makes the desktop app for this computer, in the folder app/: npm run app
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { packager } from "@electron/packager";
 import { build } from "vite";
@@ -14,6 +14,9 @@ mkdirSync(join(parts, "desktop"), { recursive: true });
 
 await build({ root, logLevel: "warn" });
 cpSync(join(root, "dist"), join(parts, "dist"), { recursive: true });
+const maps = join(root, "maps");
+if (existsSync(maps)) cpSync(maps, join(parts, "dist/maps"), { recursive: true });
+else console.log("Without maps: the app will load them from the internet. First run: node tools/get-maps.ts");
 await build({
   root, configFile: false, logLevel: "warn",
   build: { ssr: "desktop/main.ts", target: "esnext", outDir: join(parts, "desktop"), rollupOptions: { external: ["electron"], output: { entryFileNames: "main.js" } } },

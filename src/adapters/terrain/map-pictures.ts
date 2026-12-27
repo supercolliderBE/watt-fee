@@ -7,7 +7,7 @@ const SAVED_IN = "watt-fee-terrain";
 export const PIXELS = 256; // each way in a picture
 const AT_ONCE = 8;
 const LONGEST_WAIT_MS = 20_000;
-const NOT_THERE = [404, 424]; // what services answer for places that they have no map of, such as open sea
+export const NOT_THERE = [404, 424]; // what services answer for places that they have no map of, such as open sea
 
 export interface Level { zoom: number; aroundM: number }
 
@@ -66,8 +66,23 @@ export async function loadPicture(url: string): Promise<Uint8ClampedArray | unde
   return pen.getImageData(0, 0, PIXELS, PIXELS).data;
 }
 
-/** Gets a file from this browser, or else from its service, and then keeps it under the name `url`. */
+/** The name of a file of a map, in the folder with maps that comes with the desktop app. tools/get-maps.ts fills it. */
+export const fileOfMap = (url: string): string => url.replace("https://", "").replace(/\?.*item=\w*_(\w+)&.*/, "-$1");
+
+let ownMaps: string | undefined;
+
+/** Looks for maps in this folder first. An empty file there means that the service has no map of that place. */
+export function useMapsFrom(folder: string): void {
+  ownMaps = folder;
+}
+
+/** Gets a file from the maps that come with the game, from this browser, or else from its service, and then keeps it under the name `url`. */
 export async function loadSaved(url: string, addressOf: () => Promise<string> = async () => url): Promise<Response | undefined> {
+  const own = ownMaps === undefined ? undefined : await fetch(ownMaps + fileOfMap(url)).catch(() => undefined);
+  if (own?.ok) {
+    const file = await own.blob();
+    return file.size > 0 ? new Response(file) : undefined;
+  }
   const saved = await caches.open(SAVED_IN).catch(() => undefined); // some browsers do not allow saving
   let answer = await saved?.match(url);
   if (!answer) {

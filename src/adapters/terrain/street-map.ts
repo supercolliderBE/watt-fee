@@ -7,7 +7,7 @@ import { readShapes, type Shape } from "./vector-tile.ts";
 
 // Buildings, roads and rivers of OpenStreetMap, from OpenFreeMap: free and without a key, but without a promise that it always works.
 // See https://openfreemap.org. The credits it asks for are in src/ui/credits.ts.
-const SOURCE = "https://tiles.openfreemap.org/planet";
+export const STREETS = "https://tiles.openfreemap.org/planet";
 const LEVEL: Level = { zoom: 14, aroundM: 600 };
 const SMALLEST_M2 = 9;
 const USUAL_HEIGHT_M = 8;
@@ -92,14 +92,14 @@ function insideOf(line: Shape["parts"][number]): Shape["parts"] {
 function tileLoader(): LoadTile {
   let address: Promise<string> | undefined;
   const findAddress = async () => {
-    const answer = await fetch(SOURCE, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(20_000) });
+    const answer = await fetch(STREETS, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(20_000) });
     if (!answer.ok) throw new Error(`The map of buildings answered ${answer.status}`);
     const { tiles } = (await answer.json()) as { tiles: string[] };
-    if (!tiles[0]?.startsWith(`${SOURCE}/`)) throw new Error("The map of buildings has an unknown address");
+    if (!tiles[0]?.startsWith(`${STREETS}/`)) throw new Error("The map of buildings has an unknown address");
     return tiles[0];
   };
   return async (zoom, x, y) => {
-    const answer = await loadSaved(`${SOURCE}/${zoom}/${x}/${y}.pbf`, async () =>
+    const answer = await loadSaved(`${STREETS}/${zoom}/${x}/${y}.pbf`, async () =>
       (await (address ??= findAddress())).replace("{z}", String(zoom)).replace("{x}", String(x)).replace("{y}", String(y)));
     return answer && new Uint8Array(await answer.arrayBuffer());
   };
