@@ -16,6 +16,7 @@ import { LatestValue } from "../core/latest-value.ts";
 import { LoadControl } from "../core/load-control.ts";
 import { RecentAverage } from "../core/recent-average.ts";
 import { DEFAULT_HILL_FEEL, HillControl } from "../core/ride/hill-control.ts";
+import { sprintPower } from "../core/ride/posture.ts";
 import { Ride } from "../core/ride/ride.ts";
 import { TargetControl } from "../core/ride/target-control.ts";
 import type { Route } from "../core/route/route.ts";
@@ -106,7 +107,7 @@ if (route.location) {
   }
   loading.remove();
 }
-const view = new RideView(document.body, ride, new World(ride.road, route.seed, ground, countryOf(route)), route.name);
+const view = new RideView(document.body, ride, new World(ride.road, route.seed, ground, countryOf(route)), route.name, sprintPower(profile.riderKg, store.loadFtp()));
 const updateScreen = showRideScreen(document.body, ride, { name: route.name, country: countryOf(route), flag: route.location && flagAt(route.location.latitude, route.location.longitude) }, profile.name);
 const power = new LatestValue();
 const shownPower = new RecentAverage();

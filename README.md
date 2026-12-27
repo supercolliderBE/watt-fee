@@ -17,8 +17,9 @@ You need [Node.js](https://nodejs.org) 22.18 or newer (even-numbered versions). 
 
 Pages, to open in Chrome while `npm run dev` runs:
 
-- http://localhost:5173/ride.html: the 3D ride
-- http://localhost:5173: the trainer test page
+- http://localhost:5173: the start page, which leads to the game
+- http://localhost:5173/ride.html: the game itself
+- http://localhost:5173/trainer.html: the trainer test page
 
 ## Tested devices
 

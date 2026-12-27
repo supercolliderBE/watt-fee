@@ -3,6 +3,8 @@ import {
   BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Mesh,
   MeshPhongMaterial, Object3D, SphereGeometry, TorusGeometry, TubeGeometry, Vector3, type Material,
 } from "three";
+import { PostureChoice, type Posture } from "../core/ride/posture.ts";
+import { extend, SPOTS } from "./shading.ts";
 
 // The model faces along x, y is up and z is to the right. All sizes are in metres.
 
@@ -18,17 +20,53 @@ const SEAT_JOINT = at(-0.2, 0.78);
 const [HEAD_TOP, HEAD_BOTTOM] = [at(0.345, 0.86), at(0.385, 0.73)];
 const BAR = at(0.43, 0.92);
 
-const [JERSEY, JERSEY_DARK, BAND] = [new Color(0x1c8a97), new Color(0x125a66), new Color(0xffc53d)];
+const [JERSEY, JERSEY_DARK, BAND, PALE] = [new Color(0x1c8a97), new Color(0x0f4753), new Color(0xffc53d), new Color(0xeef3f4)];
+const [LYCRA, LYCRA_SIDE] = [new Color(0x1b1f27), new Color(0x2c3440)];
+const [SHELL, GAP] = [new Color(0xf4f6f7), new Color(0x14161a)];
 const plain = (color: number, shininess = 8) => new MeshPhongMaterial({ color, shininess, specular: shininess > 20 ? 0x777777 : 0x111111 });
 const SKIN = plain(0xc58f6c);
-const SHORTS = plain(0x1b1f27);
 const WHITE = plain(0xf1f3f5, 40);
 const BLACK = plain(0x17191d, 40);
 const RUBBER = plain(0x1d1d1f);
 const PAINT = plain(0xd1362f, 90);
 const METAL = plain(0xaeb4bb, 90);
 const HAIR = plain(0x3a2a20);
-const CLOTH = new MeshPhongMaterial({ vertexColors: true, shininess: 8, specular: 0x111111 });
+/** Cloth with fine folds, which are only light and shade. */
+const cloth = (shininess: number, foldM: number, print = "") => extend(
+  new MeshPhongMaterial({ vertexColors: true, shininess, specular: 0x222222 }), {},
+  { common: "attribute vec3 onShape; varying vec3 vCloth; varying vec3 vOnShape;", begin_vertex: "vCloth = position; vOnShape = onShape;" },
+  {
+    common: `varying vec3 vCloth; varying vec3 vOnShape;\n${SPOTS}`,
+    color_fragment: print,
+    normal_fragment_maps: /* glsl */ `
+      vec2 onCloth = vec2(vCloth.x * 9.0 + vCloth.y * 26.0, vCloth.z * 11.0 + vCloth.y * 7.0);
+      float fold = ${foldM.toFixed(5)} * (spots(onCloth) + 0.5 * spots(onCloth * 2.3 + 7.0));
+      vec3 seenX = dFdx(-vViewPosition), seenY = dFdy(-vViewPosition);
+      vec3 sideX = cross(seenY, normal), sideY = cross(normal, seenX);
+      float size = dot(seenX, sideX);
+      normal = normalize(abs(size) * normal - sign(size) * (dFdx(fold) * sideX + dFdy(fold) * sideY));
+    `,
+  },
+);
+const CLOTH = cloth(10, 0.0035);
+const glsl = ({ r, g, b }: Color) => `vec3(${[r, g, b].map((part) => part.toFixed(4)).join(", ")})`;
+/** The print is worked out for each pixel, so that its edges are sharp. */
+const JERSEY_CLOTH = cloth(10, 0.0035, /* glsl */ `
+  float along = vOnShape.x, back = vOnShape.y, side = vOnShape.z;
+  float arrow = along + 0.1 * side; // bands in the shape of an arrow, over the back
+  float soft = fwidth(arrow) + 0.0005;
+  #define BETWEEN(value, from, to) (smoothstep(from - soft, from + soft, value) * (1.0 - smoothstep(to - soft, to + soft, value)))
+  vec3 print = mix(${glsl(JERSEY)}, ${glsl(JERSEY_DARK)}, max(BETWEEN(arrow, 0.52, 0.6), smoothstep(0.93, 0.945, side)));
+  print = mix(print, ${glsl(BAND)}, BETWEEN(arrow, 0.62, 0.675));
+  print = mix(print, ${glsl(PALE)}, BETWEEN(arrow, 0.69, 0.703));
+  float pocket = step(0.35, back) * (1.0 - smoothstep(0.225 - soft, 0.225 + soft, along));
+  print = mix(print, ${glsl(JERSEY_DARK)}, max(pocket, max(1.0 - step(0.035, along), step(0.94, along))));
+  print = mix(print, print * 0.55, pocket * (BETWEEN(side, 0.32, 0.345))); // the seams between the pockets
+  print = mix(print, ${glsl(PALE)}, step(0.35, back) * BETWEEN(along, 0.225, 0.234));
+  diffuseColor.rgb = print;
+`);
+const SHORTS = cloth(26, 0.0012);
+const PAINTED = new MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0x666666 });
 const LIGHT = new MeshPhongMaterial({ color: 0xff2020, emissive: 0xcc0000 });
 
 /** The rider moves around the hips, and the head around the neck. The handlebars turn around the front of the frame. */
@@ -40,9 +78,25 @@ const WHEELBASE_M = FRONT_AXLE.x - REAR_AXLE.x;
 const GRAVITY = 9.81;
 const [MOST_LEAN, LEAN_MORE] = [0.6, 1.9]; // leaning as it really is hardly shows from behind at the speed of a climb
 const MOST_STEERING = 0.35;
-const STEEP_PERCENT = 6;
-const [STAND_S, STAND_EVERY_S] = [8, 26];
 const FAST_MPS = 11; // from here the rider bends low
+
+/** Where the hips and the back are, compared with sitting. Angles in radians. */
+interface Pose { forwardM: number; upM: number; /** The back, more than 0 is upright. */ back: number; /** How far the bike goes from side to side. */ sway: number; standing: number; drops: number }
+const POSES: Record<Posture | "fast", Pose> = {
+  seated: { forwardM: 0, upM: 0, back: 0, sway: 0, standing: 0, drops: 0 },
+  fast: { forwardM: 0.01, upM: 0, back: -0.2, sway: 0, standing: 0, drops: 1 },
+  climbing: { forwardM: 0.15, upM: 0.025, back: 0.03, sway: 0.1, standing: 1, drops: 0 },
+  sprinting: { forwardM: 0.19, upM: 0.03, back: -0.3, sway: 0.17, standing: 1, drops: 1 },
+  tucked: { forwardM: -0.03, upM: -0.004, back: -0.36, sway: 0, standing: 0, drops: 1 },
+  stopped: { forwardM: 0.17, upM: -0.09, back: 0.42, sway: 0, standing: 0, drops: 0 },
+};
+/** A stopped rider leans to the left, on the foot that is on the ground. */
+const STOPPED_LEAN = 0.1;
+/** Where hands hold the bars: on the brake hoods, or below in the drops. */
+const HOLDS = {
+  hoods: { wrist: at(0.455, 0.995, 0.2), hand: at(0.488, 0.985, 0.2), turn: -0.2 },
+  drops: { wrist: at(0.462, 0.852, 0.2), hand: at(0.5, 0.828, 0.2), turn: -0.55 },
+};
 
 /** What the rider does now. */
 export interface RiderMoves {
@@ -69,15 +123,18 @@ export class RiderModel {
   private legs: { side: number; phase: number; thigh: Object3D; shin: Object3D; foot: Object3D }[];
   private arms: { side: number; upper: Object3D; lower: Object3D; hand: Object3D }[];
   private crankTurn = 0;
-  private climbingS = 0;
+  private posture: PostureChoice;
+  private aliveS = 0;
   // These follow slowly, so that nothing jumps.
   private lean = 0;
   private steer = 0;
   private effort = 0;
-  private standing = 0;
-  private low = 0;
+  private stopped = 1;
+  private now: Pose = { ...POSES.stopped };
 
-  constructor() {
+  /** From `sprintW` on, the rider sprints. */
+  constructor(sprintW: number) {
+    this.posture = new PostureChoice(sprintW);
     this.wheels = [REAR_AXLE, FRONT_AXLE].map((axle) => {
       const made = wheel();
       made.position.copy(axle);
@@ -115,11 +172,11 @@ export class RiderModel {
     this.steer = follow(this.steer, Math.max(-MOST_STEERING, Math.min(MOST_STEERING, Math.atan(WHEELBASE_M * bend))), 5);
     const pedals = cadenceRpm > 0;
     this.effort = follow(this.effort, pedals ? Math.min(1.3, 0.35 + powerW / 300) : 0, 2);
-    // On a steep climb the rider stands up now and then, but not in a sharp bend.
-    this.climbingS = pedals && gradientPercent >= STEEP_PERCENT ? this.climbingS + elapsedS : 0;
-    const stands = this.climbingS % STAND_EVERY_S > STAND_EVERY_S - STAND_S && Math.abs(this.lean) < 0.15;
-    this.standing = follow(this.standing, stands ? 1 : 0, 2.5);
-    this.low = follow(this.low, speedMps > FAST_MPS ? 1 : 0, 1.5);
+    this.aliveS += elapsedS;
+    const posture = this.posture.next({ speedMps, powerW, cadenceRpm, gradientPercent, isLeaning: Math.abs(this.lean) > 0.2 }, elapsedS);
+    const goal = POSES[posture === "seated" && speedMps > FAST_MPS ? "fast" : posture];
+    for (const part of Object.keys(goal) as (keyof Pose)[]) this.now[part] = follow(this.now[part], goal[part], posture === "sprinting" ? 5 : 2.8);
+    this.stopped = follow(this.stopped, posture === "stopped" ? 1 : 0, 5);
 
     if (pedals) this.crankTurn = (this.crankTurn + (cadenceRpm / 60) * elapsedS * 2 * Math.PI) % (2 * Math.PI);
     else if (speedMps > 1) {
@@ -133,25 +190,33 @@ export class RiderModel {
 
   /** Puts every part where it belongs at this point of the pedal stroke. */
   private pose(): void {
-    const { effort, standing, low, lean, crankTurn } = this;
+    const { effort, lean, crankTurn, stopped, aliveS } = this;
+    const { standing, drops, back } = this.now;
     // The left leg pushes while the first is above 0, and is at its lowest while the second is 1.
     const [push, down] = [Math.cos(crankTurn), Math.sin(crankTurn)];
-    this.group.rotation.x = -lean;
+    this.group.rotation.x = -lean - STOPPED_LEAN * stopped;
+    // Nobody sits perfectly still.
+    const [drift, breath] = [Math.sin(aliveS * 0.7) + 0.6 * Math.sin(aliveS * 1.13 + 2), Math.sin(aliveS * (1.6 + 2.2 * effort))];
 
     // The bike goes from side to side below the rider, away from the leg that pushes.
-    const sway = push * (0.012 * effort + 0.1 * standing);
+    const sway = push * (0.012 * effort + this.now.sway);
     this.bike.rotation.x = sway;
     this.cranks.rotation.z = -crankTurn;
     this.steering.quaternion.setFromAxisAngle(STEERING_AXIS, this.steer - 0.25 * sway * standing);
 
     // Hips drop towards the lower foot, and the shoulders do the opposite.
     const bounce = 0.007 * effort * Math.cos(2 * crankTurn) + 0.018 * standing * Math.cos(2 * crankTurn);
-    this.pelvis.position.set(HIPS.x + 0.15 * standing, HIPS.y + 0.025 * standing + 0.4 * bounce, -push * 0.012 * effort - push * 0.03 * standing);
-    this.pelvis.rotation.set(-down * 0.06 * effort, push * 0.07 * effort, 0.06 * standing);
+    this.pelvis.position.set(HIPS.x + this.now.forwardM, HIPS.y + this.now.upM + 0.4 * bounce, -push * 0.012 * effort - push * 0.035 * standing + 0.002 * drift);
+    this.pelvis.rotation.set(-down * 0.06 * effort, push * 0.07 * effort, 0.06 * standing + 0.6 * back * (1 - 0.3 * standing));
     this.torso.position.copy(this.pelvis.position);
-    this.torso.rotation.set(-push * (0.03 * effort + 0.03 * standing) + down * 0.012 * effort, -push * 0.045 * effort + 0.25 * this.steer, 0.03 * standing - 0.13 * low + bounce);
+    this.torso.rotation.set(
+      -push * (0.03 * effort + 0.05 * standing) + down * 0.012 * effort + 0.006 * drift + 0.8 * STOPPED_LEAN * stopped,
+      -push * (0.045 * effort + 0.04 * standing) + 0.25 * this.steer, back + bounce + 0.006 * breath,
+    );
+    // Breathing makes the chest a little deeper.
+    this.torso.scale.set(1 + 0.006 * breath, 1, 1 + 0.008 * breath);
     // The eyes stay level, and look into the bend.
-    this.head.rotation.set(-this.torso.rotation.x + 0.6 * lean, 0.9 * this.steer + Math.max(-0.3, Math.min(0.3, 0.6 * lean)) - this.torso.rotation.y, -this.torso.rotation.z * 0.9);
+    this.head.rotation.set(-this.torso.rotation.x + 0.6 * lean, 0.9 * this.steer + Math.max(-0.3, Math.min(0.3, 0.6 * lean)) - this.torso.rotation.y, -this.torso.rotation.z * 0.85 - 0.02 * effort + 0.012 * drift - 0.03 * standing * Math.cos(2 * crankTurn));
 
     const legRoot = (side: number) => at(0, 0.005, side * 0.085).applyEuler(this.pelvis.rotation).add(this.pelvis.position);
     for (const { side, phase, thigh, shin, foot } of this.legs) {
@@ -159,6 +224,12 @@ export class RiderModel {
       foot.position.set(PEDAL_AXLE.x + CRANK_M * Math.cos(turn), PEDAL_AXLE.y - CRANK_M * Math.sin(turn), side * 0.115).applyAxisAngle(X, sway);
       // The heel is low while pushing, and rises behind.
       foot.rotation.set(sway, 0, -0.13 - 0.17 * Math.sin(turn) + 0.13 * Math.cos(turn) * Math.min(1, effort));
+      if (side < 0 && stopped > 0.001) {
+        // On the ground, which stays level while the bike leans.
+        const ground = at(0.02, 0.012, -0.24).applyAxisAngle(X, STOPPED_LEAN);
+        foot.position.lerp(ground, stopped);
+        foot.rotation.set(foot.rotation.x + STOPPED_LEAN * stopped, 0.12 * stopped, foot.rotation.z * (1 - stopped));
+      }
       const ankle = at(-0.115, 0.1).applyEuler(foot.rotation).add(foot.position);
       const hip = legRoot(side);
       // Knees go out a little at the top, and the inner one points into the bend.
@@ -171,12 +242,18 @@ export class RiderModel {
     const onBars = (place: Vector3) => place.sub(HEAD_BOTTOM).applyQuaternion(this.steering.quaternion).add(HEAD_BOTTOM).applyAxisAngle(X, sway);
     for (const { side, upper, lower, hand } of this.arms) {
       const shoulder = at(0.15, 1.325, side * 0.15).sub(HIPS).applyEuler(this.torso.rotation).add(this.torso.position);
-      const wrist = onBars(at(0.455, 0.995, side * 0.2));
-      const elbow = joint(shoulder, wrist, UPPER_ARM_M, FOREARM_M, at(-0.4, -0.6, side * (0.55 + 0.3 * low)));
+      const hold = (part: "wrist" | "hand") => {
+        const place = HOLDS.hoods[part].clone().lerp(HOLDS.drops[part], drops);
+        // On the way between the two, the hand goes around the bars.
+        return onBars(at(place.x - 0.12 * drops * (1 - drops), place.y, side * place.z));
+      };
+      const wrist = hold("wrist");
+      // The arm that pulls bends more in a sprint.
+      const elbow = joint(shoulder, wrist, UPPER_ARM_M, FOREARM_M, at(-0.4, -0.6, side * (0.55 + 0.25 * drops + 0.25 * standing * push * side)));
       point(upper, shoulder, elbow);
       point(lower, elbow, wrist);
-      hand.position.copy(onBars(at(0.488, 0.985, side * 0.2)));
-      hand.rotation.set(sway, this.steer, -0.2);
+      hand.position.copy(hold("hand"));
+      hand.rotation.set(sway, this.steer, HOLDS.hoods.turn + (HOLDS.drops.turn - HOLDS.hoods.turn) * drops);
     }
   }
 }
@@ -191,21 +268,27 @@ function around(centre: Vector3, ...parts: Object3D[]): Group {
 /** The hips, the back with the neck, and the head, each to be moved by itself. */
 function upperBody(): { hips: Object3D; torso: Object3D; head: Object3D } {
   // From the seat, along the bent back, to the neck: middle of the body, half its width and half its depth.
+  // Angles are 0 at the back of the body and go round to the sides.
   const hips = loft(SHORTS, [
-    [-0.215, 0.89, 0.05, 0.05], [-0.21, 0.915, 0.135, 0.105], [-0.185, 0.96, 0.168, 0.122], [-0.145, 1.02, 0.158, 0.115], [-0.11, 1.07, 0.13, 0.095],
-  ]);
-  const jersey = loft(CLOTH, [
-    [-0.16, 1.0, 0.13, 0.1], [-0.15, 1.015, 0.162, 0.119], [-0.115, 1.07, 0.15, 0.112], [-0.06, 1.14, 0.147, 0.11], [0.015, 1.22, 0.16, 0.117],
-    [0.09, 1.29, 0.175, 0.115], [0.15, 1.345, 0.18, 0.1], [0.195, 1.385, 0.135, 0.078], [0.225, 1.415, 0.068, 0.06], [0.235, 1.425, 0.05, 0.05],
-  ], (along, back, side) => {
-    if (along > 0.55 && along < 0.63) return BAND;
-    const isPocket = back > 0.45 && along > 0.1 && along < 0.27;
-    return side > 0.88 || isPocket || along > 0.93 ? JERSEY_DARK : JERSEY;
+    [-0.215, 0.89, 0.05, 0.05], [-0.21, 0.915, 0.135, 0.105], [-0.185, 0.96, 0.168, 0.122], [-0.147, 1.015, 0.15, 0.108], [-0.115, 1.06, 0.115, 0.075],
+  ], (_, back, side) => (side > 0.9 && back < 0.3 ? LYCRA_SIDE : LYCRA), (along, angle) => {
+    const seat = hill(along, 0.33, 0.25);
+    return 1 + seat * (0.12 * hill(Math.abs(angle), 0.72, 0.45) - 0.1 * hill(angle, 0, 0.17));
   });
-  const neck = loft(SKIN, [[0.2, 1.39, 0.052, 0.052], [0.25, 1.44, 0.052, 0.054], [0.3, 1.49, 0.053, 0.056], [0.32, 1.52, 0.04, 0.04]]);
+  const jersey = loft(JERSEY_CLOTH, [
+    [-0.172, 0.985, 0.135, 0.105], [-0.155, 1.012, 0.163, 0.123], [-0.115, 1.07, 0.15, 0.115], [-0.06, 1.14, 0.143, 0.108], [0.015, 1.22, 0.16, 0.117],
+    [0.09, 1.29, 0.178, 0.117], [0.15, 1.345, 0.184, 0.102], [0.195, 1.385, 0.147, 0.081], [0.228, 1.418, 0.082, 0.066], [0.243, 1.434, 0.056, 0.056],
+  ], () => JERSEY, (along, angle) => {
+    const beside = Math.abs(angle);
+    return 1 + 0.055 * hill(along, 0.68, 0.13) * hill(beside, 0.75, 0.4) // shoulder blades
+      - 0.05 * hill(along, 0.5, 0.3) * hill(angle, 0, 0.22) // the spine between the muscles of the back
+      + 0.03 * hill(along, 0.42, 0.18) * hill(beside, 0.42, 0.25)
+      + 0.075 * hill(along, 0.13, 0.07) * (hill(angle, 0, 0.28) + 0.8 * hill(beside, 0.8, 0.25)); // something to eat in the pockets
+  });
+  const neck = loft(SKIN, [[0.2, 1.39, 0.052, 0.052], [0.25, 1.44, 0.052, 0.054], [0.295, 1.48, 0.053, 0.056], [0.312, 1.505, 0.04, 0.04]], undefined, (along, angle) => 1 + 0.07 * hill(Math.abs(angle), 0.55, 0.3) * (1 - along));
 
   const head = new Group();
-  head.position.set(0.345, 1.555, 0);
+  head.position.set(0.337, 1.53, 0);
   head.rotation.z = -0.12; // looking along the road
   head.add(
     ball(SKIN, 0.093, 0.105, 0.075), ball(SKIN, 0.055, 0.05, 0.05, 0.02, -0.062), // face and chin
@@ -215,22 +298,35 @@ function upperBody(): { hips: Object3D; torso: Object3D; head: Object3D } {
     ball(BLACK, 0.045, 0.02, 0.071, 0.06, 0.014), // glasses
     helmet(),
   );
+  for (const side of [-1, 1]) {
+    head.add(
+      tube(BLACK, 0.0035, at(0.03, 0.03, side * 0.083), at(0.012, -0.055, side * 0.066)), tube(BLACK, 0.0035, at(-0.05, 0.02, side * 0.08), at(0.012, -0.055, side * 0.066)),
+      tube(BLACK, 0.0035, at(0.012, -0.055, side * 0.066), at(0.02, -0.108, side * 0.012)), tube(BLACK, 0.004, at(0.06, 0.016, side * 0.07), at(-0.01, 0.01, side * 0.082)),
+    );
+  }
   return { hips, torso: new Group().add(jersey, neck), head };
 }
 
+/** A shell with long openings from front to back, cut into it. */
 function helmet(): Group {
-  const made = new Group();
-  const shell = new Mesh(new SphereGeometry(1, 28, 14, 0, 2 * Math.PI, 0, Math.PI * 0.53), WHITE);
-  shell.scale.set(0.135, 0.105, 0.093);
-  const rim = new Mesh(new TorusGeometry(1, 0.05, 8, 32).rotateX(Math.PI / 2), BLACK);
-  rim.scale.set(0.133, 0.12, 0.091);
-  made.add(shell, rim);
-  // Long dark openings from front to back.
-  for (const angle of [-0.95, -0.48, 0, 0.48, 0.95]) {
-    const vent = ball(BLACK, 0.098 - 0.02 * Math.abs(angle), 0.034, 0.0095, 0, 0.073 * Math.cos(angle), 0.063 * Math.sin(angle));
-    vent.rotation.x = angle;
-    made.add(vent);
+  const shell = new SphereGeometry(1, 96, 48, 0, 2 * Math.PI, 0, Math.PI * 0.56);
+  const places = shell.getAttribute("position");
+  const colors: number[] = [];
+  for (let i = 0; i < places.count; i++) {
+    const [x, y, z] = [places.getX(i), places.getY(i), places.getZ(i)];
+    const across = Math.abs(Math.atan2(z, Math.max(0.001, y)));
+    // Two bridges keep the ribs together.
+    const isBridge = Math.abs(x - 0.32) < 0.045 || Math.abs(x + 0.3) < 0.045;
+    const open = isBridge || y < 0.12 ? 0 : Math.max(...[0, 0.46, 0.92].map((middle) => slot(across - middle, 0.13) * slot(x + 0.05, 0.86 - 0.12 * middle)));
+    const depth = 1 - 0.13 * open;
+    // Longer and lower at the back.
+    const tail = Math.max(0, -x);
+    places.setXYZ(i, x * (0.138 + 0.02 * tail) * depth, y * 0.108 * depth * (1 - 0.1 * tail) - 0.012 * tail, z * 0.095 * depth * (1 - 0.06 * tail));
+    colors.push(...(open > 0.45 ? GAP : y < 0.03 ? GAP : SHELL).toArray());
   }
+  shell.setAttribute("color", new Float32BufferAttribute(colors, 3));
+  shell.computeVertexNormals();
+  const made = new Group().add(new Mesh(shell, PAINTED), ball(BLACK, 0.128, 0.03, 0.086, -0.004, -0.004), ball(BLACK, 0.012, 0.016, 0.022, -0.118, -0.036));
   made.position.set(-0.012, 0.03, 0);
   made.rotation.z = 0.06;
   return made;
@@ -239,10 +335,11 @@ function helmet(): Group {
 /** An arm, to be placed with its hand on the brake hood. `side` is -1 for left and 1 for right. */
 function arm(side: number): { upper: Object3D; lower: Object3D; hand: Object3D } {
   const upper = new Group().add(
-    limb(CLOTH, [[-0.04, 0.012], [-0.025, 0.044], [0.015, 0.06], [0.08, 0.055], [0.17, 0.05], [0.185, 0.044]], () => JERSEY),
-    limb(SKIN, [[0.12, 0.035], [0.17, 0.042], [0.23, 0.038], [0.28, 0.036], [0.305, 0.02]]),
+    limb(CLOTH, [[-0.045, 0.012], [-0.025, 0.046], [0.015, 0.063], [0.08, 0.056], [0.15, 0.049], [0.18, 0.045]], (along) => (along > 0.86 ? BAND : along > 0.8 ? JERSEY_DARK : JERSEY)),
+    limb(SKIN, [[0.12, 0.035], [0.17, 0.042], [0.23, 0.038], [0.275, 0.032], [0.295, 0.018]], undefined, (along, angle) => 1 + 0.08 * hill(along, 0.35, 0.25) * Math.cos(angle) ** 2),
   );
-  const lower = limb(SKIN, [[-0.025, 0.02], [0, 0.036], [0.07, 0.039], [0.16, 0.031], [0.25, 0.025], [0.27, 0.018]]);
+  const lower = limb(SKIN, [[-0.034, 0.016], [-0.015, 0.032], [0.06, 0.042], [0.15, 0.032], [0.25, 0.024], [0.27, 0.018]], undefined,
+    (along, angle) => 1 + 0.1 * hill(along, 0.3, 0.2) * hill(Math.abs(angle), 1.5, 0.7) + 0.14 * hill(along, 0.95, 0.15) * Math.sin(angle) ** 2);
   const hand = new Group().add(
     ball(BLACK, 0.05, 0.024, 0.036), ball(BLACK, 0.026, 0.034, 0.032, 0.036, -0.022), // the back of the hand, and curled fingers
     ball(SKIN, 0.017, 0.022, 0.028, 0.05, -0.036), ball(BLACK, 0.032, 0.014, 0.013, 0.018, -0.008, -side * 0.036),
@@ -250,15 +347,29 @@ function arm(side: number): { upper: Object3D; lower: Object3D; hand: Object3D }
   return { upper, lower, hand };
 }
 
-const thigh = (): Object3D => new Group().add(
-  limb(SHORTS, [[-0.06, 0.04], [-0.03, 0.082], [0.02, 0.094], [0.1, 0.09], [0.2, 0.077], [0.255, 0.07], [0.262, 0.06]]),
-  limb(SKIN, [[0.2, 0.055], [0.25, 0.066], [0.33, 0.056], [0.39, 0.053], [0.43, 0.047], [0.455, 0.02]]),
-);
+// On legs, the angle is 0 at the front and half a turn at the back.
+const thigh = (): Object3D => {
+  const muscles = (along: number, angle: number) => {
+    const beside = Math.abs(angle);
+    return 1 + 0.08 * hill(along, 0.4, 0.3) * hill(beside, 0.5, 0.55) + 0.07 * hill(along, 0.5, 0.3) * hill(beside, 2.6, 0.5) - 0.05 * hill(along, 0.5, 0.35) * hill(beside, 1.6, 0.35);
+  };
+  return new Group().add(
+    limb(SHORTS, [[-0.06, 0.04], [-0.03, 0.082], [0.02, 0.096], [0.1, 0.092], [0.2, 0.077], [0.255, 0.069], [0.262, 0.06]],
+      (along, _, side) => (along > 0.93 ? JERSEY : along > 0.9 ? PALE : side > 0.9 ? LYCRA_SIDE : LYCRA), muscles),
+    limb(SKIN, [[0.2, 0.055], [0.25, 0.066], [0.33, 0.056], [0.385, 0.05], [0.43, 0.046], [0.455, 0.02]], undefined, (along, angle) => 1
+      + 0.13 * hill(along, 0.5, 0.18) * hill(Math.abs(angle), 0.75, 0.35) // the muscles just above the knee
+      + 0.12 * hill(along, 0.82, 0.1) * hill(angle, 0, 0.45) // the knee
+      + 0.08 * hill(along, 0.7, 0.25) * hill(Math.abs(angle), 2.45, 0.25)), // the tendons behind it
+  );
+};
 
 // The third number moves the muscle of the calf backwards.
 const shin = (): Object3D => new Group().add(
-  limb(SKIN, [[-0.03, 0.025], [0, 0.048], [0.06, 0.05, 0.006], [0.12, 0.054, 0.014], [0.2, 0.045, 0.01], [0.27, 0.034], [0.32, 0.02]]),
-  limb(WHITE, [[0.265, 0.03], [0.27, 0.041, 0.003], [0.33, 0.034], [0.385, 0.032], [0.405, 0.012]]),
+  limb(SKIN, [[-0.03, 0.025], [0, 0.046], [0.05, 0.048, 0.005], [0.12, 0.054, 0.018], [0.19, 0.043, 0.012], [0.27, 0.032], [0.32, 0.02]], undefined, (along, angle) => 1
+    + 0.19 * hill(along, 0.42, 0.16) * hill(Math.abs(angle), 2.45, 0.42) // the two halves of the calf
+    - 0.05 * hill(along, 0.45, 0.2) * hill(Math.abs(angle), 3.14, 0.2) - 0.07 * hill(along, 0.5, 0.3) * hill(Math.abs(angle), 0.8, 0.4)),
+  limb(CLOTH, [[0.255, 0.028], [0.26, 0.0365, 0.003], [0.32, 0.0305], [0.375, 0.031], [0.405, 0.014]], (along) => (along > 0.12 && along < 0.2 ? BAND : along > 0.25 && along < 0.29 ? JERSEY : PALE),
+    (along, angle) => 1 + 0.1 * hill(along, 0.75, 0.2) * hill(Math.abs(angle), 3.14, 0.5)),
 );
 
 /** Its zero point is the pedal, under the ball of the foot. */
@@ -267,6 +378,7 @@ function shoe(): Object3D {
   made.add(
     loft(WHITE, [[-0.165, 0.045, 0.014, 0.02], [-0.155, 0.05, 0.029, 0.034], [-0.11, 0.057, 0.034, 0.041], [-0.04, 0.047, 0.041, 0.034], [0.03, 0.036, 0.046, 0.024], [0.075, 0.032, 0.035, 0.018], [0.09, 0.03, 0.012, 0.008]]),
     loft(BLACK, [[-0.165, 0.016, 0.02, 0.006], [-0.15, 0.016, 0.033, 0.009], [-0.04, 0.014, 0.034, 0.008], [0.03, 0.013, 0.046, 0.009], [0.085, 0.018, 0.025, 0.007]]),
+    ball(BLACK, 0.014, 0.008, 0.014, -0.045, 0.083), tube(BLACK, 0.004, at(-0.01, 0.07, -0.03), at(-0.01, 0.07, 0.03)), ball(PAINT, 0.004, 0.022, 0.02, -0.16, 0.055), // laces with a dial, and the heel
   );
   return made;
 }
@@ -349,8 +461,8 @@ function tube(material: Material, radius: number, from: Vector3, to: Vector3): M
 }
 
 /** An arm or leg part that starts at zero and runs along y: distance, radius, and how far it bulges to x. */
-const limb = (material: Material, parts: [along: number, radius: number, bulge?: number][], color?: () => Color): Mesh =>
-  loft(material, parts.map(([along, radius, bulge = 0]) => [bulge, along, radius, radius]), color);
+const limb = (material: Material, parts: [along: number, radius: number, bulge?: number][], color?: Paint, muscles?: Muscles): Mesh =>
+  loft(material, parts.map(([along, radius, bulge = 0]) => [bulge, along, radius, radius]), color, muscles);
 
 /** Turns a limb so that it starts at one joint and points to the next. */
 function point(part: Object3D, from: Vector3, to: Vector3): void {
@@ -371,20 +483,30 @@ function joint(from: Vector3, to: Vector3, first: number, second: number, bend: 
 }
 
 type Section = [x: number, y: number, halfWidth: number, halfDepth: number];
+type Paint = (along: number, back: number, side: number) => Color;
+/** How much thicker a shape is than its oval, at a part of its length and at an angle around it (from minus to plus half a turn). */
+type Muscles = (along: number, angle: number) => number;
+
+/** 1 in the middle, and almost 0 at `wide` on both sides. */
+const hill = (value: number, middle: number, wide: number) => Math.exp(-(((value - middle) / wide) ** 2) * 2.5);
+/** 1 inside, 0 outside, and in between at the edge. */
+const slot = (away: number, half: number) => Math.min(1, Math.max(0, (half - Math.abs(away)) / 0.05 + 0.5));
 
 /**
  * A smooth closed shape through oval sections, in the plane of the bike. `color` gets how far along
  * the shape a place is (0 to 1), and how much it faces the back (-1 to 1) and the side (0 to 1).
  */
-function loft(material: Material, sections: Section[], color?: (along: number, back: number, side: number) => Color): Mesh {
-  const [RINGS, AROUND] = [color ? 60 : 24, 24];
+function loft(material: Material, sections: Section[], color?: Paint, muscles: Muscles = () => 1): Mesh {
+  const [RINGS, AROUND] = color ? [110, 48] : [32, 32];
   const middles = new CatmullRomCurve3(sections.map(([x, y]) => at(x, y)));
   const sizes = new CatmullRomCurve3(sections.map(([, , width, depth]) => at(width, depth)));
   const positions: number[] = [];
   const colors: number[] = [];
+  const onShape: number[] = [];
   const indices: number[] = [];
   const add = (place: Vector3, along: number, back: number, side: number) => {
     positions.push(...place.toArray());
+    onShape.push(along, back, side);
     if (color) colors.push(...color(along, back, side).toArray());
   };
   for (let r = 0; r <= RINGS; r++) {
@@ -395,7 +517,8 @@ function loft(material: Material, sections: Section[], color?: (along: number, b
     const back = at(-tangent.y, tangent.x);
     for (let a = 0; a < AROUND; a++) {
       const angle = (a / AROUND) * 2 * Math.PI;
-      add(middle.clone().addScaledVector(back, Math.cos(angle) * size.y).add(at(0, 0, Math.sin(angle) * size.x)), along, Math.cos(angle), Math.abs(Math.sin(angle)));
+      const thick = muscles(along, angle > Math.PI ? angle - 2 * Math.PI : angle);
+      add(middle.clone().addScaledVector(back, Math.cos(angle) * size.y * thick).add(at(0, 0, Math.sin(angle) * size.x * thick)), along, Math.cos(angle), Math.abs(Math.sin(angle)));
       if (r === RINGS) continue;
       const [i, next] = [r * AROUND + a, r * AROUND + ((a + 1) % AROUND)];
       indices.push(i, next, i + AROUND, next, next + AROUND, i + AROUND);
@@ -413,6 +536,7 @@ function loft(material: Material, sections: Section[], color?: (along: number, b
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
   if (color) geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
+  if (color) geometry.setAttribute("onShape", new Float32BufferAttribute(onShape, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return new Mesh(geometry, material);
