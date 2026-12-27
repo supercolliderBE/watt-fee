@@ -4,6 +4,7 @@ import type { Cover } from "../core/route/location.ts";
 import type { Road } from "../core/route/route.ts";
 import type { Ground } from "./ground.ts";
 import { noise } from "./random.ts";
+import { gullyM, type Spans } from "./spans.ts";
 
 /** A square of land. Its heights go row by row from the south, with one extra row and column on each side. */
 export interface LandTile {
@@ -26,6 +27,8 @@ const REACH_M = 900; // the road further away has no influence on the land
 const REST_WEIGHT = 1 / 700 ** 3; // of the average height, for land that is far from any road
 const DRY_M = 14; // from the middle of the road; the map would let water touch it
 const ANOTHER_ROAD_M = 60; // along the road; less is the same piece of road
+const TUNNEL_TOP_M = 9.5; // land over a tunnel is at least this far above the road
+const OPEN_M = 18; // land this close to a road in the open does not go up over a tunnel, or it would cover that road
 const MOST_HILLS_M = 45;
 const MOST_DIFFERENCE_M = 25; // in a tunnel or on a bridge, the road is far from the real land
 
@@ -43,14 +46,16 @@ export class Land {
   private usualDifferenceM = 0;
   private averageM: number;
   private road: Road;
+  private spans: Spans | undefined;
   private seed: number;
   private finder: RoadFinder;
   /** 1 if the inside of a loop is on the left, and -1 if it is on the right. */
   private inside: number;
   private tiles = new Map<string, LandTile>();
 
-  constructor(road: Road, seed: number, ground?: Ground) {
+  constructor(road: Road, seed: number, ground?: Ground, spans?: Spans) {
     this.road = road;
+    this.spans = spans;
     this.ground = ground;
     this.seed = seed;
     this.finder = new RoadFinder(road.drawn, 100);
@@ -67,6 +72,11 @@ export class Land {
       const differences = road.drawn.map(({ east, north, height }) => height - ground.heightAt(east, north));
       const usual = (this.usualDifferenceM = differences.toSorted((a, b) => a - b)[Math.floor(differences.length / 2)]!);
       this.differences = differences.map((value) => Math.max(usual - MOST_DIFFERENCE_M, Math.min(usual + MOST_DIFFERENCE_M, value)));
+      // On a bridge or in a tunnel it says nothing: there it goes from that of one end to that of the other.
+      for (const { from, to } of spans?.all ?? []) {
+        const [first, last] = [this.differences[from]!, this.differences[to]!];
+        for (let i = from; i <= to; i++) this.differences[i] = first + ((last - first) * (i - from)) / (to - from);
+      }
     }
   }
 
@@ -133,7 +143,13 @@ export class Land {
   private heightOf(east: number, north: number, near: number[], wide: Influence[]): number {
     const beside = this.roadBeside(east, north, near);
     const road = beside && beside.awayM <= SHELF_M + BLEND_M ? beside : undefined;
-    if (road && road.awayM <= SHELF_M) return this.lowestRoad(east, north, near, road.height) - BELOW_ROAD_M;
+    const span = road && this.spans?.at(road.index);
+    const open = this.spans?.all.length ? near.filter((i) => !this.spans?.at(i)) : near;
+    let base = (road?.height ?? 0) - BELOW_ROAD_M;
+    let isOverTunnel = false;
+    if (road && span?.kind === "bridge") base = Math.min(base, this.lowestRoad(east, north, open, Infinity) - BELOW_ROAD_M) - gullyM(span, road.index);
+    else if (span?.kind === "tunnel" && open.every((i) => Math.hypot(this.road.drawn[i]!.east - east, this.road.drawn[i]!.north - north) > OPEN_M)) isOverTunnel = true;
+    else if (road && road.awayM <= SHELF_M) return this.lowestRoad(east, north, open, road.height) - BELOW_ROAD_M;
 
     // Further away, the land follows the height of all the road around it, plus hills of its own.
     let [sum, steepness, side, weights] = [this.averageM * REST_WEIGHT, 0, 0, REST_WEIGHT];
@@ -154,9 +170,13 @@ export class Land {
     }
     const general = sum / weights;
     const awayM = (road?.awayM ?? Math.sqrt(nearest)) - SHELF_M;
-    const part = Math.min(1, awayM / BLEND_M);
+    const part = Math.max(0, Math.min(1, awayM / BLEND_M));
     const smooth = part * part * (3 - 2 * part);
-    const joined = (landM: number) => ((road?.height ?? 0) - BELOW_ROAD_M) * (1 - smooth) + landM * smooth;
+    const joined = (landM: number) => {
+      if (road && isOverTunnel) base = Math.max(landM, road.height + TUNNEL_TOP_M);
+      else if (span) base = Math.min(base, Math.max(landM, base - 15));
+      return base * (1 - smooth) + landM * smooth;
+    };
     // Real land is moved up or down a little, because the heights of a ride and of a map are never quite the same.
     if (this.ground) return joined(this.ground.heightAt(east, north) + difference / weights);
     // Where the road climbs or descends, it runs along a mountain: up on one side, down on the other.
@@ -185,7 +205,7 @@ export class Land {
   }
 
   /** The nearest road and its height. Between two roads, such as those of a hairpin, the height goes from one to the other. */
-  private roadBeside(east: number, north: number, near: number[]): { awayM: number; height: number } | undefined {
+  private roadBeside(east: number, north: number, near: number[]): { index: number; awayM: number; height: number } | undefined {
     const { drawn, lengthM, isLoop } = this.road;
     const nearest = (isAllowed: (distanceM: number) => boolean) => {
       let [best, squared] = [-1, Infinity];
@@ -194,7 +214,7 @@ export class Land {
         const away = (sample.east - east) ** 2 + (sample.north - north) ** 2;
         if (away < squared && isAllowed(sample.distanceM)) [best, squared] = [i, away];
       }
-      return best < 0 ? undefined : { distanceM: drawn[best]!.distanceM, height: drawn[best]!.height, awayM: Math.sqrt(squared) };
+      return best < 0 ? undefined : { index: best, distanceM: drawn[best]!.distanceM, height: drawn[best]!.height, awayM: Math.sqrt(squared) };
     };
     const first = nearest(() => true);
     if (!first || first.awayM > SHELF_M + BLEND_M) return first;
@@ -205,6 +225,6 @@ export class Land {
     if (!second || second.awayM > SHELF_M + BLEND_M) return first;
     if (first.awayM <= SHELF_M) return first;
     const [a, b] = [first, second].map(({ awayM }) => 1 / (awayM - SHELF_M + 0.5) ** 2) as [number, number];
-    return { awayM: first.awayM, height: (first.height * a + second.height * b) / (a + b) };
+    return { index: first.index, awayM: first.awayM, height: (first.height * a + second.height * b) / (a + b) };
   }
 }

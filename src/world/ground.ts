@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Building } from "../core/route/building.ts";
+import type { Way } from "../core/route/way.ts";
 import { toDegrees, type Cover, type CoverMap, type HeightMap, type RouteLocation } from "../core/route/location.ts";
 
 /** The real land around a route, in the metres of that route. */
@@ -12,12 +13,14 @@ export class Ground {
   private location: RouteLocation;
   private covers: CoverMap | undefined;
 
-  /** Real buildings near the road, if they are known. */
+  /** Real buildings, roads and rivers near the road, if they are known. */
   readonly buildings: readonly Building[] | undefined;
+  readonly ways: readonly Way[] | undefined;
 
-  /** Without `covers`, what grows where is made up. Without `buildings`, there are a few made-up farms. */
-  constructor(map: HeightMap, location: RouteLocation, covers?: CoverMap, buildings?: readonly Building[]) {
-    this.buildings = buildings;
+  /** Without `covers`, what grows where is made up. Without `streets`, there are a few made-up farms. */
+  constructor(map: HeightMap, location: RouteLocation, covers?: CoverMap, streets?: { buildings: readonly Building[]; ways: readonly Way[] }) {
+    this.buildings = streets?.buildings;
+    this.ways = streets?.ways;
     this.covers = covers;
     this.map = map;
     this.location = location;

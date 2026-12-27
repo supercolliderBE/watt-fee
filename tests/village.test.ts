@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect, test } from "vitest";
-import { buildingsAround } from "../src/adapters/terrain/building-tiles.ts";
+import { streetMapAround } from "../src/adapters/terrain/street-map.ts";
 import { readShapes } from "../src/adapters/terrain/vector-tile.ts";
 import { areaOf, type Building } from "../src/core/route/building.ts";
 import { Road } from "../src/core/route/route.ts";
@@ -52,7 +52,7 @@ test("reads shapes and their tags, of the wanted layers only", () => {
 test("a building is found once, without its courtyard, and a church is known", async () => {
   const [x, y] = [8665, 5795]; // the square of the location
   const load = async (_: number, a: number, b: number) => (a === x && b === y ? piece : undefined);
-  const buildings = await buildingsAround(location, [{ east: 0, north: 0 }], () => {}, load);
+  const { buildings } = await streetMapAround(location, [{ east: 0, north: 0 }], () => {}, load);
   expect(buildings).toHaveLength(1); // the third one belongs to the next square
   expect(buildings[0]).toMatchObject({ heightM: 12, isChurch: true });
   // 40 of 4096 parts of a square of about 1680 m

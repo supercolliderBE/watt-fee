@@ -2,22 +2,57 @@
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshLambertMaterial } from "three";
 import { builtMaterial, STONES } from "./roadside.ts";
 import { ROAD_WIDTH_M, type Stretch, type World } from "../world/generate.ts";
+import type { Span } from "../world/spans.ts";
 
 const HALF_M = ROAD_WIDTH_M / 2;
 const [PAINT, VERGE, WALL] = [new Color(0xe9e9e4), new Color(0x8a8264), new Color(0x97918a)];
 const VERGE_M = 0.8;
+const [STONE, PAVING, ROCK, LAMP] = [new Color(0xaaa397), new Color(0xc2bcb0), new Color(0x5f5a53), new Color(5, 4.4, 3.2)];
+export const DECK_M = 1.1; // how thick a bridge is
+export const [TUNNEL_HALF_M, TUNNEL_HIGH_M] = [5.3, 6.7]; // outside
+/** The inside of a tunnel, from left to right: beside the middle of the road, and above it. */
+export const TUBE = [[-4.3, -0.9], [-4.3, 3.2], [-3.3, 4.9], [-1.4, 5.8], [1.4, 5.8], [3.3, 4.9], [4.3, 3.2], [4.3, -0.9]] as const;
 /** Metres above the road, the same everywhere or for each sample. */
 type Up = number | ((i: number) => number);
 export const roadsideMaterial = () => builtMaterial(DoubleSide);
 
+type AddStrip = (left: number, leftUp: Up, right: number, rightUp: Up, color?: Color, isShown?: (i: number) => boolean, faces?: number, faceUp?: number) => void;
+
+/** From the edge of the road: a low wall on both sides, and a thick floor. */
+function bridge(add: AddStrip, isShown: (i: number) => boolean): void {
+  const [inner, outer, topM] = [HALF_M + 0.35, HALF_M + VERGE_M, 0.95];
+  for (const side of [-1, 1]) {
+    const wall = (at: number, low: number, high: number, faces: number) =>
+      faces < 0 ? add(at, low, at, high, STONE, isShown, -1) : add(at, high, at, low, STONE, isShown, 1);
+    wall(side * inner, -0.3, topM, -side);
+    wall(side * outer, -DECK_M, topM, side);
+    add(...(side < 0 ? [-outer, topM, -inner, topM] as const : [inner, topM, outer, topM] as const), PAVING, isShown);
+  }
+  add(outer, -DECK_M, -outer, -DECK_M, WALL, isShown, 0, -1);
+}
+
+/** A tube with lamps, and around it a box of stone, which shows where the land does not cover it. */
+function tunnel(add: AddStrip, isShown: (i: number) => boolean): void {
+  TUBE.slice(1).forEach(([right, rightUp], i) => {
+    const [left, leftUp] = TUBE[i]!;
+    const [across, up] = [right - left, rightUp - leftUp];
+    const size = Math.hypot(across, up);
+    add(right, rightUp, left, leftUp, ROCK, isShown, up / size, -across / size);
+  });
+  for (const at of [-2.6, 2.6]) add(at + 0.12, 5, at - 0.12, 5, LAMP, (i) => isShown(i) && i % 2 === 0, 0, -1);
+  add(-TUNNEL_HALF_M, -1, -TUNNEL_HALF_M, TUNNEL_HIGH_M, STONE, isShown, -1);
+  add(TUNNEL_HALF_M, TUNNEL_HIGH_M, TUNNEL_HALF_M, -1, STONE, isShown, 1);
+  add(-TUNNEL_HALF_M, TUNNEL_HIGH_M, TUNNEL_HALF_M, TUNNEL_HIGH_M, PAVING, isShown);
+}
+
 /** Draws one stretch of road: the tarmac, and in one other mesh its sides, its lines, and walls where the land is lower. */
-export function roadMeshes({ road, land }: World, { from, to }: Stretch, tarmac: MeshLambertMaterial, painted: MeshLambertMaterial): Mesh[] {
+export function roadMeshes({ road, land, spans }: World, { from, to }: Stretch, tarmac: MeshLambertMaterial, painted: MeshLambertMaterial): Mesh[] {
   const { drawn } = road;
   // Numbers on the graphics card are not exact far from 0, so each stretch counts from its own first place.
   const origin = drawn[from]!;
   const shape = () => ({ positions: [] as number[], normals: [] as number[], colors: [] as number[], places: [] as number[], surfaces: [] as number[], indices: [] as number[] });
-  /** Adds a strip along the road, from `left` to `right` of its middle, at heights above it. A wall `faces` left (-1) or right (1). */
-  const strip = (into: ReturnType<typeof shape>, left: number, leftUp: Up, right: number, rightUp: Up, color?: Color, isShown = (_: number) => true, faces = 0) => {
+  /** Adds a strip along the road, from `left` to `right` of its middle, at heights above it. A wall `faces` left (-1) or right (1), and with `faceUp` partly up or down. */
+  const strip = (into: ReturnType<typeof shape>, left: number, leftUp: Up, right: number, rightUp: Up, color?: Color, isShown = (_: number) => true, faces = 0, faceUp = 0) => {
     const first = into.positions.length / 3;
     for (let i = from; i <= to; i++) {
       const sample = drawn[i % drawn.length]!;
@@ -27,7 +62,7 @@ export function roadMeshes({ road, land }: World, { from, to }: Stretch, tarmac:
       for (const [side, up] of [[left, leftUp], [right, rightUp]] as const) {
         const upM = typeof up === "number" ? up : up(i);
         into.positions.push(sample.east + sin * side - origin.east, sample.height + upM - origin.height, -(sample.north - cos * side - origin.north));
-        if (faces) into.normals.push(faces * sin, 0, faces * cos);
+        if (faces) into.normals.push(faces * sin, faceUp, faces * cos);
         else into.normals.push((-rise * cos) / size, 1 / size, (rise * sin) / size);
         into.places.push(side, i < drawn.length ? sample.distanceM : road.lengthM);
         into.surfaces.push(sample.distanceM % 1000, sample.height + upM, faces ? STONES : 0);
@@ -42,6 +77,10 @@ export function roadMeshes({ road, land }: World, { from, to }: Stretch, tarmac:
   };
   const [surface, rest] = [shape(), shape()];
   strip(surface, -HALF_M, 0, HALF_M, 0);
+  const isOn = (kind: Span["kind"]) => (i: number) => spans?.between(i, kind) ?? false;
+  const has = (kind: Span["kind"]) => Array.from({ length: to - from }, (_, i) => from + i).some(isOn(kind));
+  if (has("bridge")) bridge((...part) => strip(rest, ...part), isOn("bridge"));
+  if (has("tunnel")) tunnel((...part) => strip(rest, ...part), isOn("tunnel"));
   strip(rest, -HALF_M - VERGE_M, -VERGE_M, -HALF_M, 0, VERGE); // the sides, down into the land
   strip(rest, HALF_M, 0, HALF_M + VERGE_M, -VERGE_M, VERGE);
   for (const faces of [-1, 1]) {
@@ -53,7 +92,7 @@ export function roadMeshes({ road, land }: World, { from, to }: Stretch, tarmac:
     };
     const foot = (i: number) => Math.min(-VERGE_M, landUp(i) - 0.7);
     const [first, second] = faces < 0 ? [foot, -VERGE_M] : [-VERGE_M, foot]; // so that the front is outside
-    strip(rest, side, first, side, second, WALL, (i) => Math.min(landUp(i), landUp(i + 1)) < -VERGE_M, faces);
+    strip(rest, side, first, side, second, WALL, (i) => !isOn("bridge")(i) && Math.min(landUp(i), landUp(i + 1)) < -VERGE_M, faces);
   }
   strip(rest, -0.08, 0.03, 0.08, 0.03, PAINT, (i) => i % 3 === 0);
   strip(rest, -HALF_M + 0.2, 0.03, -HALF_M + 0.35, 0.03, PAINT);
@@ -73,6 +112,7 @@ export function roadMeshes({ road, land }: World, { from, to }: Stretch, tarmac:
     const mesh = new Mesh(geometry, material as MeshLambertMaterial);
     mesh.position.set(origin.east, origin.height, -origin.north);
     mesh.receiveShadow = true;
+    mesh.castShadow = made === rest && (has("bridge") || has("tunnel"));
     return [mesh];
   });
 }

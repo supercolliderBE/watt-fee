@@ -5,7 +5,9 @@ import type { Road } from "../core/route/route.ts";
 import type { Place } from "./generate.ts";
 import type { Land } from "./land.ts";
 import { noise, randomNumbers } from "./random.ts";
+import type { Spans } from "./spans.ts";
 import type { PlacedBuilding, Village } from "./village.ts";
+import type { Ways } from "./ways.ts";
 
 /** What people have built beside one stretch of the road. */
 export interface Roadside {
@@ -87,19 +89,28 @@ export class RoadsideBuilder {
   private rangeOf: (index: number) => { from: number; to: number };
   private signs: { distanceM: number; side: number; sign: Sign }[];
   private village: Village | undefined;
+  private ways: Ways | undefined;
   private treatKinds: TreatKind[];
   private builtTreats = new Map<number, Treat[]>();
   private builtHouses = new Map<number, House[]>();
 
-  constructor(road: Road, seed: number, land: Land, finder: RoadFinder, rangeOf: (index: number) => { from: number; to: number }, country?: string, village?: Village) {
+  constructor(road: Road, seed: number, land: Land, finder: RoadFinder, rangeOf: (index: number) => { from: number; to: number }, country?: string, village?: Village, ways?: Ways, spans?: Spans) {
     this.village = village;
+    this.ways = ways;
     this.treatKinds = TREATS[country ?? ""] ?? OTHER_TREATS;
     this.road = road;
     this.seed = seed;
     this.land = land;
     this.finder = finder;
     this.rangeOf = rangeOf;
-    this.signs = planSigns(road);
+    // No signs on bridges, in tunnels or on side roads.
+    const spanned = (spans?.all ?? []).map(({ from, to }) => [road.drawn[from]!.distanceM - 5, road.drawn[to]!.distanceM + 5] as const);
+    this.signs = planSigns(road).filter(({ distanceM, side }) => {
+      const { east, north, heading } = road.at(distanceM);
+      return !spanned.some(([from, to]) => distanceM > from && distanceM < to)
+        && (ways?.isFree(east + Math.sin(heading) * side * SIGN_AWAY_M, north - Math.cos(heading) * side * SIGN_AWAY_M, 0.3) ?? true)
+        && (village?.isFree(east + Math.sin(heading) * side * SIGN_AWAY_M, north - Math.cos(heading) * side * SIGN_AWAY_M, 0.3) ?? true);
+    });
   }
 
   /** On a road that the ride already used, only the signs are new. */
@@ -107,11 +118,8 @@ export class RoadsideBuilder {
     const { road } = this;
     const [fromM, toM] = this.metres(index);
     const isHere = ({ distanceM }: { distanceM: number }) => distanceM >= fromM && distanceM < toM;
-    const [start, end] = [road.at(ARCH_M), road.at(road.lengthM)];
-    const endsAtStart = road.isLoop || Math.hypot(end.east - start.east, end.north - start.north) < ONE_ARCH_M;
-    const arches = endsAtStart ? [{ distanceM: ARCH_M, text: "START / FINISH" }] : [{ distanceM: ARCH_M, text: "START" }, { distanceM: road.lengthM, text: "FINISH" }];
     return {
-      arches: arches.filter(isHere).map(({ distanceM, text }) => ({ ...this.beside(distanceM, 0), height: road.at(distanceM).height, text })),
+      arches: archesOf(road).filter(isHere).map(({ distanceM, text }) => ({ ...this.beside(distanceM, 0), height: road.at(distanceM).height, text })),
       signs: this.signs.filter(isHere).map(({ distanceM, side, sign }) => ({ ...this.beside(distanceM, side * SIGN_AWAY_M), sign })),
       fences: isOldRoad ? [] : this.fences(index),
       houses: isOldRoad ? [] : this.houses(index),
@@ -185,6 +193,7 @@ export class RoadsideBuilder {
       if (this.land.coverAt(place.east, place.north) === "water" || !isLevel || !this.finder.isClear(place.east, place.north, TREAT_AWAY_M - 1)) continue;
       if (houses.some((house) => Math.hypot(house.east - place.east, house.north - place.north) < TREAT_FROM_HOUSE_M)) continue;
       if (this.village && !this.village.isFree(place.east, place.north, 3)) continue;
+      if (this.ways && !this.ways.isFree(place.east, place.north, 2.5)) continue;
       const kind = this.treatKinds[(index / TREAT_EVERY) % this.treatKinds.length]!;
       treats.push({ ...place, height: lowestM, kind, sizeM: 3.6 + 0.8 * random(), turn: place.turn - side * 0.4 });
       break;
@@ -210,6 +219,7 @@ export class RoadsideBuilder {
         // Not where the land falls away beside the road.
         const isFree = Math.abs(place.height - this.road.at(at).height) < 1.5 && noise(this.seed + 12 + side, at / 95, 0.5) > -0.05 && this.finder.isClear(place.east, place.north, FENCE_AWAY_M - 0.6)
           && (this.village?.isFree(place.east, place.north, 0.5) ?? true)
+          && (this.ways?.isFree(place.east, place.north, 0.6) ?? true)
           && houses.every((h) => Math.hypot(h.east - place.east, h.north - place.north) > GARDEN_M);
         if (isFree) posts.push({ east: place.east, north: place.north, height: place.height });
         else finish();
@@ -232,6 +242,13 @@ export class RoadsideBuilder {
     const place = { east: east + Math.sin(heading) * rightM, north: north - Math.cos(heading) * rightM };
     return { ...place, height: this.land.heightAt(place.east, place.north), sizeM: 1, turn: heading };
   }
+}
+
+/** Where the arches of a road stand. */
+export function archesOf(road: Road): { distanceM: number; text: string }[] {
+  const [start, end] = [road.at(ARCH_M), road.at(road.lengthM)];
+  const endsAtStart = road.isLoop || Math.hypot(end.east - start.east, end.north - start.north) < ONE_ARCH_M;
+  return endsAtStart ? [{ distanceM: ARCH_M, text: "START / FINISH" }] : [{ distanceM: ARCH_M, text: "START" }, { distanceM: road.lengthM, text: "FINISH" }];
 }
 
 function planSigns(road: Road): { distanceM: number; side: number; sign: Sign }[] {

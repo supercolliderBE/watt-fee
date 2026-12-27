@@ -1,28 +1,36 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { areaOf, type Building } from "../../core/route/building.ts";
 import { toMetres, type RouteLocation } from "../../core/route/location.ts";
+import type { Way } from "../../core/route/way.ts";
 import { inParallel, loadSaved, tilesAround, type Level } from "./map-pictures.ts";
 import { readShapes, type Shape } from "./vector-tile.ts";
 
-// Buildings of OpenStreetMap, from OpenFreeMap: free and without a key, but without a promise that it always works.
+// Buildings, roads and rivers of OpenStreetMap, from OpenFreeMap: free and without a key, but without a promise that it always works.
 // See https://openfreemap.org. The credits it asks for are in src/ui/credits.ts.
 const SOURCE = "https://tiles.openfreemap.org/planet";
 const LEVEL: Level = { zoom: 14, aroundM: 600 };
 const SMALLEST_M2 = 9;
 const USUAL_HEIGHT_M = 8;
+/** How wide each class is drawn. Classes that are not here, such as railways, are left out. */
+const ROADS: Record<string, [kind: Way["kind"], widthM: number]> = {
+  motorway: ["street", 10], trunk: ["street", 7], primary: ["street", 7], secondary: ["street", 6], tertiary: ["street", 5.5],
+  minor: ["street", 4.5], service: ["street", 3], track: ["track", 2.6], path: ["path", 1.3],
+};
+const WATERS: Record<string, number> = { river: 9, canal: 7, stream: 1.8 };
 const CHURCH_WITHIN_M = 25; // of the place that is marked as a church
 
 type LoadTile = (zoom: number, x: number, y: number) => Promise<Uint8Array | undefined>;
 
-/** All buildings near a road. Fails if any part of the map cannot be loaded. */
-export async function buildingsAround(
+/** All buildings, roads and rivers near a road. Fails if any part of the map cannot be loaded. */
+export async function streetMapAround(
   location: RouteLocation, road: readonly { east: number; north: number }[], onProgress: (part: number) => void = () => {}, load: LoadTile = tileLoader(),
-): Promise<Building[]> {
+): Promise<{ buildings: Building[]; ways: Way[] }> {
   const found: Building[] = [];
+  const ways: Way[] = [];
   await inParallel(tilesAround(LEVEL, location, road), async ({ zoom, x, y }) => {
     const file = await load(zoom, x, y);
     if (!file) return;
-    const shapes = readShapes(file, ["building", "poi"]);
+    const shapes = readShapes(file, ["building", "poi", "transportation", "waterway"]);
     const place = (point: { x: number; y: number }) => {
       const longitude = ((x + point.x) / 2 ** zoom) * 360 - 180;
       const latitude = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + point.y)) / 2 ** zoom))) * 180) / Math.PI;
@@ -48,13 +56,36 @@ export async function buildingsAround(
       if (nearest && awayFrom(nearest) < CHURCH_WITHIN_M) nearest.building.isChurch = true;
     }
     found.push(...here.map(({ building }) => building));
+    for (const layer of ["transportation", "waterway"]) {
+      for (const { tags, parts } of shapes.get(layer) ?? []) {
+        const [kind, widthM] = layer === "waterway" ? (["water", WATERS[String(tags.class)]] as const) : (ROADS[String(tags.class)] ?? []);
+        if (!kind || !widthM) continue;
+        const on = tags.brunnel === "bridge" || tags.brunnel === "tunnel" ? tags.brunnel : "land";
+        for (const part of parts) for (const line of insideOf(part)) ways.push({ kind, widthM, on, line: line.map(place) });
+      }
+    }
   }, onProgress);
-  return found;
+  return { buildings: found, ways };
 }
 
 const middleOf = (points: Shape["parts"][number]) => ({
   x: points.reduce((sum, { x }) => sum + x, 0) / points.length, y: points.reduce((sum, { y }) => sum + y, 0) / points.length,
 });
+
+/** The pieces of a line that belong to this square, and not to the one beside it. */
+function insideOf(line: Shape["parts"][number]): Shape["parts"] {
+  const pieces: Shape["parts"] = [];
+  let isGoing = false;
+  for (let i = 1; i < line.length; i++) {
+    const [a, b] = [line[i - 1]!, line[i]!];
+    const [x, y] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+    const isInside = x >= 0 && x < 1 && y >= 0 && y < 1;
+    if (isInside && isGoing) pieces.at(-1)!.push(b);
+    else if (isInside) pieces.push([a, b]);
+    isGoing = isInside;
+  }
+  return pieces;
+}
 
 /** The map is renewed every week, at a new address. What was saved before stays in use. */
 function tileLoader(): LoadTile {

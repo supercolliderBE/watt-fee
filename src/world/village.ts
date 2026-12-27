@@ -2,14 +2,17 @@
 import type { Building } from "../core/route/building.ts";
 import { RoadFinder } from "../core/route/road-finder.ts";
 import type { Road } from "../core/route/route.ts";
+import type { Flat } from "./shapes.ts";
+import type { Ways } from "./ways.ts";
 
 const FROM_ROAD_M = 6.3; // from the middle of the road, so that signs have room
 const MOST_MOVED_M = 5; // our road is wider than many real streets. A building that has to move more is left out
+const KEPT = 0.55; // of the real buildings
+const ARCH_CLEAR_M = 12; // from the middle of the road below an arch
 const WALL_STEP_M = 3;
-const REACHES_M = [40, 150, 600]; // how far to look for the road, nearest first. Buildings further away are left out
+const SEEN_M = 600; // from the road; buildings further away are left out
 const LARGEST_M = 60; // from the middle to the farthest corner, of nearly all buildings
 
-type Flat = { east: number; north: number };
 export type PlacedBuilding = Building & Flat & { radiusM: number };
 
 /** The real buildings beside a road, sorted by the part of the road that they belong to. */
@@ -18,16 +21,11 @@ export class Village {
   private all: PlacedBuilding[] = [];
   private finder: RoadFinder;
 
-  constructor(buildings: readonly Building[], road: Road, stretchSamples: number) {
+  constructor(buildings: readonly Building[], road: Road, stretchSamples: number, arches: readonly Flat[] = [], ways?: Ways) {
     const roadFinder = new RoadFinder(road.drawn, 100);
     const nearest = (place: Flat, reachM: number, isNew: boolean) => {
-      let [best, squared] = [-1, reachM ** 2];
-      for (const i of roadFinder.within(place.east - reachM, place.north - reachM, place.east + reachM, place.north + reachM)) {
-        const sample = road.drawn[i]!;
-        const away = (sample.east - place.east) ** 2 + (sample.north - place.north) ** 2;
-        if (away < squared && !(isNew && sample.isRepeat)) [best, squared] = [i, away];
-      }
-      return best < 0 ? undefined : { index: best, awayM: Math.sqrt(squared), sample: road.drawn[best]! };
+      const found = roadFinder.nearest(place.east, place.north, reachM, (i) => !(isNew && road.drawn[i]!.isRepeat));
+      return found && { ...found, sample: road.drawn[found.index]! };
     };
     /** How far the building has to go, and from which place on the road. */
     const conflict = (corners: Flat[]) => {
@@ -38,11 +36,11 @@ export class Village {
       }
       return worst;
     };
+    const placed: PlacedBuilding[] = [];
     for (const building of buildings) {
       let { corners } = building;
       let middle = middleOf(corners);
-      let at: ReturnType<typeof nearest>;
-      for (const reachM of REACHES_M) if ((at = nearest(middle, reachM, true))) break;
+      const at = nearest(middle, SEEN_M, true);
       if (!at) continue;
       const problem = conflict(corners);
       if (problem) {
@@ -55,12 +53,18 @@ export class Village {
         middle = middleOf(corners);
       }
       const radiusM = Math.max(...corners.map((corner) => Math.hypot(corner.east - middle.east, corner.north - middle.north)));
-      const placed = { ...building, corners, ...middle, radiusM };
+      if (arches.some((arch) => Math.hypot(arch.east - middle.east, arch.north - middle.north) < 60 && !isApart(corners, arch, ARCH_CLEAR_M))) continue;
+      if (ways && ![middle, ...wallsOf(corners)].every(({ east, north }) => ways.isFree(east, north, -0.3))) continue; // on a side road or in a river
+      placed.push({ ...building, corners, ...middle, radiusM });
+    }
+    for (const building of thinned(placed)) {
+      const at = nearest(building, SEEN_M * 1.1, true);
+      if (!at) continue;
       const stretch = Math.floor(at.index / stretchSamples);
       const others = this.byStretch.get(stretch);
-      if (others) others.push(placed);
-      else this.byStretch.set(stretch, [placed]);
-      this.all.push(placed);
+      if (others) others.push(building);
+      else this.byStretch.set(stretch, [building]);
+      this.all.push(building);
     }
     this.finder = new RoadFinder(this.all, 50);
   }
@@ -75,10 +79,41 @@ export class Village {
     return this.finder.within(east - reach, north - reach, east + reach, north + reach).every((i) => {
       const building = this.all[i]!;
       if (Math.hypot(building.east - east, building.north - north) > building.radiusM + wideM) return true;
-      return !isInside(building.corners, east, north) && wallsOf(building.corners).every((wall) => Math.hypot(wall.east - east, wall.north - north) > wideM + 0.5);
+      return isApart(building.corners, { east, north }, wideM + 0.5);
     });
   }
 }
+
+/**
+ * Real villages are so full that they leave no air beside our wide road, so only a part of the buildings stays: those
+ * with some room around them. Lonely farms and churches stay. The same buildings always give the same choice.
+ */
+function thinned(all: PlacedBuilding[]): PlacedBuilding[] {
+  const some = ({ east, north }: Flat) => { const x = Math.sin(east * 12.9898 + north * 78.233) * 43758.5453; return x - Math.floor(x); };
+  const order = all.map((building) => ({ building, turn: building.isChurch ? -1 : some(building) })).sort((a, b) => a.turn - b.turn).map(({ building }) => building);
+  const finder = new RoadFinder(order, 50);
+  const withRoom = (gapM: number) => {
+    const isKept = new Array<boolean>(order.length).fill(false);
+    order.forEach((building, i) => {
+      const reach = building.radiusM + LARGEST_M + gapM;
+      isKept[i] = building.isChurch || finder.within(building.east - reach, building.north - reach, building.east + reach, building.north + reach)
+        .every((j) => !isKept[j] || Math.hypot(order[j]!.east - building.east, order[j]!.north - building.north) > 0.8 * (order[j]!.radiusM + building.radiusM) + gapM);
+    });
+    return order.filter((_, i) => isKept[i]);
+  };
+  // Looks for the room that keeps just enough of them.
+  let [low, high] = [-20, 40];
+  for (let i = 0; i < 7; i++) {
+    const middle = (low + high) / 2;
+    if (withRoom(middle).length > KEPT * order.length) low = middle;
+    else high = middle;
+  }
+  return withRoom(low);
+}
+
+/** Whether a place is outside a building, and this far from its walls. */
+const isApart = (corners: Flat[], { east, north }: Flat, clearM: number) =>
+  !isInside(corners, east, north) && wallsOf(corners).every((wall) => Math.hypot(wall.east - east, wall.north - north) > clearM);
 
 const middleOf = (corners: Flat[]): Flat => ({
   east: corners.reduce((sum, { east }) => sum + east, 0) / corners.length, north: corners.reduce((sum, { north }) => sum + north, 0) / corners.length,

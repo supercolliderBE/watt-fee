@@ -5,8 +5,10 @@ import type { Road } from "../core/route/route.ts";
 import type { Ground } from "./ground.ts";
 import { Land } from "./land.ts";
 import { noise, randomNumbers } from "./random.ts";
+import { Spans } from "./spans.ts";
 import { Village } from "./village.ts";
-import { RoadsideBuilder, type Roadside } from "./roadside.ts";
+import { Ways } from "./ways.ts";
+import { archesOf, RoadsideBuilder, type Roadside } from "./roadside.ts";
 
 export interface Place {
   east: number;
@@ -57,6 +59,7 @@ const GROWS: Record<"trees" | "bushes" | "rocks" | "flowers" | "grass", Partial<
   grass: { grass: 1, wetland: 1, crops: 0.8, shrubs: 0.8, buildings: 0.7, moss: 0.5, trees: 0.45, bare: 0.06 },
 };
 const TREE_CLEAR_M = 9; // from the middle of the road
+const TUNNEL_CLEAR_M = 7.5;
 const HOUSE_CLEAR_M = 13; // from the middle of a house
 const TREAT_CLEAR_M = 5;
 const TREES_AWAY_M = 600;
@@ -76,18 +79,23 @@ export class World {
   private finder: RoadFinder;
   private roadsides: RoadsideBuilder;
   private village: Village | undefined;
+  /** Where the road is on a bridge or in a tunnel, and what else goes through the land, if that is known. */
+  readonly spans: Spans | undefined;
+  readonly ways: Ways | undefined;
 
   /** With `ground`, the hills and mountains are the real ones. `country`, such as "Italy", decides which silly things stand beside the road. */
   constructor(road: Road, seed: number, ground?: Ground, country?: string) {
     this.road = road;
     this.country = country;
     this.seed = seed;
-    this.land = new Land(road, seed, ground);
+    this.spans = ground?.ways && new Spans(ground.ways, road);
+    this.ways = this.spans && new Ways(ground!.ways!, road, this.spans, STRETCH_SAMPLES);
+    this.land = new Land(road, seed, ground, this.spans);
     this.finder = new RoadFinder(road.drawn, 25);
     this.stretches = Array.from({ length: Math.ceil(road.drawn.length / STRETCH_SAMPLES) }, (_, i) =>
       road.drawn[Math.min(road.drawn.length - 1, Math.floor((i + 0.5) * STRETCH_SAMPLES))]!);
-    this.village = ground?.buildings && new Village(ground.buildings, road, STRETCH_SAMPLES);
-    this.roadsides = new RoadsideBuilder(road, seed, this.land, this.finder, (index) => this.range(index), country, this.village);
+    this.village = ground?.buildings && new Village(ground.buildings, road, STRETCH_SAMPLES, archesOf(road).map(({ distanceM }) => road.at(distanceM)), this.ways);
+    this.roadsides = new RoadsideBuilder(road, seed, this.land, this.finder, (index) => this.range(index), country, this.village, this.ways, this.spans);
   }
 
   stretch(index: number): Stretch {
@@ -109,6 +117,8 @@ export class World {
       const east = sample.east - Math.sin(sample.heading) * away + Math.cos(sample.heading) * along;
       const north = sample.north + Math.cos(sample.heading) * away + Math.sin(sample.heading) * along;
       if (!this.finder.isClear(east, north, clearM)) return undefined;
+      if (this.spans?.at(at)?.kind === "tunnel" && !this.finder.isClear(east, north, TUNNEL_CLEAR_M)) return undefined;
+      if (this.ways && !this.ways.isFree(east, north, 0.2)) return undefined;
       return { east, north, height: land.heightAt(east, north), sizeM: 1, turn: random() * 2 * Math.PI };
     };
     const tries = (perM: number) => Math.round(perM * lengthOfStretch);
@@ -117,6 +127,7 @@ export class World {
     /** Nothing large grows in a house or a giant snack, through a fence or in front of a sign. */
     const isFree = (place: Place, wideM: number) => !built.some(({ east, north, clearM }) => Math.hypot(east - place.east, north - place.north) < clearM)
       && (this.village?.isFree(place.east, place.north, wideM) ?? true)
+      && (this.ways?.isFree(place.east, place.north, wideM) ?? true)
       && !things.some((thing) => Math.hypot(thing.east - place.east, thing.north - place.north) < wideM + 0.3);
     /** The part of places like this one that gets something. Without a map, `madeUp` decides. */
     const chance = (kind: keyof typeof GROWS, place: Place, madeUp: number) => {
@@ -138,7 +149,7 @@ export class World {
       const kind: TreeKind = conifers ? (random() < 0.7 ? "spruce" : "pine") : random() < 0.6 ? "oak" : "birch";
       const [min, more] = SIZES[kind];
       const tree = { ...place, kind, sizeM: min + more * random() };
-      if (isFree(tree, this.village ? 1.5 : 0.5)) made.trees.push(tree);
+      if (isFree(tree, this.village ? 3 : 0.5)) made.trees.push(tree);
     }
     for (let i = tries(BUSHES_PER_M); i > 0; i--) {
       const place = beside(6.5, 160 * random() ** 2);

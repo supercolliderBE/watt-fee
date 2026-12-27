@@ -29,6 +29,26 @@ export class RoadFinder {
     return found.sort((a, b) => a - b);
   }
 
+  /** The nearest place, if there is one within `reachM`. */
+  nearest(east: number, north: number, reachM: number, isAllowed: (index: number) => boolean = () => true): { index: number; awayM: number } | undefined {
+    let [best, squared] = [-1, reachM ** 2];
+    const [column, row] = [Math.floor(east / this.blockM), Math.floor(north / this.blockM)];
+    // Blocks go round and round, further and further away.
+    for (let ring = 0; ring <= Math.ceil(reachM / this.blockM); ring++) {
+      if (ring > 0 && squared <= ((ring - 1) * this.blockM) ** 2) break;
+      for (let c = -ring; c <= ring; c++) {
+        for (let r = -ring; r <= ring; r += Math.abs(c) === ring ? 1 : 2 * ring) {
+          for (const i of this.blocks.get(`${column + c} ${row + r}`) ?? []) {
+            const place = this.places[i]!;
+            const away = (place.east - east) ** 2 + (place.north - north) ** 2;
+            if (away < squared && isAllowed(i)) [best, squared] = [i, away];
+          }
+        }
+      }
+    }
+    return best < 0 ? undefined : { index: best, awayM: Math.sqrt(squared) };
+  }
+
   /** Whether a place is at least this far from the middle of any road. */
   isClear(east: number, north: number, clearM: number): boolean {
     return this.within(east - clearM, north - clearM, east + clearM, north + clearM)

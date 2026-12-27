@@ -5,6 +5,7 @@ import {
 } from "three";
 import { GRASS_FIELDS, ROAD_WIDTH_M, type Place, type World } from "../world/generate.ts";
 import { CELL_M, TILE_CELLS, TILE_M, TILE_ROW, type Land, type LandTile } from "../world/land.ts";
+import { positivePart, without, type Flat } from "../world/shapes.ts";
 import { Crowd, makeSpots, type Spots, type View } from "./crowd.ts";
 import { isWater, landColor } from "./land-color.ts";
 import { bushShape, flowerShape, rockShape, treeShape, tuftShape, twigTexture } from "./plants.ts";
@@ -12,6 +13,7 @@ import { roadMeshes, roadsideMaterial } from "./road-mesh.ts";
 import { RoadsideModels } from "./roadside.ts";
 import { extend, SPOTS } from "./shading.ts";
 import { tarmacMaterial } from "./tarmac.ts";
+import { holesFor, stoneworks, wayMeshes, type Hole } from "./ways.ts";
 
 // In Three.js, x is east, y is up and z is south.
 
@@ -55,6 +57,9 @@ export class Landscape {
   private tarmac: MeshLambertMaterial;
   private painted = roadsideMaterial();
   private landMaterial: MeshLambertMaterial;
+  /** For what lies on the land. */
+  private wayMaterial = onLand(roadsideMaterial());
+  private riverMaterial: MeshLambertMaterial;
   private tiles = new Map<string, { mesh: Mesh; colors: Color[] }>();
   private pieces = new Map<number, Piece>();
   /** What is drawn of each kind of thing: the same kind in several shapes, for near and far away. */
@@ -68,6 +73,7 @@ export class Landscape {
     this.roadside = new RoadsideModels(ROAD_WIDTH_M, routeName, world.country);
     this.tarmac = tarmacMaterial(ROAD_WIDTH_M, world.road.isLoop ? world.road.lengthM : 1e9, grain);
     this.landMaterial = landMaterial(grain, this.time);
+    this.riverMaterial = onLand(landMaterial(grain, this.time));
 
     // Shadows come from the simplest form of a tree. Leaves get no shadows themselves: that would be slow, and
     // too dark. Their light depends on where in the crown they are.
@@ -173,7 +179,13 @@ export class Landscape {
     if (known) return known;
     const { land } = this.world;
     const colors: Color[] = [];
-    const mesh = landMesh(land, land.tile(column, row), colors, this.landMaterial);
+    const tile = land.tile(column, row);
+    const { spans, road } = this.world;
+    const holes = (spans?.all ?? []).flatMap((span) => {
+      const near = [span.from, span.to].some((i) => Math.hypot(road.drawn[i]!.east - tile.east - TILE_M / 2, road.drawn[i]!.north - tile.north - TILE_M / 2) < TILE_M + span.lengthM);
+      return near ? holesFor(this.world, span) : [];
+    });
+    const mesh = landMesh(land, tile, colors, this.landMaterial, holes);
     this.group.add(mesh);
     const made = { mesh, colors };
     this.tiles.set(key, made);
@@ -185,6 +197,9 @@ export class Landscape {
     const stretch = world.stretch(index);
     const group = new Group();
     for (const mesh of roadMeshes(world, stretch, this.tarmac, this.painted)) group.add(mesh);
+    const origin = world.stretches[index]!;
+    for (const mesh of wayMeshes(world, index, origin, this.wayMaterial, this.riverMaterial)) group.add(mesh);
+    for (const mesh of stoneworks(world, index, stretch.from, stretch.to, origin, this.painted)) group.add(mesh);
     this.roadside.addTo(group, stretch.roadside, index);
     this.group.add(group);
 
@@ -251,8 +266,13 @@ function varied({ turn }: Place, color: Color): void {
   color.setRGB(1 + 0.14 * a + 0.09 * b, 1 + 0.14 * a, 1 + 0.12 * a - 0.08 * b);
 }
 
-/** Draws one tile. Also puts the colours of its corners in `colors`, row by row from the south. */
-function landMesh(land: Land, { east, north, heights }: LandTile, colors: Color[], material: MeshLambertMaterial): Mesh {
+/** Wins from the land that it lies on, also far away where the graphics card cannot see which is higher. */
+function onLand(material: MeshLambertMaterial): MeshLambertMaterial {
+  return Object.assign(material, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -8 });
+}
+
+/** Draws one tile, without the holes. Also puts the colours of its corners in `colors`, row by row from the south. */
+function landMesh(land: Land, { east, north, heights }: LandTile, colors: Color[], material: MeshLambertMaterial, holes: Hole[]): Mesh {
   const [positions, normals, water, indices]: [number[], number[], number[], number[]] = [[], [], [], []];
   const at = (column: number, row: number) => heights[(row + 1) * TILE_ROW + column + 1]!;
   const row1 = TILE_CELLS + 1;
@@ -274,6 +294,7 @@ function landMesh(land: Land, { east, north, heights }: LandTile, colors: Color[
       indices.push(corner, corner + 1, corner + row1, corner + 1, corner + row1 + 1, corner + row1);
     }
   }
+  for (const hole of holes) cutOut(hole, { east, north }, positions, normals, water, colors, indices);
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
   geometry.setAttribute("normal", new Float32BufferAttribute(normals, 3));
@@ -284,6 +305,44 @@ function landMesh(land: Land, { east, north, heights }: LandTile, colors: Color[
   mesh.position.set(east, 0, -north);
   mesh.receiveShadow = true;
   return mesh;
+}
+
+/** Takes a hole out of the triangles of a tile, and adds the places along its edge. */
+function cutOut({ corners: hole, topM }: Hole, corner: Flat, positions: number[], normals: number[], water: number[], colors: Color[], indices: number[]): void {
+  const flat = (i: number): Flat => ({ east: corner.east + positions[i * 3]!, north: corner.north - positions[i * 3 + 2]! });
+  const [west, east] = [Math.min(...hole.map((p) => p.east)), Math.max(...hole.map((p) => p.east))];
+  const [south, north] = [Math.min(...hole.map((p) => p.north)), Math.max(...hole.map((p) => p.north))];
+  for (let at = indices.length - 3; at >= 0; at -= 3) {
+    const triangle = indices.slice(at, at + 3) as [number, number, number];
+    const [a, b, c] = triangle.map(flat) as [Flat, Flat, Flat];
+    if (Math.max(a.east, b.east, c.east) <= west || Math.min(a.east, b.east, c.east) >= east) continue;
+    if (Math.max(a.north, b.north, c.north) <= south || Math.min(a.north, b.north, c.north) >= north) continue;
+    const size = (b.east - a.east) * (c.north - a.north) - (c.east - a.east) * (b.north - a.north);
+    if (Math.abs(size) < 1e-6) continue;
+    const shares = (place: Flat) => {
+      const v = ((place.east - a.east) * (c.north - a.north) - (c.east - a.east) * (place.north - a.north)) / size;
+      const w = ((b.east - a.east) * (place.north - a.north) - (place.east - a.east) * (b.north - a.north)) / size;
+      return [1 - v - w, v, w] as const;
+    };
+    const mixed = (values: number[], count: number, k: number, share: readonly number[]) => triangle.reduce((sum, i, n) => sum + values[i * count + k]! * share[n]!, 0);
+    const parts = without([a, b, c], hole, (cut) => positivePart(cut, (place) => mixed(positions, 3, 1, shares(place)) - topM));
+    if (parts.length === 1 && parts[0]![0] === a && parts[0]![1] === b && parts[0]![2] === c) continue;
+    indices.splice(at, 3);
+    for (const part of parts) {
+      const first = positions.length / 3;
+      for (const place of part) {
+        const share = shares(place);
+        const [position, normal] = [positions, normals].map((values) => [0, 1, 2].map((k) => mixed(values, 3, k, share))) as [number[], number[]];
+        const color = new Color(0, 0, 0);
+        share.forEach((part, k) => color.add(colors[triangle[k]!]!.clone().multiplyScalar(part)));
+        water.push(mixed(water, 1, 0, share));
+        positions.push(...position);
+        normals.push(...normal);
+        colors.push(color);
+      }
+      for (let k = 2; k < part.length; k++) indices.push(first, first + k - 1, first + k);
+    }
+  }
 }
 
 /**

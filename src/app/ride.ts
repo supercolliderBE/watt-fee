@@ -7,7 +7,7 @@ import { LARGEST_FILE_BYTES, readGpx } from "../adapters/files/gpx.ts";
 import { countryAt, flagAt } from "../adapters/places/country.ts";
 import { BrowserStorage } from "../adapters/storage/browser-storage.ts";
 import { RouteStorage } from "../adapters/storage/route-storage.ts";
-import { buildingsAround } from "../adapters/terrain/building-tiles.ts";
+import { streetMapAround } from "../adapters/terrain/street-map.ts";
 import { CoverTiles } from "../adapters/terrain/cover-tiles.ts";
 import { TerrainTiles } from "../adapters/terrain/terrain-tiles.ts";
 import { estimatePower, STEADY, STEADY_POWER } from "../core/estimated-power.ts";
@@ -85,11 +85,11 @@ if (route.location) {
       log.add(`The real woods and water could not be loaded: ${error}`);
       return undefined;
     });
-    const buildings = buildingsAround(location, drawn, show(2)).catch((error: unknown) => {
-      log.add(`The real buildings could not be loaded: ${error}`);
+    const streets = streetMapAround(location, drawn, show(2)).catch((error: unknown) => {
+      log.add(`The real buildings, side roads and rivers could not be loaded: ${error}`);
       return undefined;
     });
-    ground = new Ground(await TerrainTiles.around(location, drawn, show(0)), location, await covers, await buildings);
+    ground = new Ground(await TerrainTiles.around(location, drawn, show(0)), location, await covers, await streets);
   } catch (error) {
     log.add(`The real land could not be loaded: ${error}`);
   }
