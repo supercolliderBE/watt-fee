@@ -216,7 +216,7 @@ details li + li { margin-top: 0.4rem; }
 #message { color: var(--power); }
 #message:empty { display: none; }
 .slider, .choice { display: flex; align-items: center; gap: 0.6rem; }
-.choice select { flex: 1; min-width: 0; }
+.choice select { flex: 1; min-width: 0; padding: 0.4rem 0.5rem; font: inherit; color: #fff; color-scheme: dark; background: #44546f; border: 1px solid rgb(255 255 255 / 0.2); border-radius: 0.5rem; }
 #steady-part .slider { flex-wrap: wrap; }
 #steady-part .slider > :first-child { flex: 1 0 100%; margin-bottom: -0.4rem; }
 .slider input { flex: 1; min-width: 0; accent-color: var(--accent); }
