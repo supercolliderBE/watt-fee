@@ -32,24 +32,27 @@ export interface ControlsState {
 /** The buttons of a ride. Returns functions that update them and show a message. */
 export function showRideControls(root: HTMLElement, hillFeel: number, actions: Actions) {
   const panel = document.createElement("div");
-  panel.style.cssText = "position: fixed; top: 0; right: 0; box-sizing: border-box; width: 20rem; padding: 0.5rem 1rem; background: rgb(255 255 255 / 80%); font: 1rem sans-serif";
+  panel.className = "card controls";
   panel.innerHTML = `
-    <button id="pause" style="font-size: 2rem; width: 100%; padding: 0.5rem; margin-bottom: 0.5rem">Pause</button>
-    <button id="release" style="font-size: 2rem; width: 100%; padding: 0.5rem">Release</button>
-    <p><span id="state"></span></p>
-    <p>
-      <button id="connect">Connect trainer</button>
-      <button id="pretend">Try without a trainer</button>
-      <button id="disconnect">Disconnect</button>
-    </p>
-    <p>
-      <button id="connect-strap">Connect heart rate strap</button>
-      <button id="disconnect-strap">Disconnect strap</button>
-      <span id="strap-state"></span>
-    </p>
-    <p><label>Hill feel <input id="feel" type="range" min="0" max="100" step="10" style="vertical-align: middle" /> <span id="feel-value"></span></label></p>
+    <div class="big"><button id="pause">Pause</button><button id="release">Release</button></div>
     <p id="message" role="alert"></p>
-    <p><button id="save-log">Save the log</button> <button id="change-rider">Change name or weight</button></p>`;
+    <details open>
+      <summary>Settings</summary>
+      <p id="state"></p>
+      <div class="stack">
+        <button id="connect" class="primary">Connect trainer</button>
+        <button id="pretend">Try without a trainer</button>
+        <button id="disconnect">Disconnect trainer</button>
+        <button id="connect-strap">Connect heart rate strap</button>
+        <button id="disconnect-strap">Disconnect strap</button>
+      </div>
+      <p id="strap-state"></p>
+      <p><label class="feel">Hill feel <input id="feel" type="range" min="0" max="100" step="10" /> <span id="feel-value"></span></label></p>
+      <div class="stack">
+        <button id="change-rider">Change name or weight</button>
+        <button id="save-log">Save the log</button>
+      </div>
+    </details>`;
   root.append(panel);
   const find = <T extends HTMLElement>(selector: string) => panel.querySelector<T>(selector)!;
   const [release, connect, pretend, disconnect] = ["#release", "#connect", "#pretend", "#disconnect"].map((id) => find<HTMLButtonElement>(id)) as
@@ -61,6 +64,9 @@ export function showRideControls(root: HTMLElement, hillFeel: number, actions: A
     [HTMLButtonElement, HTMLButtonElement, HTMLButtonElement, HTMLButtonElement];
   let isReleased = false;
   let isPaused = false;
+  let hadStarted = false;
+  const settings = find<HTMLDetailsElement>("details");
+  let previousDevices = "";
 
   feel.value = String(Math.round(hillFeel * 100));
   showFeel();
@@ -105,9 +111,17 @@ export function showRideControls(root: HTMLElement, hillFeel: number, actions: A
       isReleased = state.isReleased;
       isPaused = state.isPaused;
       pause.textContent = isPaused ? "Continue" : "Pause";
+      pause.classList.toggle("primary", isPaused);
+      release.classList.toggle("primary", isReleased);
+      // Out of the way when the ride starts, and back when a lost device must be connected again.
+      const devices = `${connection === "connected"} ${strap?.connection === "connected"}`;
+      if (state.hasStarted && !hadStarted) settings.open = false;
+      else if (devices !== previousDevices && devices.includes("false") && previousDevices.includes("true")) settings.open = true;
+      hadStarted = state.hasStarted;
+      previousDevices = devices;
       pause.disabled = !state.hasStarted;
       const isOff = connection === "disconnected";
-      release.textContent = isReleased ? "Hills on again" : "Release";
+      release.textContent = isReleased ? "Hills on" : "Release";
       release.disabled = connection !== "connected" || !hasHills;
       connect.hidden = !(isOff || connection === "reconnecting");
       connect.disabled = !actions.connect;
@@ -118,6 +132,7 @@ export function showRideControls(root: HTMLElement, hillFeel: number, actions: A
       connectStrap.hidden = !strapIsOff;
       connectStrap.disabled = !actions.connectStrap;
       disconnectStrap.hidden = strapIsOff;
+      find("#strap-state").hidden = strapIsOff;
       find("#strap-state").textContent = strapIsOff ? "" : strap.connection !== "connected" ? `${strap.name}: ${strap.connection}`
         : strap.hasHeartbeat ? strap.name : `${strap.name}: no clear heartbeat. Wet the contacts, tighten the strap and wait about 10 seconds.`;
       const load = !hasHills ? "it cannot simulate hills" : isReleased ? "released, easy pedalling" : `hill on the trainer: ${state.trainerPercent.toFixed(1)} %`;

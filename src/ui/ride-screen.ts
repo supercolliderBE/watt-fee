@@ -10,46 +10,32 @@ export interface RideNumbers {
   heartRateBpm: number | undefined;
 }
 
-// Sizes are parts of the window's height (vh), so the numbers stay readable from 2 metres.
-const PANEL = "position: fixed; box-sizing: border-box; background: rgb(255 255 255 / 85%); font-family: sans-serif; font-variant-numeric: tabular-nums";
-
 /** Shows the numbers of a ride over the 3D view. Returns a function that updates them. */
 export function showRideScreen(root: HTMLElement, ride: Ride, routeName: string, riderName: string): (numbers: RideNumbers) => void {
   document.title = DISPLAY_NAME;
-  const main = document.createElement("div");
-  main.style.cssText = `${PANEL}; top: 0; left: 0; min-width: 34vh; padding: 1vh 2vh`;
-  const name = document.createElement("div");
-  name.style.cssText = "font-size: 3vh; font-weight: bold";
-  name.textContent = riderName;
-  main.append(name);
+  const main = addPart(root, "card main");
+  addPart(main, "rider").textContent = riderName;
+  const power = addNumber(main, "W", { kind: "power" });
+  const heartRate = addNumber(main, "bpm", { kind: "heart" });
+  const cadence = addNumber(main, "rpm", { kind: "cadence" });
+  const speed = addNumber(main, "km/h");
+  const gradient = addNumber(main, "%");
 
-  const bottom = document.createElement("div");
-  bottom.style.cssText = `${PANEL}; bottom: 0; left: 0; right: 0; padding: 1vh 2vh`;
-  const row = document.createElement("div");
-  row.style.cssText = "display: grid; grid-template-columns: repeat(6, 1fr)";
-  const profile = document.createElement("div");
-  bottom.append(row, profile);
-  const note = document.createElement("div");
-  note.style.cssText = "font-size: 2.2vh";
-  bottom.append(note);
-  root.append(main, bottom);
-
-  const power = addNumber(main, 9, "W");
-  const heartRate = addNumber(main, 9, "bpm");
-  const cadence = addNumber(main, 9, "rpm");
-  const speed = addNumber(main, 9, "km/h");
-  const gradient = addNumber(main, 9, "%");
-  const time = addNumber(row, 5.5, "", "Time");
-  const ridden = addNumber(row, 5.5, "km", "Ridden");
-  const left = addNumber(row, 5.5, "km", "Left in lap");
-  const climbed = addNumber(row, 5.5, "m", "Climbed");
-  const climbLeft = addNumber(row, 5.5, "m", "Climb left in lap");
-  const toTop = addNumber(row, 5.5, "m", "To the top");
+  const bottom = addPart(root, "card route");
+  const row = addPart(bottom, "row");
+  const showLap = addNumber(row, "", { label: routeName });
+  const time = addNumber(row, "", { label: "Time" });
+  const ridden = addNumber(row, "km", { label: "Ridden" });
+  const left = addNumber(row, "km", { label: "Left in lap" });
+  const climbed = addNumber(row, "m", { label: "Climbed" });
+  const climbLeft = addNumber(row, "m", { label: "Climb left in lap" });
+  const toTop = addNumber(row, "m", { label: "To the top" });
+  const profile = addPart(bottom, "profile");
+  const note = addPart(root, "note");
 
   const { road } = ride;
   const elevation = new Elevation(road);
   const showPosition = drawProfile(profile, road.samples.map((sample) => sample.height));
-  const routeText = `${routeName}, ${(road.lengthM / 1000).toFixed(1)} km`;
   const rider = ride.riders[0]!;
 
   return ({ hasStarted, powerW, heartRateBpm }) => {
@@ -68,7 +54,9 @@ export function showRideScreen(root: HTMLElement, ride: Ride, routeName: string,
     climbLeft(whole(lap * elevation.climbPerLapM - gainedM));
     toTop(whole(elevation.toTopM(lapM)));
     showPosition(lapM / road.lengthM);
-    note.textContent = `${routeText}, lap ${lap}. ${ride.isPaused ? "Paused." : hasStarted ? "" : "The ride starts when you start pedalling."}`;
+    showLap(`Lap ${lap}`);
+    note.hidden = hasStarted && !ride.isPaused;
+    note.textContent = ride.isPaused ? "Paused" : "Start pedalling to begin";
   };
 }
 
@@ -81,23 +69,20 @@ function clock(elapsedS: number): string {
   return minutes < 60 ? `${minutes}:${two(seconds % 60)}` : `${Math.floor(minutes / 60)}:${two(minutes % 60)}:${two(seconds % 60)}`;
 }
 
+function addPart(parent: HTMLElement, className: string, tag = "div"): HTMLElement {
+  const part = document.createElement(tag);
+  part.className = className;
+  parent.append(part);
+  return part;
+}
+
 /** Adds a number with its unit, and a label above it if there is one. Returns a function that changes it. */
-function addNumber(parent: HTMLElement, sizeVh: number, unit: string, label?: string): (text: string) => void {
-  const item = document.createElement("div");
-  item.style.cssText = "white-space: nowrap";
-  if (label) {
-    const line = document.createElement("div");
-    line.style.cssText = "font-size: 2.2vh";
-    line.textContent = label;
-    item.append(line);
-  }
-  const value = document.createElement("span");
-  value.style.cssText = `font-size: ${sizeVh}vh; line-height: 1.1; font-weight: bold`;
-  const unitText = document.createElement("span");
-  unitText.style.cssText = `font-size: ${sizeVh * 0.45}vh`;
-  unitText.textContent = ` ${unit}`;
-  item.append(value, unitText);
-  parent.append(item);
+function addNumber(parent: HTMLElement, unit: string, { label, kind = "" }: { label?: string; kind?: string } = {}): (text: string) => void {
+  const item = addPart(parent, `number ${kind}`);
+  if (label) addPart(item, "label").textContent = label;
+  const value = addPart(item, "value", "span");
+  if (label) item.append(" ");
+  addPart(item, "unit", "span").textContent = unit;
   return (text) => {
     if (value.textContent !== text) value.textContent = text;
   };
@@ -111,14 +96,13 @@ function drawProfile(parent: HTMLElement, heights: number[]): (part: number) => 
   const line = [...heights, heights[0]!].map((height, i) =>
     `${((i / heights.length) * 100).toFixed(2)},${(95 - ((height - lowest) / Math.max(1, highest - lowest)) * 85).toFixed(2)}`);
   const points = `0,100 ${line.join(" ")} 100,100`;
-  parent.style.cssText = "position: relative; height: 13vh; margin: 0.5vh 0";
   parent.innerHTML = `
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none" style="width: 100%; height: 100%; display: block">
-      <clipPath id="ridden"><rect width="0" height="100" /></clipPath>
-      <polygon points="${points}" fill="#9db38a" />
-      <polygon points="${points}" fill="#4c6b3c" clip-path="url(#ridden)" />
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+      <clipPath id="ridden-part"><rect width="0" height="100" /></clipPath>
+      <polygon points="${points}" class="ahead" />
+      <polygon points="${points}" class="ridden" clip-path="url(#ridden-part)" />
     </svg>
-    <div style="position: absolute; top: 0; bottom: 0; width: 0.6vh; margin-left: -0.3vh; background: #d1362f"></div>`;
+    <div class="mark"></div>`;
   const ridden = parent.querySelector("rect")!;
   const mark = parent.querySelector("div")!;
   return (part) => {
