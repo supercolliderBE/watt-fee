@@ -25,6 +25,8 @@ interface Actions {
   setHillFeel(feel: number): void;
   setSteadyPower(watts: number): void;
   saveLog(): void;
+  /** Called each time the rider opens the menu with routes. */
+  openRoutes(): void;
 }
 
 export interface ControlsState {
@@ -109,6 +111,7 @@ export function showRideControls(
   menu.addEventListener("click", () => show(settings.hidden && deviceMenu.hidden && routeMenu.hidden && credits.hidden ? "settings" : undefined));
   for (const [menuName, openMenu, back] of [["devices", openDevices, button("#back")], ["routes", button("#open-routes"), button("#back-from-routes")], ["credits", button("#open-credits"), button("#back-from-credits")]] as const) {
     openMenu.addEventListener("click", () => {
+      if (menuName === "routes") actions.openRoutes();
       show(menuName);
       back.focus();
     });

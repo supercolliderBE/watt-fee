@@ -26,6 +26,7 @@ import { DEVICES, showRideControls, type DeviceKind } from "../ui/ride-controls.
 import { showRouteMenu } from "../ui/route-menu.ts";
 import { showRideScreen } from "../ui/ride-screen.ts";
 import { SessionLog } from "../ui/session-log.ts";
+import { FAMOUS_ROUTES } from "./famous-routes.ts";
 import { World } from "../world/generate.ts";
 import { Ground } from "../world/ground.ts";
 
@@ -57,7 +58,7 @@ const ownRoutes = await routeStore.list().catch((error: unknown): Route[] => {
   return [];
 });
 const routeId = store.loadRouteId();
-const route = ownRoutes.find(({ id }) => id === routeId) ?? FIRST_ROUTE;
+const route = [...ownRoutes, ...FAMOUS_ROUTES].find(({ id }) => id === routeId) ?? FIRST_ROUTE;
 
 const countryOf = ({ location }: Route) => location && countryAt(location.latitude, location.longitude);
 
@@ -199,8 +200,9 @@ const controls = showRideControls(document.body, { hillFeel, steadyPowerW, stead
     trySaving(() => store.saveSteadyPower(watts));
   },
   saveLog: () => log.save(),
+  openRoutes: () => showAllRoutes(),
 });
-showRouteMenu(controls.routeMenu, [FIRST_ROUTE], ownRoutes, route, {
+const showAllRoutes = showRouteMenu(controls.routeMenu, [FIRST_ROUTE, ...FAMOUS_ROUTES], ownRoutes, route, {
   read: async (file) => {
     if (file.size > LARGEST_FILE_BYTES) throw new RouteProblem("This file is too large to be a normal ride.");
     const { name, points } = readGpx(await file.text());
@@ -208,7 +210,10 @@ showRouteMenu(controls.routeMenu, [FIRST_ROUTE], ownRoutes, route, {
     return routeFromTrack(points, name ?? file.name.replace(/\.\w+$/, ""), crypto.randomUUID(), seed);
   },
   save: (made) => routeStore.save(made),
-  remove: ({ id }) => routeStore.remove(id),
+  remove: async ({ id }) => {
+    await routeStore.remove(id);
+    await TerrainTiles.forgetSaved().catch((error: unknown) => log.add(`Saved land was not deleted: ${error}`));
+  },
   countryOf,
   ride: ({ id }) => {
     trySaving(() => store.saveRouteId(id));

@@ -11,7 +11,7 @@ const ALLOWED: Record<string, string[]> = {
   adapters: ["core", "protocol", "adapters"],
   render: ["core", "world", "render"],
   ui: ["core", "ui"],
-  app: ["core", "protocol", "world", "adapters", "render", "ui", "app"],
+  app: ["core", "protocol", "world", "adapters", "render", "ui", "app", ".."], // ".." is outside src: the routes that come with the game
 };
 const WITHOUT_LIBRARIES = ["core", "protocol", "world"];
 

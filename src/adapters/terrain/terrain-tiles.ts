@@ -38,6 +38,11 @@ export class TerrainTiles implements HeightMap {
     return map;
   }
 
+  /** Deletes the saved pictures, which show where someone's routes are. They are loaded again when needed. */
+  static async forgetSaved(): Promise<void> {
+    await caches.delete(SAVED_IN);
+  }
+
   heightAt(latitude: number, longitude: number): number {
     return this.heightIn(FINE.zoom, latitude, longitude) ?? this.heightIn(COARSE.zoom, latitude, longitude) ?? 0;
   }

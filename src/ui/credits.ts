@@ -18,5 +18,6 @@ const TERRAIN = [
 export const CREDITS = `
   <p><b>Real hills and mountains</b><br />Terrain Tiles by Mapzen, now part of the Linux Foundation, hosted by Amazon Web Services: <a href="https://registry.opendata.aws/terrain-tiles" target="_blank" rel="noreferrer">registry.opendata.aws/terrain-tiles</a>. Changed for this game: the land is adjusted to meet the road.</p>
   <ul>${TERRAIN.map((source) => `<li>${source}</li>`).join("")}</ul>
+  <p><b>Famous routes</b><br />Roads © OpenStreetMap contributors, Open Database License: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">openstreetmap.org/copyright</a>. Heights from the sources above.</p>
   <p><b>Country borders</b><br />country-coder, ISC licence, © country-coder contributors.</p>
   <p><b>3D drawing</b><br />Three.js, MIT licence, © Three.js authors.</p>`;

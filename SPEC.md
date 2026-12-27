@@ -769,6 +769,8 @@ The style stays clean and slightly simplified, not realistic. The rest of the ap
 
 The route menu groups routes by the country they start in, found with borders that are part of the app. Riders can delete their own routes, also the one they are on. The name and country of the route are always shown above the elevation profile.
 
+**Famous routes** come with the game: Stelvio Pass, Alpe d'Huez, Mont Ventoux, Col du Tourmalet and the Grossglockner road. `tools/make-routes.ts` makes them from OpenStreetMap and Terrain Tiles, never from Strava or other people's rides. Their heights are smoothed, limited to about 13 % and fitted to the known height of the top. The route data is under the ODbL (routes/README.md). More will follow. The Routes menu always opens with the list and the button to add a ride, and explains there what happens with the rider's data.
+
 **Sharing routes online** is what the owner wants next, with the maker's username on each route. It needs a server, so it is the first part of Milestone 6 and waits for the decisions in section 6, question 3. Usernames work as in 1.1 and 1.11: a key on the rider's computer, no account.
 
 **Milestone 4: training and own routes, all local.** Ride recording with heart rate, FIT export, structured workouts and plans, FTP and zones, the workout panel, ride summary and history, the rider data folder and ZIP backup, and the rest of importing rides (GPX import is already built, see Milestone 3). Check that an exported FIT file uploads correctly on Strava's website. Sharing works by sending someone a file, so no server is needed.

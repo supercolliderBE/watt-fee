@@ -112,6 +112,7 @@ div.choice { margin-top: 0.8rem; }
 #credits a { color: inherit; }
 #credits ul { padding-left: 1.1rem; }
 .loading { position: fixed; inset: 0; display: grid; place-content: center; margin: 0; background: #d3e2ea; color: #22334d; font: 600 1.4rem system-ui, sans-serif; }
+#routes .privacy { font-size: 0.85rem; color: var(--soft); }
 #routes .message { color: var(--power); }
 #routes .message:empty { display: none; }
 .country > summary { font-weight: 600; }

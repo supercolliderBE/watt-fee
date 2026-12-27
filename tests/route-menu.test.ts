@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect, test } from "vitest";
 import { countryAt } from "../src/adapters/places/country.ts";
+import { FAMOUS_ROUTES } from "../src/app/famous-routes.ts";
 import { FIRST_ROUTE } from "../src/core/route/first-route.ts";
+import { Road } from "../src/core/route/route.ts";
 import { groupRoutes } from "../src/ui/route-menu.ts";
 
 test("knows countries, also close to a border", () => {
@@ -17,4 +19,20 @@ test("groups routes by name of country, with the other groups last", () => {
   expect(groups.map(([name, inside]) => [name, inside.map((route) => route.name)])).toEqual([
     ["Belgium", ["Coast"]], ["Italy", ["Ride 2", "Ride 10"]], ["Country unknown", ["Old"]], ["Comes with the game", ["Hill"]],
   ]);
+});
+
+test("the famous routes are complete, and as long and high as the real roads", () => {
+  const known: Record<string, [country: string, km: number, topM: number]> = {
+    "Alpe d'Huez": ["France", 13.8, 1830], "Col du Tourmalet": ["France", 18.8, 2115], "Grossglockner High Alpine Road": ["Austria", 27, 2428],
+    "Mont Ventoux": ["France", 21.4, 1909], "Stelvio Pass": ["Italy", 24.5, 2757],
+  };
+  expect(FAMOUS_ROUTES.map(({ name }) => name).sort()).toEqual(Object.keys(known).sort());
+  for (const { name, location, segments } of FAMOUS_ROUTES) {
+    const [country, km, topM] = known[name]!;
+    const road = new Road(segments[0]!.points, segments[0]!.isLoop);
+    expect(countryAt(location!.latitude, location!.longitude)).toBe(country);
+    expect(Math.abs(road.lengthM / 1000 - km), name).toBeLessThan(0.5);
+    expect(Math.abs(road.samples.at(-1)!.height - topM), name).toBeLessThan(5);
+    expect(Math.max(...road.samples.map(({ gradientPercent }) => gradientPercent)), name).toBeLessThan(15);
+  }
 });

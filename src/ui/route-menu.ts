@@ -32,21 +32,26 @@ export function groupRoutes(routes: Route[], groupOf: (route: Route) => string):
   return [...groups].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b, "en"));
 }
 
-/** Lets the rider choose a route, or make one of a ride they did. `own` are the routes that they made. */
-export function showRouteMenu(panel: HTMLElement, builtIn: Route[], own: Route[], current: Route, actions: Actions): void {
+/**
+ * Lets the rider choose a route, or make one of a ride they did. `own` are the routes that they made.
+ * Returns a function that goes back to the list of all routes.
+ */
+export function showRouteMenu(panel: HTMLElement, builtIn: Route[], own: Route[], current: Route, actions: Actions): () => void {
   const body = document.createElement("div");
   panel.append(body);
   const picker = document.createElement("input");
   Object.assign(picker, { type: "file", accept: ".gpx,application/gpx+xml" });
 
-  const groupOf = (route: Route) => (builtIn.includes(route) ? WITH_THE_GAME : (actions.countryOf(route) ?? UNKNOWN));
+  const groupOf = (route: Route) => actions.countryOf(route) ?? (builtIn.includes(route) ? WITH_THE_GAME : UNKNOWN);
+
+  const noteOn = (route: Route) => [builtIn.includes(route) ? "comes with the game" : "", route.id === current.id ? "You are here" : ""].filter(Boolean).join(" · ");
 
   /** Shows all routes by country. The country of `shown` is open. */
   const showList = (message = "", shown = current) => {
     body.replaceChildren();
     const text = add(body, "p", message, "message");
     const actionsPart = add(body, "div", "", "stack");
-    const open = add(actionsPart, "button", "Import a ride (GPX file)", "primary");
+    const open = add(actionsPart, "button", "Add your own ride (GPX file)", "primary");
     open.addEventListener("click", () => picker.click());
     picker.onchange = () => {
       const file = picker.files?.[0];
@@ -56,6 +61,18 @@ export function showRouteMenu(panel: HTMLElement, builtIn: Route[], own: Route[]
       actions.read(file).then(showImport, (error: unknown) =>
         (text.textContent = error instanceof RouteProblem ? error.message : `This file could not be read: ${reasonOf(error)}`));
     };
+    add(body, "p", "Your ride stays on this computer. It is not uploaded, and not shared with other riders or anyone else.", "privacy");
+    const data = add(body, "details");
+    add(data, "summary", "How is my data used?");
+    const facts = add(data, "ul");
+    for (const fact of [
+      "The file is read here, in your browser, and not sent anywhere.",
+      "Saved in this browser: the name, the shape of the road, its heights and where it is.",
+      "Never saved: dates, times, heart rate, power, and which device you used.",
+      "One thing goes out: to show the real hills, the game asks Amazon's public map store for maps of the area. Amazon can then see your internet address and roughly where the route is, but not the ride itself.",
+      "Deleting a route deletes it from this browser, together with all saved maps.",
+      "If sharing with other riders is added later, nothing of yours is shared unless you choose to.",
+    ]) add(facts, "li", fact);
     for (const [name, routes] of groupRoutes([...own, ...builtIn], groupOf)) {
       const group = add(body, "details", "", "country") as HTMLDetailsElement;
       add(group, "summary", `${name} (${routes.length})`);
@@ -67,7 +84,7 @@ export function showRouteMenu(panel: HTMLElement, builtIn: Route[], own: Route[]
         for (const route of routes) {
           const item = add(list, "button", "", "choice");
           item.setAttribute("aria-current", String(route.id === current.id));
-          describe(item, route, route.id === current.id ? "You are here" : "");
+          describe(item, route, noteOn(route));
           item.addEventListener("click", () => showRoute(route));
         }
       });
@@ -83,7 +100,7 @@ export function showRouteMenu(panel: HTMLElement, builtIn: Route[], own: Route[]
   const showRoute = (route: Route) => {
     body.replaceChildren();
     const isCurrent = route.id === current.id;
-    describe(add(body, "div", "", "choice"), route, isCurrent ? "You are here" : "");
+    describe(add(body, "div", "", "choice"), route, noteOn(route));
     if (!isCurrent && actions.isBusy()) add(body, "p", "Changing the route ends this ride, and you will have to connect your devices again.");
     const buttons = add(body, "div", "", "stack");
     if (!isCurrent) add(buttons, "button", "Ride this route", "primary").addEventListener("click", () => actions.ride(route));
@@ -135,6 +152,7 @@ export function showRouteMenu(panel: HTMLElement, builtIn: Route[], own: Route[]
   };
 
   showList();
+  return () => showList();
 }
 
 /** Name, length, climbing and the shape of the hills. */
