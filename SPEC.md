@@ -83,7 +83,7 @@ Principle: everything works locally first. The server only holds what a rider ch
 Before a ride is published as a route:
 
 - Keep only the road's shape and elevation (see 1.6 for coordinates). Remove heart rate, power, cadence, timestamps and device identifiers.
-- Remove the first and last 500 m by default (ASSUMED), adjustable, because they often reveal a home address.
+- Keep the whole route, including its start and finish. The owner decided this: the point is to ride real routes. Before publishing, tell the rider that the start and finish are included.
 - Show the rider exactly what will be public and require confirmation.
 
 Publishing needs reporting, removal, rate limits and a moderator role from its first release. Uploaders confirm they have the right to share a plan or route, since plans from paid services usually may not be republished.
@@ -762,7 +762,7 @@ The style stays clean and slightly simplified, not realistic. The rest of the ap
 
 **Milestone 5: desktop app.** Package the same code for macOS and Windows.
 
-**Milestone 6: community library.** Anonymous profiles, reserved usernames, age confirmation, publishing and browsing routes and plans, privacy trimming, reporting and moderation. Direct Strava upload (1.5). This is the first milestone with a server.
+**Milestone 6: community library.** Anonymous profiles, reserved usernames, age confirmation, publishing and browsing routes and plans, reporting and moderation. Direct Strava upload (1.5). This is the first milestone with a server.
 
 **Milestone 7: company.** Pace bots and ghosts of past rides, then drafting.
 
