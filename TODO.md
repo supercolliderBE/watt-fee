@@ -43,7 +43,9 @@ The game needs the browser to pass on Bluetooth. Chrome, Edge and Opera do; Fire
 The others are suggestions. Names of races are often protected, so collections get names of their own.
 
 - [ ] Search in the routes menu, once there are many more
-- [ ] Gravel and cobbles, to see and perhaps to feel. The European Divide and the classics need them
+- [ ] **Road surfaces (after the routes):** gravel and cobbles that you see, hear and feel. The European Divide and the classics need them
+  - Where they are: the open map knows the surface of many roads. The map that the game loads only knows paved or unpaved, so cobbles have to be put in the route files
+  - Feeling them: Tacx Neo trainers can imitate cobbles, gravel and more, through the connection that the game already uses (FE-C page 0xFC, as in the open project pycycling). It is not an official message. Only without a training program that holds a target power, off when released or paused, and never strong: 50 % is said to feel intense, and 100 % may damage the trainer
 
 ## 5. Better rides
 
