@@ -23,12 +23,8 @@ The game needs the browser to pass on Bluetooth. Chrome, Edge and Opera do; Fire
 
 ## 3. Finish the famous roads
 
-70 of 75 are made. The free map service was too busy for the last five.
-
-- [ ] South Africa: Bainskloof Pass
-- [ ] Spain: Lagos de Covadonga, Mount Teide
-- [ ] Switzerland: Klausen Pass
-- [ ] United States: Mount Lemmon
+- [x] All 75 are made: five for each of the fifteen countries
+- [ ] Ride them, and correct what does not look right
 
 ## 4. Ten collections
 
