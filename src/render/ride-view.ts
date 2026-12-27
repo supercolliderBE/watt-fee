@@ -9,6 +9,7 @@ import type { Road, RoadPoint } from "../core/route/route.ts";
 import type { World } from "../world/generate.ts";
 import { RiderModel } from "./rider-model.ts";
 import { HAZE, Sky, SUN_DIRECTION } from "./sky.ts";
+import { tarmacMaterial } from "./tarmac.ts";
 
 // The world uses east, north and height. In Three.js, x is east, y is up and z is south.
 
@@ -44,7 +45,7 @@ export class RideView {
     shadow.normalBias = 0.05;
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target, new HemisphereLight(0xc4dcf5, 0x8f8a5c, 1.5));
-    this.scene.add(landMesh(world.land), ...roadMeshes(ride.road, world.roadWidthM), ...treeMeshes(world.trees));
+    this.scene.add(landMesh(world.land), ...roadMeshes(ride.road, world.roadWidthM, this.renderer.capabilities.getMaxAnisotropy()), ...treeMeshes(world.trees));
     this.riders = ride.riders.map((rider) => ({ rider, model: new RiderModel() }));
     for (const { model } of this.riders) {
       this.scene.add(model.group);
@@ -133,31 +134,38 @@ function landMesh({ east, north, cellM, columns, rows, heights }: World["land"])
   return land;
 }
 
-function roadMeshes(road: Road, widthM: number): Mesh[] {
+function roadMeshes(road: Road, widthM: number, anisotropy: number): Mesh[] {
   const { samples } = road;
   /** A strip along the road, from `left` to `right` of its middle, at heights above it. */
-  const strip = (left: number, leftUp: number, right: number, rightUp: number, color: number, isShown = (_: number) => true) => {
+  const strip = (left: number, leftUp: number, right: number, rightUp: number, material: Material, isShown = (_: number) => true) => {
     const positions: number[] = [];
+    const places: number[] = [];
     const indices: number[] = [];
-    samples.forEach((sample, i) => {
+    for (let i = 0; i <= samples.length; i++) {
+      const sample = samples[i % samples.length]!;
       for (const [side, up] of [[left, leftUp], [right, rightUp]] as const) {
         const { east, north } = beside(sample, side);
         positions.push(east, sample.height + up, -north);
+        places.push(side, (i / samples.length) * road.lengthM);
       }
-      if (!isShown(i)) return;
-      const [a, b] = [i * 2, ((i + 1) % samples.length) * 2];
-      indices.push(a, a + 1, b, a + 1, b + 1, b);
-    });
-    return mesh(positions, indices, new MeshLambertMaterial({ color, side: DoubleSide }));
+      if (i === samples.length || !isShown(i)) continue;
+      const a = i * 2;
+      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+    const made = mesh(positions, indices, material);
+    made.geometry.setAttribute("road", new Float32BufferAttribute(places, 2));
+    return made;
   };
   const half = widthM / 2;
+  const paint = new MeshLambertMaterial({ color: 0xe9e9e4, side: DoubleSide });
+  const verge = new MeshLambertMaterial({ color: 0x8a8264, side: DoubleSide });
   return [
-    strip(-half, 0, half, 0, 0x55585c),
-    strip(-half - 0.8, -0.8, -half, 0, 0x8a8264), // the sides, down into the land
-    strip(half, 0, half + 0.8, -0.8, 0x8a8264),
-    strip(-0.08, 0.03, 0.08, 0.03, 0xf2f2f2, (i) => i % 3 === 0),
-    strip(-half + 0.2, 0.03, -half + 0.35, 0.03, 0xf2f2f2),
-    strip(half - 0.35, 0.03, half - 0.2, 0.03, 0xf2f2f2),
+    strip(-half, 0, half, 0, tarmacMaterial(widthM, anisotropy)),
+    strip(-half - 0.8, -0.8, -half, 0, verge), // the sides, down into the land
+    strip(half, 0, half + 0.8, -0.8, verge),
+    strip(-0.08, 0.03, 0.08, 0.03, paint, (i) => i % 3 === 0),
+    strip(-half + 0.2, 0.03, -half + 0.35, 0.03, paint),
+    strip(half - 0.35, 0.03, half - 0.2, 0.03, paint),
   ];
 }
 

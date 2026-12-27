@@ -42,7 +42,7 @@ export function showRideScreen(root: HTMLElement, ride: Ride, routeName: string,
 
   const { road } = ride;
   const elevation = new Elevation(road);
-  const showPosition = drawProfile(profile, road.samples.map((sample) => sample.height));
+  const showPosition = drawProfile(profile, road.samples.map((sample) => sample.height), road.lengthM);
   const rider = ride.riders[0]!;
 
   return ({ hasStarted, powerW, heartRateBpm }) => {
@@ -98,8 +98,18 @@ function addNumber(parent: HTMLElement, unit: string, { label, kind = "" }: { la
   };
 }
 
-/** Draws the heights of one lap. Returns a function that moves the rider's mark, from 0 to 1. */
-function drawProfile(parent: HTMLElement, heights: number[]): (part: number) => void {
+/** Where to write distances along a route: round numbers, at most about six, and always the end. */
+export function distanceMarks(lengthM: number): { at: number; text: string }[] {
+  const lengthKm = lengthM / 1000;
+  const stepKm = [0.5, 1, 2, 5, 10, 20, 50, 100].find((step) => lengthKm / step <= 6) ?? 200;
+  const marks = [];
+  // The last round number is left out if it would touch the end.
+  for (let i = 0; i * stepKm < lengthKm - 0.4 * stepKm; i++) marks.push({ at: (i * stepKm) / lengthKm, text: String(i * stepKm) });
+  return [...marks, { at: 1, text: `${lengthKm.toFixed(1)} km` }];
+}
+
+/** Draws the heights of one lap, with distances below. Returns a function that moves the rider's mark, from 0 to 1. */
+function drawProfile(parent: HTMLElement, heights: number[], lengthM: number): (part: number) => void {
   const lowest = heights.reduce((a, b) => Math.min(a, b));
   const highest = heights.reduce((a, b) => Math.max(a, b));
   // From 5 to 90 of 100, so that the lowest road is still visible. The lap ends where it starts.
@@ -114,9 +124,10 @@ function drawProfile(parent: HTMLElement, heights: number[]): (part: number) => 
       <polygon points="${points}" class="ahead" />
       <polygon points="${points}" class="ridden" clip-path="url(#ridden-part)" />
     </svg>
+    ${distanceMarks(lengthM).map(({ at, text }) => `<span class="distance" style="left: ${at * 100}%">${text}</span>`).join("")}
     <div class="mark"></div>`;
   const ridden = parent.querySelector("rect")!;
-  const mark = parent.querySelector("div")!;
+  const mark = parent.querySelector<HTMLElement>(".mark")!;
   return (part) => {
     ridden.setAttribute("width", String(part * 100));
     mark.style.left = `${part * 100}%`;
