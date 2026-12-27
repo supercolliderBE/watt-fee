@@ -25,7 +25,10 @@ body { margin: 0; }
 .start .promise h2 { margin: 0; color: var(--accent); font-size: 1.25rem; }
 .promise ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.8rem 1.1rem; margin: 0.8rem 0; padding: 0; list-style: none; }
 .start .promise li p { margin-top: 0.15rem; font-size: 0.93rem; line-height: 1.4; }
-.start .note { padding: 0.8rem 1rem; border-radius: 0.8rem; background: rgb(255 197 61 / 18%); font-size: 1rem; }
+.start .note { max-width: 34rem; margin: 1rem 0; padding: 0.9rem 1.1rem; border: 1px solid rgb(255 197 61 / 60%); border-radius: 0.8rem; background: rgb(30 22 6 / 82%); box-shadow: none; color: #fff; font-size: 1rem; font-weight: 400; white-space: normal; }
+.start .note h2 { margin: 0 0 0.4rem; color: #ffc53d; font-size: 1.15rem; }
+.start .note p, .start .note ol { margin: 0.4rem 0; }
+.start .note a { color: inherit; font-weight: 700; }
 .start section { padding-top: 3.5rem; }
 .start h2 { margin-bottom: 0.6rem; font-size: 1.9rem; letter-spacing: -0.02em; }
 .start h3 { font-size: 1.1rem; }

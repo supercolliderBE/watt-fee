@@ -73,8 +73,8 @@ const MISSION = [
   ["Open for everybody", "The code is open. Anyone can check that these promises are true, use it, and make it better."],
 ];
 
-/** The page that explains the game before it starts. `game` is the address of the game itself. */
-export function showStart(root: HTMLElement, game: string, hasBluetooth: boolean): void {
+/** The page that explains the game before it starts. `game` is the address of the game itself. `help` is for riders whose browser cannot reach a trainer. */
+export function showStart(root: HTMLElement, game: string, help: string | undefined): void {
   document.title = DISPLAY_NAME;
   const launch = `<a class="launch" href="${game}">Launch game</a>`;
   const cards = (items: string[][]) => items.map(([icon, title, text]) => `<li><span class="icon" aria-hidden="true">${icon}</span><h3>${title}</h3><p>${text}</p></li>`).join("");
@@ -88,14 +88,14 @@ export function showStart(root: HTMLElement, game: string, hasBluetooth: boolean
           <p>What fee? There isn't one. You pay in watts.</p>
           <p class="limits">Made by ${MAKER.name}. <a href="#why">Why?</a></p>
           <div class="promise"><h2>Private from the first pedal stroke</h2><ul>${pairs(PROMISES)}</ul><a href="#privacy">What happens with my data?</a></div>
+          ${help ? `<div class="note" role="note">${help}</div>` : ""}
           <p class="go">${launch}<a href="#how">How does it work?</a></p>
           <p class="limits">For Chrome or Edge on a computer. <b>Not for iPad or iPhone.</b> This is an early test version. <a href="#works">See what works</a></p>
-          ${hasBluetooth ? "" : `<p class="note">This browser cannot connect to trainers and sensors. For a real ride, open this page in Chrome or Edge on a computer. You can still look around here: launch the game and click <b>Try without any sensors</b>.</p>`}
         </div>
       </header>
       <section><h2>What you can do</h2><ul class="cards">${cards(POSSIBLE)}</ul></section>
       <section id="how"><h2>How it works</h2><p>Your trainer tells the game how hard you pedal, and that moves your rider. The road goes up? Then the trainer gets heavier.</p><ol class="steps">${pairs(STEPS)}</ol></section>
-      <section><h2>What you need</h2><p>A computer with Bluetooth, and Chrome or Edge. Safari, Firefox, iPhones and iPads cannot connect to a trainer from a web page. And one of these:</p><ul class="needs">${pairs(NEEDS)}</ul></section>
+      <section><h2>What you need</h2><p>A computer with Bluetooth, and Chrome or Edge. Both are free. Safari, Firefox, iPhones and iPads cannot connect to a trainer from a web page. And one of these:</p><ul class="needs">${pairs(NEEDS)}</ul></section>
       <section id="works"><h2>What works, and what doesn't</h2><p>This is an early version, tested by very few people so far. If your trainer is not in the first list, you may be the first to try it.</p><div class="works">${WORKS.map(({ title, className, items }) => `<div class="${className}"><h3>${title}</h3><ul>${items.map((item) => `<li>${item}</li>`).join("")}</ul></div>`).join("")}</div></section>
       <section id="privacy"><h2>Your privacy</h2><ul class="facts">${PRIVACY.map((fact) => `<li>${fact}</li>`).join("")}</ul></section>
       <section id="why"><h2>Why this game exists</h2><p>${DISPLAY_NAME} is made by <a href="${MAKER.page}">${MAKER.name}</a>, for three reasons:</p><ul class="needs">${pairs(MISSION)}</ul><p class="after">Found a bug, or have an idea? <a href="${MAKER.code}">The code is on GitHub</a>, and you can tell it there.</p></section>
