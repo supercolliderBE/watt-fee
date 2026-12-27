@@ -18,7 +18,7 @@ The game needs the browser to pass on Bluetooth. Chrome, Edge and Opera do; Fire
 - [ ] Try Opera, Brave and Vivaldi, which are related to Chrome, and list those that work on the start page
 - [ ] Try Firefox with the add-on WebBT, which also needs a small helper program
 - [x] Make sure that everything except the sensors works in Safari: looking around, routes, profiles, My rides (Safari 26.6 on a Mac)
-- [ ] The same in Firefox
+- [x] The same in Firefox (162 on a Mac)
 - [ ] A desktop app for Mac and Windows (Milestone 5). It needs no browser at all, so it is the real answer for everybody else
 - [ ] An app for iPad and iPhone, after the desktop app. It needs a paid Apple developer account
 
@@ -49,6 +49,7 @@ The others are suggestions. Names of races are often protected, so collections g
 
 ## 5. Better rides
 
+- [ ] Faster first visit to a route: one slow picture of the land cover (Microsoft) can hold up the start for 10 seconds or more. Perhaps start without it, or ask again sooner
 - [x] Sound: tyres, freewheel, wind and birds, with a slider in the menu
 - [ ] Put recorded rides in the file with a rider's profile
 - [ ] History: weekly totals and personal bests

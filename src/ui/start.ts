@@ -27,7 +27,7 @@ const NEEDS = [
 const WORKS: { title: string; className: string; items: string[] }[] = [
   { title: "Tested", className: "yes", items: [
     "Chrome on a Mac",
-    "Safari on a Mac, but only to look around without a trainer",
+    "Safari and Firefox on a Mac, but only to look around without a trainer",
     "Tacx Neo 2T smart trainer, with firmware 2.7.0",
     "Garmin HRM200 heart rate strap",
   ] },
