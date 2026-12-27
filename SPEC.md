@@ -747,7 +747,7 @@ Decided while building: hill feel starts at 50 % and is remembered on the rider'
 
 1. Light and atmosphere: sunlight, shadows, sky, clouds and distant mountains. Built.
 2. Landscape: grass, plants, rocks and road surface.
-3. Rider and bike.
+3. Rider and bike: a natural-looking, gender-neutral rider on a road bike, built in code without outside models. Built before 2, as the owner asked.
 4. Things to ride past: fences, signs, houses, a start and finish arch.
 
 The style stays clean and slightly simplified, not realistic. The rest of the appearance stays in Milestone 9.

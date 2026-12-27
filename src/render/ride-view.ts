@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide,
-  Float32BufferAttribute, Fog, Group, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Object3D, PCFShadowMap,
-  PerspectiveCamera, Quaternion, Scene, TorusGeometry, Vector3, WebGLRenderer, type Material,
+  BufferGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide,
+  Float32BufferAttribute, Fog, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Object3D, PCFShadowMap,
+  PerspectiveCamera, Quaternion, Scene, Vector3, WebGLRenderer, type Material,
 } from "three";
 import type { Ride, Rider } from "../core/ride/ride.ts";
 import type { Road, RoadPoint } from "../core/route/route.ts";
 import type { World } from "../world/generate.ts";
+import { RiderModel } from "./rider-model.ts";
 import { HAZE, Sky, SUN_DIRECTION } from "./sky.ts";
 
 // The world uses east, north and height. In Three.js, x is east, y is up and z is south.
@@ -14,7 +15,6 @@ import { HAZE, Sky, SUN_DIRECTION } from "./sky.ts";
 const VIEW_M = 1100;
 const SHADOW_M = 130; // shadows are drawn this far around a point ahead of the rider
 const SHADOW_PIXELS = 4096;
-const WHEEL_M = 0.34;
 const flat = (color: number) => new MeshLambertMaterial({ color, flatShading: true });
 
 /** How the sun looks at the world, and back. */
@@ -65,15 +65,20 @@ export class RideView {
     const { road } = this.ride;
     for (const { rider, model } of this.riders) {
       const distanceM = this.ride.shownDistanceM(rider);
-      model.update(road.at(distanceM), rider, distanceM, elapsedS);
+      const here = road.at(distanceM);
+      const { east, north } = beside(here, rider.position.offsetM);
+      model.group.position.set(east, here.height, -north);
+      model.group.rotation.y = here.heading;
+      model.group.rotation.z = Math.atan(here.gradientPercent / 100);
+      model.move(distanceM, rider.cadenceRpm ?? 0, elapsedS);
     }
     const followedM = this.ride.shownDistanceM(this.ride.riders[0]!);
-    const behind = road.at(followedM - 7);
+    const behind = road.at(followedM - 5);
     const here = road.at(followedM);
     const ahead = road.at(followedM + 8);
     // The camera hardly tilts with the road, so that a climb rises in front of the rider.
     // It looks down enough to keep the rider above the panel at the bottom of the screen.
-    this.camera.position.set(behind.east, here.height + 3, -behind.north);
+    this.camera.position.set(behind.east, here.height + 2.5, -behind.north);
     this.camera.lookAt(ahead.east, here.height + 0.2 + (ahead.height - here.height) * 0.3, -ahead.north);
     this.lightAround(road.at(followedM + SHADOW_M * 0.6));
     this.renderer.clear();
@@ -175,75 +180,4 @@ function treeMeshes(trees: World["trees"]): InstancedMesh[] {
   });
   for (const part of [trunks, tops]) part.castShadow = part.receiveShadow = true;
   return [trunks, tops];
-}
-
-/** A few boxes on two wheels. It is built facing east. */
-class RiderModel {
-  readonly group = new Group();
-  private wheels: Mesh[];
-  private legs: { thigh: Mesh; shin: Mesh; phase: number }[];
-  private crankTurn = 0;
-
-  constructor() {
-    const [bike, shirt, skin, dark] = [flat(0xd1362f), flat(0x2358a8), flat(0xd9a27e), flat(0x222222)];
-    this.wheels = [-0.5, 0.5].map((x) => {
-      const wheel = new Mesh(new TorusGeometry(WHEEL_M, 0.025, 4, 16), dark);
-      const spoke = new Mesh(new BoxGeometry(WHEEL_M * 2, 0.02, 0.02), dark);
-      wheel.add(spoke, spoke.clone().rotateZ(Math.PI / 2));
-      wheel.position.set(x, WHEEL_M, 0);
-      return wheel;
-    });
-    const parts = [
-      ...this.wheels,
-      bar(bike, 0.05, 0, -0.5, 0.34, -0.08, 0.3), bar(bike, 0.05, 0, -0.08, 0.3, -0.18, 0.85),
-      bar(bike, 0.05, 0, -0.08, 0.3, 0.38, 0.75), bar(bike, 0.05, 0, -0.15, 0.75, 0.38, 0.8), bar(bike, 0.05, 0, 0.5, 0.34, 0.38, 0.85),
-      bar(shirt, 0.3, 0, -0.18, 0.95, 0.2, 1.38),
-      bar(skin, 0.09, -0.2, 0.18, 1.32, 0.45, 0.95), bar(skin, 0.09, 0.2, 0.18, 1.32, 0.45, 0.95),
-      box(skin, 0.18, 0.22, 0.18, 0.34, 1.5), box(bike, 0.28, 0.1, 0.22, 0.33, 1.64),
-    ];
-    this.legs = [0, Math.PI].map((phase) => ({ thigh: new Mesh(new BoxGeometry(1, 0.13, 0.12), dark), shin: new Mesh(new BoxGeometry(1, 0.09, 0.09), skin), phase }));
-    this.group.add(...parts, ...this.legs.flatMap(({ thigh, shin }) => [thigh, shin]));
-    this.group.rotation.order = "YZX";
-  }
-
-  update(road: RoadPoint, rider: Rider, distanceM: number, elapsedS: number): void {
-    const { east, north } = beside(road, rider.position.offsetM);
-    this.group.position.set(east, road.height, -north);
-    this.group.rotation.y = road.heading;
-    this.group.rotation.z = Math.atan(road.gradientPercent / 100);
-    for (const wheel of this.wheels) wheel.rotation.z = -(distanceM / WHEEL_M) % (2 * Math.PI);
-    this.crankTurn = (this.crankTurn + ((rider.cadenceRpm ?? 0) / 60) * elapsedS * 2 * Math.PI) % (2 * Math.PI);
-    this.legs.forEach(({ thigh, shin, phase }, i) => {
-      const side = i === 0 ? -0.1 : 0.1;
-      const hip = { x: -0.18, y: 0.95 };
-      const foot = { x: -0.08 + 0.17 * Math.cos(this.crankTurn + phase), y: 0.33 - 0.17 * Math.sin(this.crankTurn + phase) };
-      const reach = Math.hypot(foot.x - hip.x, foot.y - hip.y);
-      const bend = Math.sqrt(Math.max(0, 0.42 ** 2 - (reach / 2) ** 2)); // both halves of the leg are 0.42 m
-      const knee = {
-        x: (hip.x + foot.x) / 2 - ((foot.y - hip.y) / reach) * bend,
-        y: (hip.y + foot.y) / 2 + ((foot.x - hip.x) / reach) * bend,
-      };
-      span(thigh, side, hip.x, hip.y, knee.x, knee.y);
-      span(shin, side, knee.x, knee.y, foot.x, foot.y);
-    });
-  }
-}
-
-/** Places a box of length 1 between two points, seen from the side. */
-function span(part: Mesh, side: number, x1: number, y1: number, x2: number, y2: number): void {
-  part.position.set((x1 + x2) / 2, (y1 + y2) / 2, side);
-  part.scale.x = Math.hypot(x2 - x1, y2 - y1);
-  part.rotation.z = Math.atan2(y2 - y1, x2 - x1);
-}
-
-function bar(material: Material, thickness: number, side: number, x1: number, y1: number, x2: number, y2: number): Mesh {
-  const part = new Mesh(new BoxGeometry(1, Math.min(thickness, 0.18), thickness), material);
-  span(part, side, x1, y1, x2, y2);
-  return part;
-}
-
-function box(material: Material, x: number, y: number, z: number, atX: number, atY: number): Mesh {
-  const part = new Mesh(new BoxGeometry(x, y, z), material);
-  part.position.set(atX, atY, 0);
-  return part;
 }
