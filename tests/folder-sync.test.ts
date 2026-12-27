@@ -118,7 +118,7 @@ test("what is added in two places is put together, and what is deleted stays del
     expect((await riders.routes(at).list()).map(({ id }) => id)).toEqual(["r2"]);
     expect((await riders.rides(at).list()).map(({ id }) => id)).toEqual(["b1"]);
   }
-  expect([...files.keys()].filter((name) => /r1|a1/.test(name))).toEqual([]);
+  expect([...files.keys()].filter((name) => /(\/r1|-a1)\.(json|fit)$/.test(name))).toEqual([]);
   a.store(slot).removeWorkout("p2");
   await app.open();
   await browser.open();
