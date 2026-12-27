@@ -7,6 +7,7 @@ import { HOUSE_SIZES, type Post, type Roadside, type Sign } from "../world/roads
 import { picture, write } from "./picture.ts";
 import { extend, randomNumbers, SPOTS } from "./shading.ts";
 import { treatModel } from "./treats.ts";
+import { villageShape } from "./village.ts";
 
 // In Three.js, x is east, y is up and z is south. Models look along x, so their right side is z.
 
@@ -21,13 +22,16 @@ export class RoadsideModels {
   private roadWidthM: number;
   private routeName: string;
 
-  constructor(roadWidthM: number, routeName: string) {
+  private country: string | undefined;
+
+  constructor(roadWidthM: number, routeName: string, country: string | undefined) {
+    this.country = country;
     this.roadWidthM = roadWidthM;
     this.routeName = routeName;
   }
 
   /** `index` is that of the stretch, and decides what its houses look like. */
-  addTo(group: Group, { arches, signs, fences, houses, treats }: Roadside, index: number): void {
+  addTo(group: Group, { arches, signs, fences, houses, buildings, treats }: Roadside, index: number): void {
     const add = (model: Object3D, { east, north, height }: Post, turn: number) => {
       model.position.set(east, height, -north);
       model.rotation.y = turn;
@@ -37,6 +41,7 @@ export class RoadsideModels {
     for (const arch of arches) add(archModel(this.roadWidthM, arch.text, this.routeName), arch, arch.turn);
     for (const place of signs) add(signModel(place.sign), place, place.turn);
     houses.forEach((house, i) => add(new Mesh(houseShape(house.kind, house.height - house.lowestM + 0.5, Math.floor(index / 4) + i), this.walls), house, house.turn));
+    if (buildings.length > 0) add(new Mesh(villageShape(buildings, this.country), this.walls), { east: 0, north: 0, height: 0 }, 0);
     for (const treat of treats) add(treatModel(treat.kind, treat.sizeM), treat, treat.turn);
     for (const posts of fences) add(fenceModel(posts, this.wood), posts[0]!, 0);
   }
@@ -165,7 +170,8 @@ function fenceModel(posts: Post[], wood: MeshLambertMaterial): InstancedMesh {
 }
 
 // What a surface is made of. The material below draws it.
-export const [PLAIN, TILES, PLANKS, PLASTER, STONES] = [0, 1, 2, 3, 4];
+export const [PLAIN, TILES, PLANKS, PLASTER, STONES, WINDOWS] = [0, 1, 2, 3, 4, 5];
+export const FLOOR_M = 2.8;
 
 /** For things with stones, planks or tiles, given by `surface`: metres across and up, and what it is made of. */
 export function builtMaterial(side: Side = FrontSide): MeshLambertMaterial {
@@ -179,7 +185,27 @@ export function builtMaterial(side: Side = FrontSide): MeshLambertMaterial {
       vec2 on = vSurface.xy;
       float sharp = clamp(1.3 - 5.0 * max(fwidth(on.x), fwidth(on.y)), 0.0, 1.0);
       float made = vSurface.z;
-      if (made > 3.5) {
+      if (made > 4.5) {
+        // Plaster with a window in each column on each floor, and here and there a door. Its foot is stone.
+        float floorAt = floor(on.y / ${FLOOR_M.toFixed(1)});
+        vec2 cell = vec2(floor(on.x), floorAt);
+        vec2 p = vec2(fract(on.x) - 0.5, on.y - floorAt * ${FLOOR_M.toFixed(1)});
+        float some = chance(cell);
+        float look = clamp(1.5 - 1.4 * fwidth(on.y), 0.0, 1.0);
+        diffuseColor.rgb *= 0.97 + 0.05 * spots(on * vec2(3.0, 1.1));
+        bool isDoor = floorAt < 0.5 && some < 0.16;
+        float bottom = isDoor ? 0.0 : 0.85;
+        if (on.y > 0.0 && p.y > bottom && p.y < 2.15 && (isDoor || some > 0.24)) {
+          float side = abs(p.x);
+          vec3 paint = mix(vec3(0.03, 0.14, 0.1), vec3(0.2, 0.05, 0.03), step(0.5, chance(vec2(floor(on.x / 20.0), 7.0))));
+          vec3 glass = vec3(0.035, 0.06, 0.09);
+          vec3 part = diffuseColor.rgb;
+          if (side < 0.15) part = isDoor ? paint : side < 0.012 || p.y < bottom + 0.07 || side > 0.132 ? vec3(0.85) : glass;
+          else if (side < 0.27 && !isDoor) part = paint * 1.6;
+          diffuseColor.rgb = mix(diffuseColor.rgb, part, look);
+        }
+        if (on.y < 0.0) diffuseColor.rgb = vec3(0.3, 0.28, 0.25) * (0.9 + 0.2 * spots(on * vec2(6.0, 3.0)));
+      } else if (made > 3.5) {
         vec2 cell = vec2(on.x / 0.55 + 0.5 * mod(floor(on.y / 0.28), 2.0), on.y / 0.28);
         vec2 edge = min(fract(cell), 1.0 - fract(cell));
         diffuseColor.rgb *= 1.0 + sharp * (0.3 * (chance(floor(cell)) - 0.5) - 0.3 * (1.0 - smoothstep(0.03, 0.12, min(edge.x * 2.0, edge.y))));
@@ -197,22 +223,28 @@ export function builtMaterial(side: Side = FrontSide): MeshLambertMaterial {
 }
 
 /** Collects flat surfaces. */
-class Building {
+export class Faces {
   private positions: number[] = [];
   private colors: number[] = [];
   private surfaces: number[] = [];
+  /** Added to all places. */
+  origin = new Vector3();
 
-  /** A flat surface, with its corners against the clock as seen from outside. The first two are its bottom edge. */
-  face(corners: Vector3[], color: Color, made = PLAIN): void {
+  /**
+   * A flat surface, with its corners against the clock as seen from outside. The first two are its bottom edge.
+   * With `columns`, it is counted in columns of windows across, instead of metres.
+   */
+  face(corners: Vector3[], color: Color, made = PLAIN, columns?: { count: number; first: number }): void {
     const [a, b] = corners as [Vector3, Vector3];
     const across = b.clone().sub(a).normalize();
+    const [scale, first] = columns ? [columns.count / b.distanceTo(a), columns.first] : [1, 20];
     const up = across.clone().cross(corners[2]!.clone().sub(a)).normalize().cross(across);
     for (let i = 2; i < corners.length; i++) {
       for (const corner of [a, corners[i - 1]!, corners[i]!]) {
         const from = corner.clone().sub(a);
-        this.positions.push(...corner.toArray());
+        this.positions.push(corner.x + this.origin.x, corner.y + this.origin.y, corner.z + this.origin.z);
         this.colors.push(...color.toArray());
-        this.surfaces.push(from.dot(across) + 20, from.dot(up) + a.y, made);
+        this.surfaces.push(from.dot(across) * scale + first, from.dot(up) + a.y, made);
       }
     }
   }
@@ -250,7 +282,7 @@ function houseShape(kind: "house" | "barn", footM: number, form: number): Buffer
   const [white, glass, stone] = [new Color(0xf3f1ea), new Color(0x33475a), new Color(0x9b948a)];
   const paint = pick([0x2f6b5e, 0x35577d, 0x8a3b32]);
   const made = isHouse ? PLASTER : PLANKS;
-  const building = new Building();
+  const building = new Faces();
   const at = (x: number, y: number, z: number) => new Vector3(x, y, z);
 
   building.box(0, -footM, 0, long + 0.2, footM + 0.45, deep + 0.2, stone, STONES);

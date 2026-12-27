@@ -5,6 +5,7 @@ import type { Road } from "../core/route/route.ts";
 import type { Place } from "./generate.ts";
 import type { Land } from "./land.ts";
 import { noise, randomNumbers } from "./random.ts";
+import type { PlacedBuilding, Village } from "./village.ts";
 
 /** What people have built beside one stretch of the road. */
 export interface Roadside {
@@ -14,6 +15,8 @@ export interface Roadside {
   /** Each fence is a row of posts. */
   fences: Post[][];
   houses: House[];
+  /** Real ones. `lowestM` is the lowest land below it, and `height` that of its floor. */
+  buildings: (PlacedBuilding & { height: number; lowestM: number })[];
   /** Silly giants. Their turn is the way the rider goes, a little away from the road, so that they look at the rider. */
   treats: Treat[];
 }
@@ -62,6 +65,7 @@ const SIGN_AWAY_M = 5.2; // from the middle of the road, as are the next two
 const FENCE_AWAY_M = 7.6;
 const HOUSE_AWAY_M = 24;
 const POST_EVERY_M = 3;
+const HIGHEST_FOOT_M = 5; // of the stone below a building on a slope
 const FARM_EVERY = 4; // stretches
 const FARM_TRIES = 40;
 const TREAT_EVERY = 3; // stretches
@@ -82,11 +86,13 @@ export class RoadsideBuilder {
   /** Which part of `road.drawn` belongs to a stretch. */
   private rangeOf: (index: number) => { from: number; to: number };
   private signs: { distanceM: number; side: number; sign: Sign }[];
+  private village: Village | undefined;
   private treatKinds: TreatKind[];
   private builtTreats = new Map<number, Treat[]>();
   private builtHouses = new Map<number, House[]>();
 
-  constructor(road: Road, seed: number, land: Land, finder: RoadFinder, rangeOf: (index: number) => { from: number; to: number }, country?: string) {
+  constructor(road: Road, seed: number, land: Land, finder: RoadFinder, rangeOf: (index: number) => { from: number; to: number }, country?: string, village?: Village) {
+    this.village = village;
     this.treatKinds = TREATS[country ?? ""] ?? OTHER_TREATS;
     this.road = road;
     this.seed = seed;
@@ -109,6 +115,12 @@ export class RoadsideBuilder {
       signs: this.signs.filter(isHere).map(({ distanceM, side, sign }) => ({ ...this.beside(distanceM, side * SIGN_AWAY_M), sign })),
       fences: isOldRoad ? [] : this.fences(index),
       houses: isOldRoad ? [] : this.houses(index),
+      buildings: isOldRoad ? [] : (this.village?.buildings(index) ?? []).map((building) => {
+        const heights = building.corners.map(({ east, north }) => this.land.heightAt(east, north));
+        // On a slope the floor is as high as the land on the high side, so that doors are not under it.
+        const lowestM = Math.min(...heights);
+        return { ...building, height: Math.min(Math.max(...heights), lowestM + HIGHEST_FOOT_M), lowestM };
+      }),
       treats: isOldRoad ? [] : this.treats(index),
     };
   }
@@ -119,6 +131,7 @@ export class RoadsideBuilder {
     if (known) return known;
     const houses: House[] = [];
     this.builtHouses.set(index, houses);
+    if (this.village) return houses; // the real ones are there
     // Neighbours are asked for too, also before the start and after the end.
     if (index % FARM_EVERY !== 1 || this.rangeOf(index).from >= this.road.drawn.length - 1) return houses;
     const random = randomNumbers(this.seed * 6133 + index * 15731);
@@ -171,6 +184,7 @@ export class RoadsideBuilder {
       const isLevel = Math.max(...around) - lowestM < 1.8 && Math.abs(place.height - this.road.at(at).height) < 3;
       if (this.land.coverAt(place.east, place.north) === "water" || !isLevel || !this.finder.isClear(place.east, place.north, TREAT_AWAY_M - 1)) continue;
       if (houses.some((house) => Math.hypot(house.east - place.east, house.north - place.north) < TREAT_FROM_HOUSE_M)) continue;
+      if (this.village && !this.village.isFree(place.east, place.north, 3)) continue;
       const kind = this.treatKinds[(index / TREAT_EVERY) % this.treatKinds.length]!;
       treats.push({ ...place, height: lowestM, kind, sizeM: 3.6 + 0.8 * random(), turn: place.turn - side * 0.4 });
       break;
@@ -195,6 +209,7 @@ export class RoadsideBuilder {
         const place = this.beside(at, side * FENCE_AWAY_M);
         // Not where the land falls away beside the road.
         const isFree = Math.abs(place.height - this.road.at(at).height) < 1.5 && noise(this.seed + 12 + side, at / 95, 0.5) > -0.05 && this.finder.isClear(place.east, place.north, FENCE_AWAY_M - 0.6)
+          && (this.village?.isFree(place.east, place.north, 0.5) ?? true)
           && houses.every((h) => Math.hypot(h.east - place.east, h.north - place.north) > GARDEN_M);
         if (isFree) posts.push({ east: place.east, north: place.north, height: place.height });
         else finish();

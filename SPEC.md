@@ -210,13 +210,13 @@ The uploader picks the season, because timestamps are removed. Do not guess the 
 **The real world, in steps.** The owner checks each one on an own route before the next starts:
 
 1. Real hills and mountains, up to 40 km away. Built, with Terrain Tiles (zoom 12 near the road, 10 further away), loaded before the ride and kept in the browser. The map is moved up or down to fit the recorded heights, and the land is adjusted to meet the road. Walls hold up a road above a lower one. Without internet, without heights in the file, or for the built-in route, the land is made up. Snow and tree lines follow from the latitude.
-2. Real woods, fields, bare rock, snow and water. Built, with ESA WorldCover (10 m, seen by satellites in 2021): zoom 13 near the road, 10 further away. ESA's own server cannot be read from a browser, so the pictures come from Microsoft's Planetary Computer: free and without a key, but without a promise that it always works. Without it, only the hills are real, as in step 1. The kind of tree is still made up, and villages are only a colour until step 3. Water on a slope is a satellite's mistake, and is drawn as rock.
-3. Buildings and villages (OpenStreetMap).
+2. Real woods, fields, bare rock, snow and water. Built, with ESA WorldCover (10 m, seen by satellites in 2021): zoom 13 near the road, 10 further away. ESA's own server cannot be read from a browser, so the pictures come from Microsoft's Planetary Computer: free and without a key, but without a promise that it always works. Without it, only the hills are real, as in step 1. The kind of tree is still made up, and villages are only a colour on the ground, with buildings from step 3. Water on a slope is a satellite's mistake, and is drawn as rock.
+3. Buildings and villages. Built, with OpenStreetMap, from OpenFreeMap: free and without a key, but without a promise that it always works. Without it, there are a few made-up farms, as before. The place, outline and height of a building are real (many heights are only a guess of the map). Its colours, windows and roof are made up, with roofs that suit the country. Churches get a tower. Buildings within 600 m of the road are shown. Our road is wider than many real streets, so buildings move up to 5 m away from it, and the few that would still be on it are left out. Streets, squares and pavements are not there yet.
 4. Bridges, tunnels, rivers and side roads (OpenStreetMap).
 
 Every source is credited in the app, under Credits, in the words that it asks for.
 
-**Privacy:** a route keeps its real location, because the real world is built from it. The import screen says so, and says that the map services (Amazon and Microsoft) can see roughly where the route is. Before publishing, tell the rider that the real location becomes public.
+**Privacy:** a route keeps its real location, because the real world is built from it. The import screen says so, and says that the map services (Amazon, Microsoft and OpenFreeMap) can see roughly where the route is. Before publishing, tell the rider that the real location becomes public.
 
 **Acceptance checks for the basic version:**
 

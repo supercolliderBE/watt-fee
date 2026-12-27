@@ -57,20 +57,27 @@ export async function inParallel<T>(all: readonly T[], work: (one: T) => Promise
  * browser, so that the same route also works without internet. Undefined if the service has no map of this place.
  */
 export async function loadPicture(url: string): Promise<Uint8ClampedArray | undefined> {
-  const saved = await caches.open(SAVED_IN).catch(() => undefined); // some browsers do not allow saving
-  let answer = await saved?.match(url);
-  if (!answer) {
-    // No cookies and no address of this page are sent along.
-    answer = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(LONGEST_WAIT_MS) });
-    if (NOT_THERE.includes(answer.status)) return undefined;
-    if (!answer.ok) throw new Error(`The map service answered ${answer.status}`);
-    await saved?.put(url, answer.clone()).catch(() => {});
-  }
+  const answer = await loadSaved(url);
+  if (!answer) return undefined;
   const picture = await createImageBitmap(await answer.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
   const pen = new OffscreenCanvas(PIXELS, PIXELS).getContext("2d", { willReadFrequently: true })!;
   pen.drawImage(picture, 0, 0);
   picture.close();
   return pen.getImageData(0, 0, PIXELS, PIXELS).data;
+}
+
+/** Gets a file from this browser, or else from its service, and then keeps it under the name `url`. */
+export async function loadSaved(url: string, addressOf: () => Promise<string> = async () => url): Promise<Response | undefined> {
+  const saved = await caches.open(SAVED_IN).catch(() => undefined); // some browsers do not allow saving
+  let answer = await saved?.match(url);
+  if (!answer) {
+    // No cookies and no address of this page are sent along.
+    answer = await fetch(await addressOf(), { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(LONGEST_WAIT_MS) });
+    if (NOT_THERE.includes(answer.status)) return undefined;
+    if (!answer.ok) throw new Error(`The map service answered ${answer.status}`);
+    await saved?.put(url, answer.clone()).catch(() => {});
+  }
+  return answer;
 }
 
 /** Deletes all saved pictures. */

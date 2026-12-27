@@ -7,6 +7,7 @@ import { LARGEST_FILE_BYTES, readGpx } from "../adapters/files/gpx.ts";
 import { countryAt, flagAt } from "../adapters/places/country.ts";
 import { BrowserStorage } from "../adapters/storage/browser-storage.ts";
 import { RouteStorage } from "../adapters/storage/route-storage.ts";
+import { buildingsAround } from "../adapters/terrain/building-tiles.ts";
 import { CoverTiles } from "../adapters/terrain/cover-tiles.ts";
 import { TerrainTiles } from "../adapters/terrain/terrain-tiles.ts";
 import { estimatePower, STEADY, STEADY_POWER } from "../core/estimated-power.ts";
@@ -74,17 +75,21 @@ if (route.location) {
   try {
     const { location } = route;
     const { drawn } = ride.road;
-    const parts = [0, 0];
+    const parts = [0, 0, 0];
     const show = (which: number) => (part: number) => {
       parts[which] = part;
-      loading.textContent = `Loading the real land… ${Math.round(((parts[0]! + parts[1]!) / 2) * 100)} %`;
+      loading.textContent = `Loading the real land… ${Math.round((parts.reduce((a, b) => a + b) / parts.length) * 100)} %`;
     };
     // Without the map of woods and water there are still real hills.
     const covers = CoverTiles.around(location, drawn, show(1)).catch((error: unknown) => {
       log.add(`The real woods and water could not be loaded: ${error}`);
       return undefined;
     });
-    ground = new Ground(await TerrainTiles.around(location, drawn, show(0)), location, await covers);
+    const buildings = buildingsAround(location, drawn, show(2)).catch((error: unknown) => {
+      log.add(`The real buildings could not be loaded: ${error}`);
+      return undefined;
+    });
+    ground = new Ground(await TerrainTiles.around(location, drawn, show(0)), location, await covers, await buildings);
   } catch (error) {
     log.add(`The real land could not be loaded: ${error}`);
   }
