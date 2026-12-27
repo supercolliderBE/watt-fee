@@ -39,6 +39,13 @@ test("the FTP is a part of the profile, and can be changed and taken away", () =
   expect(store.load()).toEqual({ riderKg: 70, bikeKg: 8 }); // impossible, but the rest is fine
 });
 
+test("remembers which rider was chosen, and only knows those that exist", () => {
+  const store = new BrowserStorage(fakeStorage());
+  store.save({ riderKg: 70, bikeKg: 8, look: "female" });
+  expect(store.load()?.look).toBe("female");
+  expect(new BrowserStorage(fakeStorage('{"profile":{"riderKg":70,"bikeKg":8,"look":"penguin"}}')).load()?.look).toBeUndefined();
+});
+
 test("damaged or impossible data means asking again, and can be replaced", () => {
   for (const bad of ["", "{", "null", "[]", '{"profile":null}', '{"profile":{"riderKg":"70","bikeKg":8}}', '{"profile":{"riderKg":0,"bikeKg":8}}']) {
     const storage = fakeStorage(bad);

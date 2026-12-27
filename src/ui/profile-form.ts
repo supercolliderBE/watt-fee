@@ -1,14 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { DISPLAY_NAME } from "../core/name.ts";
-import { cleanName, LONGEST_NAME, PROFILE_LIMITS, type RiderProfile } from "../core/profile.ts";
+import { cleanName, LONGEST_NAME, LOOKS, PROFILE_LIMITS, type Look, type RiderProfile } from "../core/profile.ts";
 import { FTP_W } from "../core/workout/workout.ts";
 import { addPart } from "./ride-screen.ts";
+
+const LOOK_NAMES: Record<Look, string> = { male: "Male", female: "Female", neutral: "Neutral" };
+/** Pictures of the riders in the game. */
+const PICTURES: Record<Look, string> = {
+  male: new URL("./rider-male.webp", import.meta.url).href,
+  female: new URL("./rider-female.webp", import.meta.url).href,
+  neutral: new URL("./rider-neutral.webp", import.meta.url).href,
+};
 
 /** Shows the questions in `parent`, and calls `onSave` with valid answers only. */
 export function showProfileForm(parent: HTMLElement, current: Partial<RiderProfile>, onSave: (profile: RiderProfile) => void): void {
   parent.innerHTML = `
     <form class="profile-form">
       <label>Your name or nickname <input name="name" required pattern=".*\\S.*" title="At least one letter or number" maxlength="${LONGEST_NAME}" autocomplete="off" /></label>
+      <fieldset class="looks"><legend>Which rider would you like?</legend>
+        ${LOOKS.map((look) => `<label><input type="radio" name="look" value="${look}" /><img src="${PICTURES[look]}" width="90" alt="" /><span>${LOOK_NAMES[look]}</span></label>`).join("")}
+      </fieldset>
       <div class="weights">
         <label>Your weight <span class="with-unit"><input name="riderKg" type="number" step="0.1" required /> kg</span></label>
         <label>Your bike's weight <span class="with-unit"><input name="bikeKg" type="number" step="0.1" required /> kg</span></label>
@@ -28,10 +39,12 @@ export function showProfileForm(parent: HTMLElement, current: Partial<RiderProfi
   }
   input("name").value = current.name ?? "";
   input("ftpW").value = String(current.ftpW ?? "");
+  const look = form.elements.namedItem("look") as RadioNodeList;
+  look.value = current.look ?? "neutral";
   // The browser itself checks the limits before it submits.
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    onSave({ name: cleanName(input("name").value), riderKg: input("riderKg").valueAsNumber, bikeKg: input("bikeKg").valueAsNumber, ftpW: input("ftpW").valueAsNumber || undefined });
+    onSave({ name: cleanName(input("name").value), riderKg: input("riderKg").valueAsNumber, bikeKg: input("bikeKg").valueAsNumber, ftpW: input("ftpW").valueAsNumber || undefined, look: LOOKS.find((name) => name === look.value) });
   });
   input(current.name ? "riderKg" : "name").focus();
 }

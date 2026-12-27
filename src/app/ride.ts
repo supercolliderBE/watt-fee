@@ -109,7 +109,7 @@ if (route.location) {
   }
   loading.remove();
 }
-const view = new RideView(document.body, ride, new World(ride.road, route.seed, ground, countryOf(route)), route.name, sprintPower(profile.riderKg, store.loadFtp()));
+const view = new RideView(document.body, ride, new World(ride.road, route.seed, ground, countryOf(route)), route.name, sprintPower(profile.riderKg, store.loadFtp()), profile.look ?? "neutral");
 const updateScreen = showRideScreen(document.body, ride, { name: route.name, country: countryOf(route), flag: route.location && flagAt(route.location.latitude, route.location.longitude) }, profile.name);
 const power = new LatestValue();
 const shownPower = new RecentAverage();

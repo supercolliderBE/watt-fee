@@ -785,7 +785,7 @@ The route menu groups routes by the country they start in, found with borders th
 
 **Start page:** the bare address shows what the game is, how it works, what is needed and what happens with data, with a button that starts the game (`src/ui/start.ts`). Keep its text true when something changes. The trainer test page moved to `/trainer.html`.
 
-**Rider:** `src/core/ride/posture.ts` decides between sitting, standing on a steep climb, sprinting (from 1.5 times FTP, or 5 W/kg if the FTP is not known), a tuck on fast descents without pedalling, and a foot on the ground when stopped. It is only for looks and never changes the speed.
+**Rider:** `src/core/ride/posture.ts` decides between sitting, standing on a steep climb, sprinting (from 1.5 times FTP, or 5 W/kg if the FTP is not known), a tuck on fast descents without pedalling, and a foot on the ground when stopped. It is only for looks and never changes the speed. A rider chooses a male, female or neutral rider in their profile. The question is which rider they would like, never what their gender is. All have the same kit, moves and speed.
 
 **View:** the camera is close behind the rider, and the sides of the picture blur gently at speed. The profile is a see-through band over the full width.
 

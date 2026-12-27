@@ -2,6 +2,7 @@
 import {
   DirectionalLight, Fog, FogExp2, HemisphereLight, Matrix4, PCFShadowMap, PerspectiveCamera, Quaternion, Scene, Vector3, WebGLRenderer,
 } from "three";
+import type { Look } from "../core/profile.ts";
 import type { Ride, Rider } from "../core/ride/ride.ts";
 import type { RoadPoint } from "../core/route/route.ts";
 import type { World } from "../world/generate.ts";
@@ -48,7 +49,7 @@ export class RideView {
   /** From 0 to 1. It follows the speed slowly, so that the view never jumps. */
   private rush = 0;
 
-  constructor(parent: HTMLElement, ride: Ride, world: World, routeName: string, sprintW: number) {
+  constructor(parent: HTMLElement, ride: Ride, world: World, routeName: string, sprintW: number, look: Look) {
     this.ride = ride;
     parent.append(this.renderer.domElement);
     this.renderer.autoClear = false; // the sky is drawn first, and the world over it
@@ -70,7 +71,7 @@ export class RideView {
     } else this.scene.fog = new Fog(HAZE, 250, VIEW_M); // hides where the made-up land ends
     this.landscape = new Landscape(world, grain, routeName);
     this.scene.add(this.landscape.group);
-    this.riders = ride.riders.map((rider) => ({ rider, model: new RiderModel(sprintW), heading: ride.roadAt(rider).heading }));
+    this.riders = ride.riders.map((rider) => ({ rider, model: new RiderModel(sprintW, look), heading: ride.roadAt(rider).heading }));
     this.cameraHeading = this.riders[0]!.heading;
     for (const { model } of this.riders) {
       this.scene.add(model.group);

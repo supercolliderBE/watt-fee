@@ -179,6 +179,13 @@ div.choice { margin-top: 0.8rem; }
 .profile-form { display: grid; gap: 1rem; margin-top: 1.2rem; }
 .profile-form label { display: grid; gap: 0.35rem; color: var(--soft); font-size: 0.9rem; }
 .profile-form input { width: 100%; min-width: 0; padding: 0.7rem 0.8rem; border: 1px solid var(--line); border-radius: 0.7rem; background: rgb(0 0 0 / 28%); color: var(--text); font: 600 1.15rem system-ui, sans-serif; }
+.looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; margin: 0; padding: 0; border: 0; }
+.looks legend { margin-bottom: 0.35rem; padding: 0; color: var(--soft); font-size: 0.9rem; }
+.profile-form .looks label { position: relative; justify-items: center; gap: 0.2rem; padding: 0.5rem 0.3rem; border: 1px solid var(--line); border-radius: 0.9rem; background: rgb(0 0 0 / 28%); cursor: pointer; }
+.profile-form .looks input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.looks img { width: 100%; height: 7rem; object-fit: contain; }
+.profile-form .looks label:has(:checked) { border-color: var(--accent); background: rgb(61 220 151 / 18%); color: var(--text); font-weight: 700; }
+.looks label:has(:focus-visible) { outline: 3px solid var(--cadence); outline-offset: 2px; }
 .weights { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
 .with-unit { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.5rem; }
 .sheet .hint { margin: 0; color: var(--soft); font-size: 0.85rem; }

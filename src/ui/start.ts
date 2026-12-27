@@ -10,7 +10,7 @@ const POSSIBLE = [
 ];
 
 const STEPS = [
-  ["Launch the game", "The first time, it asks for your name and weights, and your FTP if you know it. After that, it remembers you."],
+  ["Launch the game", "The first time, you choose a rider, and give your name, your weights, and your FTP if you know it. After that, it remembers you."],
   ["Connect your sensors", "Wake your trainer by turning the pedals, close other cycling apps, then open Menu and click Connect sensors. Choose yours from the list."],
   ["Choose a route", "Open Menu, then Routes. If you want, choose a training program too."],
   ["Start pedalling", "The ride starts when you do. Pause stops the clock, and Release makes the trainer easy at once."],

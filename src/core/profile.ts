@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+/** The riders to choose from. It is only about the picture: the game never asks who somebody is. */
+export const LOOKS = ["male", "female", "neutral"] as const;
+export type Look = (typeof LOOKS)[number];
+
 /** What the app remembers about the rider (SPEC.md 1.7). It never leaves their computer. */
 export interface RiderProfile {
   /** Tells riders apart, also in a file. Only absent if it was saved before a name was asked. */
@@ -8,6 +12,8 @@ export interface RiderProfile {
   bikeKg: number;
   /** The power that they can hold for about an hour. Training programs are a part of it. Absent if they do not know it. */
   ftpW?: number | undefined;
+  /** Which rider they see on the road. Neutral if they never chose. */
+  look?: Look | undefined;
 }
 
 export const LONGEST_NAME = 20;

@@ -3,6 +3,7 @@ import {
   BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Mesh,
   MeshPhongMaterial, Object3D, SphereGeometry, TorusGeometry, TubeGeometry, Vector3, type Material,
 } from "three";
+import type { Look } from "../core/profile.ts";
 import { PostureChoice, type Posture } from "../core/ride/posture.ts";
 import { extend, SPOTS } from "./shading.ts";
 
@@ -92,6 +93,14 @@ const POSES: Record<Posture | "fast", Pose> = {
 };
 /** A stopped rider leans to the left, on the foot that is on the ground. */
 const STOPPED_LEAN = 0.1;
+/** How the bodies differ from the neutral one, as factors. */
+interface Build { shoulders: number; waist: number; hips: number; arms: number; legs: number; neck: number; chestM: number }
+const BUILDS: Record<Look, Build> = {
+  neutral: { shoulders: 1, waist: 1, hips: 1, arms: 1, legs: 1, neck: 1, chestM: 0 },
+  male: { shoulders: 1.1, waist: 1.05, hips: 0.95, arms: 1.15, legs: 1.07, neck: 1.14, chestM: 0 },
+  female: { shoulders: 0.9, waist: 0.88, hips: 1.07, arms: 0.84, legs: 0.95, neck: 0.85, chestM: 0.24 },
+};
+
 /** Where hands hold the bars: on the brake hoods, or below in the drops. */
 const HOLDS = {
   hoods: { wrist: at(0.455, 0.995, 0.2), hand: at(0.488, 0.985, 0.2), turn: -0.2 },
@@ -124,6 +133,10 @@ export class RiderModel {
   private arms: { side: number; upper: Object3D; lower: Object3D; hand: Object3D }[];
   private crankTurn = 0;
   private posture: PostureChoice;
+  private build: Build;
+  /** Hair that moves with the wind. */
+  private ponytail = new Group();
+  private speedMps = 0;
   private aliveS = 0;
   // These follow slowly, so that nothing jumps.
   private lean = 0;
@@ -133,7 +146,8 @@ export class RiderModel {
   private now: Pose = { ...POSES.stopped };
 
   /** From `sprintW` on, the rider sprints. */
-  constructor(sprintW: number) {
+  constructor(sprintW: number, look: Look = "neutral") {
+    const build = (this.build = BUILDS[look]);
     this.posture = new PostureChoice(sprintW);
     this.wheels = [REAR_AXLE, FRONT_AXLE].map((axle) => {
       const made = wheel();
@@ -149,14 +163,19 @@ export class RiderModel {
     this.steering.position.copy(HEAD_BOTTOM);
     this.steering.add(around(HEAD_BOTTOM, this.wheels[1]!, handlebars()));
     this.bike.add(this.wheels[0]!, this.cranks, frame(), this.steering);
-    const body = upperBody();
+    const body = upperBody(look, build);
     this.pelvis.position.copy(HIPS);
     this.pelvis.add(around(HIPS, body.hips));
     this.torso.add(around(HIPS, body.torso), this.head);
     this.head.position.copy(NECK).sub(HIPS);
+    if (look === "female") {
+      this.ponytail.position.set(-0.105, -0.05, 0);
+      this.ponytail.add(ponytail());
+      body.head.add(this.ponytail);
+    }
     this.head.add(around(NECK, body.head));
-    this.legs = [{ side: -1, phase: 0 }, { side: 1, phase: Math.PI }].map((leg) => ({ ...leg, thigh: thigh(), shin: shin(), foot: shoe() }));
-    this.arms = [-1, 1].map((side) => ({ side, ...arm(side) }));
+    this.legs = [{ side: -1, phase: 0 }, { side: 1, phase: Math.PI }].map((leg) => ({ ...leg, thigh: thigh(build.legs), shin: shin(build.legs), foot: shoe() }));
+    this.arms = [-1, 1].map((side) => ({ side, ...arm(side, build.arms) }));
     this.group.add(this.bike, this.pelvis, this.torso);
     for (const { thigh, shin, foot } of this.legs) this.group.add(thigh, shin, foot);
     for (const { upper, lower, hand } of this.arms) this.group.add(upper, lower, hand);
@@ -173,6 +192,7 @@ export class RiderModel {
     const pedals = cadenceRpm > 0;
     this.effort = follow(this.effort, pedals ? Math.min(1.3, 0.35 + powerW / 300) : 0, 2);
     this.aliveS += elapsedS;
+    this.speedMps = speedMps;
     const posture = this.posture.next({ speedMps, powerW, cadenceRpm, gradientPercent, isLeaning: Math.abs(this.lean) > 0.2 }, elapsedS);
     const goal = POSES[posture === "seated" && speedMps > FAST_MPS ? "fast" : posture];
     for (const part of Object.keys(goal) as (keyof Pose)[]) this.now[part] = follow(this.now[part], goal[part], posture === "sprinting" ? 5 : 2.8);
@@ -218,7 +238,10 @@ export class RiderModel {
     // The eyes stay level, and look into the bend.
     this.head.rotation.set(-this.torso.rotation.x + 0.6 * lean, 0.9 * this.steer + Math.max(-0.3, Math.min(0.3, 0.6 * lean)) - this.torso.rotation.y, -this.torso.rotation.z * 0.85 - 0.02 * effort + 0.012 * drift - 0.03 * standing * Math.cos(2 * crankTurn));
 
-    const legRoot = (side: number) => at(0, 0.005, side * 0.085).applyEuler(this.pelvis.rotation).add(this.pelvis.position);
+    // It lies on the back, swings with every push, and lifts in the wind.
+    this.ponytail.rotation.set(0, 0.16 * push * (0.4 * effort + standing) + 0.03 * drift, 0.16 + 0.8 * this.torso.rotation.z - 0.014 * Math.min(18, this.speedMps) + 0.05 * Math.sin(2 * crankTurn) * effort);
+
+    const legRoot = (side: number) => at(0, 0.005, side * 0.085 * this.build.hips).applyEuler(this.pelvis.rotation).add(this.pelvis.position);
     for (const { side, phase, thigh, shin, foot } of this.legs) {
       const turn = crankTurn + phase;
       foot.position.set(PEDAL_AXLE.x + CRANK_M * Math.cos(turn), PEDAL_AXLE.y - CRANK_M * Math.sin(turn), side * 0.115).applyAxisAngle(X, sway);
@@ -241,7 +264,7 @@ export class RiderModel {
 
     const onBars = (place: Vector3) => place.sub(HEAD_BOTTOM).applyQuaternion(this.steering.quaternion).add(HEAD_BOTTOM).applyAxisAngle(X, sway);
     for (const { side, upper, lower, hand } of this.arms) {
-      const shoulder = at(0.15, 1.325, side * 0.15).sub(HIPS).applyEuler(this.torso.rotation).add(this.torso.position);
+      const shoulder = at(0.15, 1.325, side * 0.15 * this.build.shoulders).sub(HIPS).applyEuler(this.torso.rotation).add(this.torso.position);
       const hold = (part: "wrist" | "hand") => {
         const place = HOLDS.hoods[part].clone().lerp(HOLDS.drops[part], drops);
         // On the way between the two, the hand goes around the bars.
@@ -266,38 +289,41 @@ function around(centre: Vector3, ...parts: Object3D[]): Group {
 }
 
 /** The hips, the back with the neck, and the head, each to be moved by itself. */
-function upperBody(): { hips: Object3D; torso: Object3D; head: Object3D } {
+function upperBody(look: Look, build: Build): { hips: Object3D; torso: Object3D; head: Object3D } {
   // From the seat, along the bent back, to the neck: middle of the body, half its width and half its depth.
   // Angles are 0 at the back of the body and go round to the sides.
   const hips = loft(SHORTS, [
     [-0.215, 0.89, 0.05, 0.05], [-0.21, 0.915, 0.135, 0.105], [-0.185, 0.96, 0.168, 0.122], [-0.147, 1.015, 0.15, 0.108], [-0.115, 1.06, 0.115, 0.075],
   ], (_, back, side) => (side > 0.9 && back < 0.3 ? LYCRA_SIDE : LYCRA), (along, angle) => {
     const seat = hill(along, 0.33, 0.25);
-    return 1 + seat * (0.12 * hill(Math.abs(angle), 0.72, 0.45) - 0.1 * hill(angle, 0, 0.17));
+    return wider(build.hips, angle) + seat * (0.12 * hill(Math.abs(angle), 0.72, 0.45) - 0.1 * hill(angle, 0, 0.17));
   });
   const jersey = loft(JERSEY_CLOTH, [
     [-0.172, 0.985, 0.135, 0.105], [-0.155, 1.012, 0.163, 0.123], [-0.115, 1.07, 0.15, 0.115], [-0.06, 1.14, 0.143, 0.108], [0.015, 1.22, 0.16, 0.117],
     [0.09, 1.29, 0.178, 0.117], [0.15, 1.345, 0.184, 0.102], [0.195, 1.385, 0.147, 0.081], [0.228, 1.418, 0.082, 0.066], [0.243, 1.434, 0.056, 0.056],
   ], () => JERSEY, (along, angle) => {
     const beside = Math.abs(angle);
-    return 1 + 0.055 * hill(along, 0.68, 0.13) * hill(beside, 0.75, 0.4) // shoulder blades
+    const waist = hill(along, 0.3, 0.3);
+    const wide = 1 + (build.shoulders - 1) * Math.min(1, Math.max(0, (along - 0.35) / 0.3)) + (build.waist - 1) * waist;
+    return wider(wide, angle) + build.chestM * hill(along, 0.6, 0.13) * hill(beside, 2.62, 0.45) + 0.055 * hill(along, 0.68, 0.13) * hill(beside, 0.75, 0.4) // shoulder blades
       - 0.05 * hill(along, 0.5, 0.3) * hill(angle, 0, 0.22) // the spine between the muscles of the back
       + 0.03 * hill(along, 0.42, 0.18) * hill(beside, 0.42, 0.25)
       + 0.075 * hill(along, 0.13, 0.07) * (hill(angle, 0, 0.28) + 0.8 * hill(beside, 0.8, 0.25)); // something to eat in the pockets
   });
-  const neck = loft(SKIN, [[0.2, 1.39, 0.052, 0.052], [0.25, 1.44, 0.052, 0.054], [0.295, 1.48, 0.053, 0.056], [0.312, 1.505, 0.04, 0.04]], undefined, (along, angle) => 1 + 0.07 * hill(Math.abs(angle), 0.55, 0.3) * (1 - along));
+  const neck = loft(SKIN, [[0.2, 1.39, 0.052, 0.052], [0.25, 1.44, 0.052, 0.054], [0.295, 1.48, 0.053, 0.056], [0.312, 1.505, 0.04, 0.04]], undefined, (along, angle) => build.neck + 0.07 * hill(Math.abs(angle), 0.55, 0.3) * (1 - along));
 
   const head = new Group();
   head.position.set(0.337, 1.53, 0);
   head.rotation.z = -0.12; // looking along the road
   head.add(
-    ball(SKIN, 0.093, 0.105, 0.075), ball(SKIN, 0.055, 0.05, 0.05, 0.02, -0.062), // face and chin
+    ball(SKIN, 0.093, 0.105, 0.075), look === "male" ? ball(SKIN, 0.058, 0.055, 0.056, 0.02, -0.062) : ball(SKIN, 0.055, 0.05, look === "female" ? 0.045 : 0.05, 0.02, -0.062), // face and chin
     ball(SKIN, 0.016, 0.018, 0.011, 0.096, -0.018), // nose
     ball(SKIN, 0.017, 0.026, 0.009, -0.008, -0.012, -0.077), ball(SKIN, 0.017, 0.026, 0.009, -0.008, -0.012, 0.077),
     ball(HAIR, 0.078, 0.072, 0.073, -0.028, -0.012),
     ball(BLACK, 0.045, 0.02, 0.071, 0.06, 0.014), // glasses
     helmet(),
   );
+  if (look === "male") head.add(ball(HAIR, 0.055, 0.042, 0.058, 0.021, -0.08)); // a short beard
   for (const side of [-1, 1]) {
     head.add(
       tube(BLACK, 0.0035, at(0.03, 0.03, side * 0.083), at(0.012, -0.055, side * 0.066)), tube(BLACK, 0.0035, at(-0.05, 0.02, side * 0.08), at(0.012, -0.055, side * 0.066)),
@@ -306,6 +332,12 @@ function upperBody(): { hips: Object3D; torso: Object3D; head: Object3D } {
   }
   return { hips, torso: new Group().add(jersey, neck), head };
 }
+
+/** From below the helmet backwards, with its zero point at the hair band. */
+const ponytail = (): Object3D => new Group().add(
+  ball(BLACK, 0.013, 0.016, 0.016),
+  loft(HAIR, [[0.01, 0.004, 0.012, 0.012], [-0.025, 0.004, 0.021, 0.019], [-0.08, -0.012, 0.027, 0.022], [-0.14, -0.035, 0.023, 0.018], [-0.19, -0.062, 0.012, 0.01], [-0.215, -0.08, 0.003, 0.003]], undefined, (_, angle) => 1 + 0.07 * Math.cos(5 * angle)),
+);
 
 /** A shell with long openings from front to back, cut into it. */
 function helmet(): Group {
@@ -333,13 +365,13 @@ function helmet(): Group {
 }
 
 /** An arm, to be placed with its hand on the brake hood. `side` is -1 for left and 1 for right. */
-function arm(side: number): { upper: Object3D; lower: Object3D; hand: Object3D } {
+function arm(side: number, thick: number): { upper: Object3D; lower: Object3D; hand: Object3D } {
   const upper = new Group().add(
-    limb(CLOTH, [[-0.045, 0.012], [-0.025, 0.046], [0.015, 0.063], [0.08, 0.056], [0.15, 0.049], [0.18, 0.045]], (along) => (along > 0.86 ? BAND : along > 0.8 ? JERSEY_DARK : JERSEY)),
-    limb(SKIN, [[0.12, 0.035], [0.17, 0.042], [0.23, 0.038], [0.275, 0.032], [0.295, 0.018]], undefined, (along, angle) => 1 + 0.08 * hill(along, 0.35, 0.25) * Math.cos(angle) ** 2),
+    limb(CLOTH, [[-0.045, 0.012], [-0.025, 0.046], [0.015, 0.063], [0.08, 0.056], [0.15, 0.049], [0.18, 0.045]], (along) => (along > 0.86 ? BAND : along > 0.8 ? JERSEY_DARK : JERSEY), () => 0.35 + 0.65 * thick),
+    limb(SKIN, [[0.12, 0.035], [0.17, 0.042], [0.23, 0.038], [0.275, 0.032], [0.295, 0.018]], undefined, (along, angle) => thick + 0.08 * hill(along, 0.35, 0.25) * Math.cos(angle) ** 2),
   );
   const lower = limb(SKIN, [[-0.034, 0.016], [-0.015, 0.032], [0.06, 0.042], [0.15, 0.032], [0.25, 0.024], [0.27, 0.018]], undefined,
-    (along, angle) => 1 + 0.1 * hill(along, 0.3, 0.2) * hill(Math.abs(angle), 1.5, 0.7) + 0.14 * hill(along, 0.95, 0.15) * Math.sin(angle) ** 2);
+    (along, angle) => thick + 0.1 * hill(along, 0.3, 0.2) * hill(Math.abs(angle), 1.5, 0.7) + 0.14 * hill(along, 0.95, 0.15) * Math.sin(angle) ** 2);
   const hand = new Group().add(
     ball(BLACK, 0.05, 0.024, 0.036), ball(BLACK, 0.026, 0.034, 0.032, 0.036, -0.022), // the back of the hand, and curled fingers
     ball(SKIN, 0.017, 0.022, 0.028, 0.05, -0.036), ball(BLACK, 0.032, 0.014, 0.013, 0.018, -0.008, -side * 0.036),
@@ -348,15 +380,15 @@ function arm(side: number): { upper: Object3D; lower: Object3D; hand: Object3D }
 }
 
 // On legs, the angle is 0 at the front and half a turn at the back.
-const thigh = (): Object3D => {
+const thigh = (thick: number): Object3D => {
   const muscles = (along: number, angle: number) => {
     const beside = Math.abs(angle);
-    return 1 + 0.08 * hill(along, 0.4, 0.3) * hill(beside, 0.5, 0.55) + 0.07 * hill(along, 0.5, 0.3) * hill(beside, 2.6, 0.5) - 0.05 * hill(along, 0.5, 0.35) * hill(beside, 1.6, 0.35);
+    return thick + 0.08 * hill(along, 0.4, 0.3) * hill(beside, 0.5, 0.55) + 0.07 * hill(along, 0.5, 0.3) * hill(beside, 2.6, 0.5) - 0.05 * hill(along, 0.5, 0.35) * hill(beside, 1.6, 0.35);
   };
   return new Group().add(
     limb(SHORTS, [[-0.06, 0.04], [-0.03, 0.082], [0.02, 0.096], [0.1, 0.092], [0.2, 0.077], [0.255, 0.069], [0.262, 0.06]],
       (along, _, side) => (along > 0.93 ? JERSEY : along > 0.9 ? PALE : side > 0.9 ? LYCRA_SIDE : LYCRA), muscles),
-    limb(SKIN, [[0.2, 0.055], [0.25, 0.066], [0.33, 0.056], [0.385, 0.05], [0.43, 0.046], [0.455, 0.02]], undefined, (along, angle) => 1
+    limb(SKIN, [[0.2, 0.055], [0.25, 0.066], [0.33, 0.056], [0.385, 0.05], [0.43, 0.046], [0.455, 0.02]], undefined, (along, angle) => thick
       + 0.13 * hill(along, 0.5, 0.18) * hill(Math.abs(angle), 0.75, 0.35) // the muscles just above the knee
       + 0.12 * hill(along, 0.82, 0.1) * hill(angle, 0, 0.45) // the knee
       + 0.08 * hill(along, 0.7, 0.25) * hill(Math.abs(angle), 2.45, 0.25)), // the tendons behind it
@@ -364,12 +396,12 @@ const thigh = (): Object3D => {
 };
 
 // The third number moves the muscle of the calf backwards.
-const shin = (): Object3D => new Group().add(
-  limb(SKIN, [[-0.03, 0.025], [0, 0.046], [0.05, 0.048, 0.005], [0.12, 0.054, 0.018], [0.19, 0.043, 0.012], [0.27, 0.032], [0.32, 0.02]], undefined, (along, angle) => 1
+const shin = (thick: number): Object3D => new Group().add(
+  limb(SKIN, [[-0.03, 0.025], [0, 0.046], [0.05, 0.048, 0.005], [0.12, 0.054, 0.018], [0.19, 0.043, 0.012], [0.27, 0.032], [0.32, 0.02]], undefined, (along, angle) => thick
     + 0.19 * hill(along, 0.42, 0.16) * hill(Math.abs(angle), 2.45, 0.42) // the two halves of the calf
     - 0.05 * hill(along, 0.45, 0.2) * hill(Math.abs(angle), 3.14, 0.2) - 0.07 * hill(along, 0.5, 0.3) * hill(Math.abs(angle), 0.8, 0.4)),
   limb(CLOTH, [[0.255, 0.028], [0.26, 0.0365, 0.003], [0.32, 0.0305], [0.375, 0.031], [0.405, 0.014]], (along) => (along > 0.12 && along < 0.2 ? BAND : along > 0.25 && along < 0.29 ? JERSEY : PALE),
-    (along, angle) => 1 + 0.1 * hill(along, 0.75, 0.2) * hill(Math.abs(angle), 3.14, 0.5)),
+    (along, angle) => thick + 0.1 * hill(along, 0.75, 0.2) * hill(Math.abs(angle), 3.14, 0.5)),
 );
 
 /** Its zero point is the pedal, under the ball of the foot. */
@@ -486,6 +518,9 @@ type Section = [x: number, y: number, halfWidth: number, halfDepth: number];
 type Paint = (along: number, back: number, side: number) => Color;
 /** How much thicker a shape is than its oval, at a part of its length and at an angle around it (from minus to plus half a turn). */
 type Muscles = (along: number, angle: number) => number;
+
+/** Changes a body from side to side only, and not from front to back. */
+const wider = (times: number, angle: number) => 1 + (times - 1) * Math.sin(angle) ** 2;
 
 /** 1 in the middle, and almost 0 at `wide` on both sides. */
 const hill = (value: number, middle: number, wide: number) => Math.exp(-(((value - middle) / wide) ** 2) * 2.5);
