@@ -20,8 +20,8 @@ export function showRideScreen(root: HTMLElement, ride: Ride, route: { name: str
   const power = addNumber(effort, "W", { kind: "power" });
   const powerUnit = effort.querySelector<HTMLElement>(".power .unit")!;
   const body = addPart(effort, "body");
-  const heartRate = addNumber(body, "bpm", { kind: "heart" });
-  const cadence = addNumber(body, "rpm", { kind: "cadence" });
+  const heartRate = addNumber(body, "bpm", { kind: "tile heart" });
+  const cadence = addNumber(body, "rpm", { kind: "tile cadence" });
 
   const top = addPart(root, "top");
   const progress = addPart(top, "card progress");
@@ -78,7 +78,9 @@ export function showRideScreen(root: HTMLElement, ride: Ride, route: { name: str
   };
 }
 
-const whole = (value: number | undefined) => (value === undefined ? "–" : String(Math.round(value)));
+/** Shown for a number that is not known. */
+export const UNKNOWN = "–";
+const whole = (value: number | undefined) => (value === undefined ? UNKNOWN : String(Math.round(value)));
 
 export function clock(elapsedS: number): string {
   const seconds = Math.floor(elapsedS);
@@ -102,7 +104,9 @@ export function addNumber(parent: HTMLElement, unit: string, { label, kind = "" 
   if (unit) item.append(" ");
   addPart(item, "unit", "span").textContent = unit;
   return (text) => {
-    if (value.textContent !== text) value.textContent = text;
+    if (value.textContent === text) return;
+    value.textContent = text;
+    value.classList.toggle("unknown", text === UNKNOWN);
   };
 }
 

@@ -10,6 +10,8 @@ const VERGE_M = 0.8;
 const [STONE, PAVING, ROCK, LAMP] = [new Color(0xaaa397), new Color(0xc2bcb0), new Color(0x5f5a53), new Color(5, 4.4, 3.2)];
 export const DECK_M = 1.1; // how thick a bridge is
 export const [TUNNEL_HALF_M, TUNNEL_HIGH_M] = [5.3, 6.7]; // outside
+/** The low walls of a bridge: from and to the middle of the road, and above it. */
+export const PARAPET = { inner: HALF_M + 0.35, outer: HALF_M + VERGE_M, topM: 0.95 };
 /** The inside of a tunnel, from left to right: beside the middle of the road, and above it. */
 export const TUBE = [[-4.3, -0.9], [-4.3, 3.2], [-3.3, 4.9], [-1.4, 5.8], [1.4, 5.8], [3.3, 4.9], [4.3, 3.2], [4.3, -0.9]] as const;
 /** Metres above the road, the same everywhere or for each sample. */
@@ -20,7 +22,7 @@ type AddStrip = (left: number, leftUp: Up, right: number, rightUp: Up, color?: C
 
 /** From the edge of the road: a low wall on both sides, and a thick floor. */
 function bridge(add: AddStrip, isShown: (i: number) => boolean): void {
-  const [inner, outer, topM] = [HALF_M + 0.35, HALF_M + VERGE_M, 0.95];
+  const { inner, outer, topM } = PARAPET;
   for (const side of [-1, 1]) {
     const wall = (at: number, low: number, high: number, faces: number) =>
       faces < 0 ? add(at, low, at, high, STONE, isShown, -1) : add(at, high, at, low, STONE, isShown, 1);

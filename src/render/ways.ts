@@ -5,12 +5,12 @@ import { CELL_M } from "../world/land.ts";
 import { alongLand, type Flat } from "../world/shapes.ts";
 import type { Span } from "../world/spans.ts";
 import { Ways, type PlacedWay } from "../world/ways.ts";
-import { DECK_M, TUBE, TUNNEL_HALF_M, TUNNEL_HIGH_M } from "./road-mesh.ts";
+import { DECK_M, PARAPET, TUBE, TUNNEL_HALF_M, TUNNEL_HIGH_M } from "./road-mesh.ts";
 import { Faces, PLAIN, STONES } from "./roadside.ts";
 import { extend, SPOTS } from "./shading.ts";
 
 const COLORS = { street: new Color(0x5b5c5f), track: new Color(0xa3906b), path: new Color(0xb9a987), water: new Color(0x4f7f95) };
-const STONE = new Color(0xaaa397);
+const [STONE, CAP] = [new Color(0xaaa397), new Color(0xc2bcb0)];
 const ABOVE_LAND_M = 0.03;
 const RAIL_M = 0.9;
 const PILLARS_FROM_M = 30; // shorter bridges have none
@@ -117,6 +117,12 @@ function edgesOf({ line, widthM }: PlacedWay): { left: Flat; right: Flat }[] {
   });
 }
 
+/** A little further from one edge of a bridge to the other: how thick its walls are. */
+function inward(from: Flat, to: Flat): Flat {
+  const part = 0.3 / Math.max(1, Math.hypot(to.east - from.east, to.north - from.north));
+  return { east: from.east + (to.east - from.east) * part, north: from.north + (to.north - from.north) * part };
+}
+
 /** What is built of stone in one stretch: other bridges, pillars below our own, and the ends of tunnels. */
 export function stoneworks(world: World, stretch: number, from: number, to: number, origin: Flat, material: Material): Mesh[] {
   const { ways, land, spans, road } = world;
@@ -132,14 +138,41 @@ export function stoneworks(world: World, stretch: number, from: number, to: numb
       const [a, b, low, high] = [edges[i - 1]!, edges[i]!, deck[i - 1]!, deck[i]!];
       faces.face([at(a.right, low), at(b.right, high), at(b.left, high), at(a.left, low)], COLORS[way.kind], PLAIN);
       const railM = way.widthM > 2 ? RAIL_M : 0.5;
-      faces.face([at(a.right, low - 0.7), at(b.right, high - 0.7), at(b.right, high + railM), at(a.right, low + railM)], STONE, STONES);
-      faces.face([at(b.left, high - 0.7), at(a.left, low - 0.7), at(a.left, low + railM), at(b.left, high + railM)], STONE, STONES);
+      for (const [first, last, firstM, lastM] of [[a.right, b.right, low, high], [b.left, a.left, high, low]] as const) {
+        const [firstIn, lastIn] = first === a.right ? [inward(first, a.left), inward(last, b.left)] : [inward(first, b.right), inward(last, a.right)];
+        faces.face([at(first, firstM - 0.7), at(last, lastM - 0.7), at(last, lastM + railM), at(first, firstM + railM)], STONE, STONES);
+        faces.face([at(lastIn, lastM), at(firstIn, firstM), at(firstIn, firstM + railM), at(lastIn, lastM + railM)], STONE, STONES);
+        faces.face([at(first, firstM + railM), at(last, lastM + railM), at(lastIn, lastM + railM), at(firstIn, firstM + railM)], CAP, PLAIN);
+        // Closed at both ends of the bridge.
+        if (i === (first === a.right ? 1 : edges.length - 1)) faces.face([at(firstIn, firstM - 0.7), at(first, firstM - 0.7), at(first, firstM + railM), at(firstIn, firstM + railM)], STONE, STONES);
+        if (i === (first === a.right ? edges.length - 1 : 1)) faces.face([at(last, lastM - 0.7), at(lastIn, lastM - 0.7), at(lastIn, lastM + railM), at(last, lastM + railM)], STONE, STONES);
+      }
       faces.face([at(b.right, high - 0.7), at(a.right, low - 0.7), at(a.left, low - 0.7), at(b.left, high - 0.7)], STONE, PLAIN);
     }
   }
   const beside = (i: number, right: number, ahead = 0): Flat => {
     const { east, north, heading } = road.drawn[i]!;
     return { east: east + Math.sin(heading) * right + Math.cos(heading) * ahead, north: north - Math.cos(heading) * right + Math.sin(heading) * ahead };
+  };
+  /** A block on the road, from `foot` to `top`: its corners to the right and ahead of a place, against the clock from above. */
+  const block = (i: number, corners: [right: number, ahead: number][], foot: number, top: number, color: Color, made: number) => {
+    isEmpty = false;
+    const places = corners.map(([right, ahead]) => beside(i, right, ahead));
+    places.forEach((a, c) => {
+      const b = places[(c + 1) % 4]!;
+      faces.face([at(a, foot), at(b, foot), at(b, top), at(a, top)], color, made);
+    });
+    faces.face(places.map((place) => at(place, top)), color, PLAIN);
+  };
+  /** A stone post at each end of both walls of a bridge, which also closes the wall. */
+  const posts = (i: number) => {
+    const { height } = road.drawn[i]!;
+    for (const side of [-1, 1]) {
+      const [left, right] = [side * PARAPET.inner, side * PARAPET.outer].sort((a, b) => a - b) as [number, number];
+      const corners = (more: number): [number, number][] => [[left - more, -0.35 - more], [right + more, -0.35 - more], [right + more, 0.35 + more], [left - more, 0.35 + more]];
+      block(i, corners(0.08), height - DECK_M - 0.8, height + PARAPET.topM + 0.2, STONE, STONES);
+      block(i, corners(0.15), height + PARAPET.topM + 0.2, height + PARAPET.topM + 0.32, CAP, PLAIN);
+    }
   };
   for (const span of spans.all) {
     if (road.drawn[span.from]!.isRepeat && road.drawn[span.to]!.isRepeat) continue;
@@ -150,19 +183,17 @@ export function stoneworks(world: World, stretch: number, from: number, to: numb
         isEmpty = false;
         portal(faces, (right, up) => at(beside(end, right), road.drawn[end]!.height + up), end === span.from);
       }
-    } else if (span.lengthM >= PILLARS_FROM_M) {
+      continue;
+    }
+    for (const end of [span.from, span.to]) if (isHere(end) && !road.drawn[end]!.isRepeat) posts(end);
+    if (span.lengthM >= PILLARS_FROM_M) {
       const count = Math.floor(span.lengthM / PILLARS_APART_M);
       for (let k = 1; k <= count; k++) {
         const i = Math.round(span.from + ((span.to - span.from) * k) / (count + 1));
         if (!isHere(i)) continue;
-        isEmpty = false;
-        const corners: Flat[] = [[-3, -0.7], [3, -0.7], [3, 0.7], [-3, 0.7]].map(([right, ahead]) => beside(i, right!, ahead));
-        const top = road.drawn[i]!.height - DECK_M;
-        const foot = Math.min(...corners.map(({ east, north }) => land.heightAt(east, north))) - 0.5;
-        corners.forEach((a, c) => {
-          const b = corners[(c + 1) % 4]!;
-          faces.face([at(a, foot), at(b, foot), at(b, top), at(a, top)], STONE, STONES);
-        });
+        const corners: [number, number][] = [[-3, -0.7], [3, -0.7], [3, 0.7], [-3, 0.7]];
+        const foot = Math.min(...corners.map(([right, ahead]) => beside(i, right, ahead)).map(({ east, north }) => land.heightAt(east, north))) - 0.5;
+        block(i, corners, foot, road.drawn[i]!.height - DECK_M, STONE, STONES);
       }
     }
   }

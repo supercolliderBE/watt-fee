@@ -254,7 +254,7 @@ const stopProgram = () => {
 const startProgram = (workout: Workout, ftpW: number | undefined) => {
   stopProgram();
   const run = new WorkoutRun(workout, ftpW);
-  program = { run, panel: showWorkoutPanel(document.body, run, ftpW ?? store.loadFtp()) };
+  program = { run, panel: showWorkoutPanel(document.querySelector<HTMLElement>(".effort")!, run, ftpW ?? store.loadFtp()) };
   ride.isEndless = true;
   log.add(`Training program: ${workout.steps.length} steps, ${run.durationS} s, FTP ${ftpW ?? "not needed, in"} W`);
   // Choosing a route starts the page again.
@@ -366,7 +366,7 @@ const frame = (now: number) => {
   view.draw(ride.isPaused ? 0 : elapsedS);
   const heartRateBpm = heartRate.get(time);
   updateScreen({ powerW: estimatedW ?? shownPower.get(time), heartRateBpm, isEstimated: estimatedW !== undefined });
-  program?.panel.update({ isHeld: canHold && trainer.state === "connected", isPaused: ride.isPaused });
+  program?.panel.update({ powerW: estimatedW ?? shownPower.get(time), isPaused: ride.isPaused });
   const load = targetW !== undefined ? `holds ${targetW} W for your training program` : !hasHills ? "measures your power. You see the hills, but cannot feel them." : hills.isReleased ? "released, easy pedalling" : `hill on the trainer ${hills.trainerPercent.toFixed(1)} %`;
   const off = { connection: "disconnected", name: "" } as const;
   controls.update({

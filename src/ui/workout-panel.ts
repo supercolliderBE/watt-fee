@@ -1,53 +1,73 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { INTENSITY, type WorkoutRun } from "../core/workout/workout-run.ts";
 import type { WorkoutStep } from "../core/workout/workout.ts";
-import { addNumber, addPart, clock } from "./ride-screen.ts";
+import { addNumber, addPart, clock, UNKNOWN } from "./ride-screen.ts";
 import { workoutGraph } from "./workout-graph.ts";
 
-/** Shows a training program during a ride. Returns functions that update it and take it away. */
-export function showWorkoutPanel(root: HTMLElement, run: WorkoutRun, ftpW: number | undefined) {
-  const panel = addPart(root, "card program");
-  addPart(panel, "program-name").textContent = run.workout.name;
-  const now = addPart(panel, "now");
-  const target = addNumber(now, "W", { label: "Target", kind: "target" });
-  const left = addNumber(now, "", { label: "Time left" });
-  const lines = [addPart(panel, "line"), addPart(panel, "line soft")];
+const CLOSE_W = 10; // near enough to the target
+
+/** Shows a training program during a ride, below the numbers in `parent`. Returns functions that update it and take it away. */
+export function showWorkoutPanel(parent: HTMLElement, run: WorkoutRun, ftpW: number | undefined) {
+  const panel = addPart(parent, "program");
+  const heading = addPart(panel, "program-heading");
+  addPart(heading, "program-name", "b").textContent = run.workout.name;
+  const count = addPart(heading, "soft", "span");
+  const now = addPart(panel, "body");
+  const target = addNumber(now, "W", { label: "Target", kind: "tile target" });
+  const left = addNumber(now, "", { label: "Time left", kind: "tile" });
+  const status = addPart(panel, "status");
   const graph = addPart(panel, "plan");
   graph.innerHTML = `${workoutGraph(run.workout, ftpW)}<div class="mark"></div>`;
+  const steps = [...graph.querySelectorAll("polygon")];
   const mark = graph.querySelector<HTMLElement>(".mark")!;
+  const upcoming = addPart(panel, "upcoming");
   const buttons = addPart(panel, "program-buttons");
-  const add = (text: string, label: string, act: () => void) => {
+  const add = (parentOf: HTMLElement, text: string, label: string, act: () => void) => {
     const button = document.createElement("button");
     button.textContent = text;
     button.setAttribute("aria-label", label);
     button.addEventListener("click", act);
-    buttons.append(button);
+    parentOf.append(button);
   };
-  add("−", "Easier", () => (run.intensity -= INTENSITY.step));
-  const intensity = addPart(buttons, "intensity", "span");
-  add("+", "Harder", () => (run.intensity += INTENSITY.step));
-  add("Skip step", "Skip this step", () => run.skipStep());
+  const harder = addPart(buttons, "harder");
+  add(harder, "−", "Easier", () => (run.intensity -= INTENSITY.step));
+  const intensity = addPart(harder, "intensity", "span");
+  add(harder, "+", "Harder", () => (run.intensity += INTENSITY.step));
+  add(buttons, "Skip step", "Skip this step", () => run.skipStep());
 
   const describe = ({ durationS, power }: WorkoutStep) => {
     if (!power) return `${clock(durationS)} free, on the hills`;
     const { from, to } = run.watts(power);
     return `${clock(durationS)} at ${from === to ? from : `${from} to ${to}`} W`;
   };
+  const show = (part: HTMLElement, text: string) => {
+    if (part.textContent !== text) part.textContent = text;
+  };
+  let shownIndex = -1;
 
   return {
-    /** `isHeld` tells whether the trainer sets the power. If not, the rider has to follow the program. */
-    update({ isHeld, isPaused }: { isHeld: boolean; isPaused: boolean }): void {
+    /** `powerW` is what the rider does now. */
+    update({ powerW, isPaused }: { powerW: number | undefined; isPaused: boolean }): void {
       const { index, leftS, step, next } = run.step;
-      target(run.targetW === undefined ? "–" : String(run.targetW));
+      const { targetW } = run;
+      target(targetW === undefined ? UNKNOWN : String(targetW));
       left(clock(Math.ceil(leftS)));
-      const status = isPaused ? "Paused"
-        : run.isWaiting ? (run.elapsedS > 0 ? "Waiting: pedal to go on" : "Pedal to start the program")
-        : run.cue ?? [`Step ${index + 1} of ${run.workout.steps.length}`, step.cadenceRpm && `pedal at ${step.cadenceRpm} rpm`, !step.power ? "free" : !isHeld && "hold it yourself"].filter(Boolean).join(" · ");
-      const texts = [status, next ? `Next: ${describe(next)}` : "Last step"];
-      lines.forEach((line, i) => line.textContent !== texts[i] && (line.textContent = texts[i]!));
+      show(count, `${index + 1} of ${run.workout.steps.length}`);
+      const isWaiting = isPaused || run.isWaiting;
+      const offW = targetW === undefined || powerW === undefined ? undefined : Math.round(powerW) - targetW;
+      const isOn = offW !== undefined && Math.abs(offW) <= CLOSE_W;
+      const effort = targetW === undefined ? "Free: the hills decide" : offW === undefined ? "" : isOn ? "✓ On target" : offW < 0 ? `▲ ${-offW} W more` : `▼ ${offW} W less`;
+      show(status, isPaused ? "Paused"
+        : run.isWaiting ? (run.elapsedS > 0 ? "Pedal to go on" : "Pedal to start")
+        : run.cue ?? [effort, step.cadenceRpm && `aim for ${step.cadenceRpm} rpm`].filter(Boolean).join(" · "));
+      status.classList.toggle("on", isOn && !isWaiting && !run.cue);
+      show(upcoming, next ? `Next: ${describe(next)}` : "Last step");
+      if (index !== shownIndex) {
+        shownIndex = index;
+        steps.forEach((shape, i) => shape.setAttribute("class", i < index ? "done" : i === index ? "current" : ""));
+      }
       mark.style.left = `${(run.elapsedS / run.durationS) * 100}%`;
-      const percent = `${Math.round(run.intensity * 100)} %`;
-      if (intensity.textContent !== percent) intensity.textContent = percent;
+      show(intensity, `${Math.round(run.intensity * 100)} %`);
     },
     remove: () => panel.remove(),
   };

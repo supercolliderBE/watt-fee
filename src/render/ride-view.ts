@@ -14,6 +14,7 @@ import { HAZE, Sky, SUN_DIRECTION } from "./sky.ts";
 // The world uses east, north and height. In Three.js, x is east, y is up and z is south.
 
 const VIEW_M = FAR_M;
+const BEND_M = 5; // a bend is measured this far before and after the rider
 const CLEAR_AIR = 1 / 13_000; // the haze over real land: mountains far away are pale
 const SHADOW_M = 130; // shadows are drawn this far around a point ahead of the rider
 const SHADOW_PIXELS = 4096;
@@ -87,7 +88,12 @@ export class RideView {
       model.group.position.set(east, here.height, -north);
       model.group.rotation.y = shown.heading;
       model.group.rotation.z = Math.atan(here.gradientPercent / 100);
-      model.move(distanceM, rider.cadenceRpm ?? 0, elapsedS);
+      const [before, after] = [road.at(distanceM - BEND_M), road.at(distanceM + BEND_M)];
+      const turn = after.heading - before.heading;
+      model.move({
+        turnedM: distanceM, speedMps: rider.speedMps, powerW: rider.powerW ?? 0, cadenceRpm: rider.cadenceRpm ?? 0,
+        gradientPercent: here.gradientPercent, bend: Math.atan2(Math.sin(turn), Math.cos(turn)) / (2 * BEND_M),
+      }, elapsedS);
     }
     const followedM = this.ride.shownDistanceM(this.ride.riders[0]!);
     const here = road.at(followedM);
