@@ -154,8 +154,8 @@ export class RideView {
     return sun;
   }
 
-  /** `elapsedS` is the time since the last drawing, for the turning legs. */
-  draw(elapsedS: number): void {
+  /** `elapsedS` is the time since the last drawing, for the turning legs: 0 in a pause. For the weather, `passedS` goes on. */
+  draw(elapsedS: number, passedS = elapsedS): void {
     const { ride } = this;
     for (const shown of this.riders) {
       const { rider, model } = shown;
@@ -191,7 +191,7 @@ export class RideView {
     this.camera.updateMatrixWorld();
     this.landscape.update(this.camera, elapsedS);
     const sun = (this.shownSun = this.sunNow);
-    const weather = this.changeWeather(elapsedS);
+    const weather = this.changeWeather(passedS);
     const daylight = overcast(daylightAt(sun), weather.clouds);
     LIT.value = daylight.lamps;
     this.landscape.streetLamps.light(daylight.lamps);
@@ -202,7 +202,7 @@ export class RideView {
     this.outside += ((this.world.isInTunnel(followed.position.distanceM) ? 0 : 1) - this.outside) * (1 - Math.exp(-elapsedS * 5));
     const snowPart = Math.min(1, Math.max(0, (here.height - this.snowFromM + 90) / 180));
     const seen = daylight.haze.clone().lerp(daylight.above, 0.5).multiplyScalar(1.15);
-    this.precipitation.update(this.camera, weather.falling * this.outside, snowPart, seen, this.renderer.domElement.height, elapsedS);
+    this.precipitation.update(this.camera, weather.falling * this.outside, snowPart, seen, this.renderer.domElement.height, passedS);
     this.renderer.clear();
     this.sky.draw(this.renderer, this.camera, daylight, (-sun.towards * Math.PI) / 180, elapsedS);
     this.renderer.clearDepth();
@@ -214,12 +214,12 @@ export class RideView {
     this.blur.draw(this.renderer, this.rush);
   }
 
-  private changeWeather(elapsedS: number): Weather {
+  private changeWeather(passedS: number): Weather {
     const goal = weatherAt(this.weatherChoice, this.weatherSeed, this.ride.elapsedS);
-    const step = elapsedS / WEATHER_S;
+    const step = passedS / WEATHER_S;
     const shown = this.shownWeather;
     for (const name of ["clouds", "falling", "wet", "white"] as const) shown[name] += Math.max(-step, Math.min(step, goal[name] - shown[name]));
-    this.snowFromM += (this.snowLineM - this.snowFromM) * (1 - Math.exp(-elapsedS * 0.7));
+    this.snowFromM += (this.snowLineM - this.snowFromM) * (1 - Math.exp(-passedS * 0.7));
     OUTSIDE.wetness.value = shown.wet;
     OUTSIDE.whiteness.value = shown.white;
     OUTSIDE.snowFromM.value = this.snowFromM;

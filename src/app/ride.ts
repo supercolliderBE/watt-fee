@@ -559,7 +559,7 @@ const frame = (now: number) => {
     loggedAt = now;
     log.add(`Ride: ${rider.riddenM.toFixed(0)} m, ${(rider.speedMps * 3.6).toFixed(1)} km/h, road ${gradientPercent.toFixed(1)} %, trainer ${targetW === undefined ? `${hills.trainerPercent} %` : `target ${targetW} W`}, power ${rider.powerW?.toFixed(0) ?? "-"} W${estimatedW === undefined ? "" : " (estimated)"}`);
   }
-  view.draw(ride.isPaused ? 0 : elapsedS);
+  view.draw(ride.isPaused ? 0 : elapsedS, elapsedS);
   const moves = !ride.isPaused && !ride.isFinished;
   player.update(rideSounds({ speedMps: moves ? rider.speedMps : 0, powerW: rider.powerW, cadenceRpm: rider.cadenceRpm, birds: world.birdsAt(rider.position.distanceM) * birdsAwake(view.sunNow) * (1 - view.falling), surface: ride.surfaceAt(rider) }), elapsedS);
   updateScreen({ powerW: estimatedW ?? shownPower.get(time), heartRateBpm, isEstimated: estimatedW !== undefined });
