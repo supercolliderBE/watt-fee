@@ -74,7 +74,7 @@ export function showRideControls(
       <div class="stack">
         <button id="open-devices"></button>
         <button id="pretend">Try without any sensors</button>
-        <button id="open-routes">Choose a route</button>
+        <button id="open-routes">Routes</button>
       </div>
       <p id="feel-part"><label class="slider">Hill feel <input id="feel" type="range" min="0" max="100" step="10" /> <span id="feel-value"></span></label></p>
       <p id="steady-part"><label class="slider"><span>Your power at <span id="steady-at"></span></span> <input id="steady" type="range" min="${start.steadyPower.min}" max="${start.steadyPower.max}" step="10" /> <span id="steady-value"></span></label></p>

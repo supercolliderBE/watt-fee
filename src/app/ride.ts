@@ -59,6 +59,8 @@ const ownRoutes = await routeStore.list().catch((error: unknown): Route[] => {
 const routeId = store.loadRouteId();
 const route = ownRoutes.find(({ id }) => id === routeId) ?? FIRST_ROUTE;
 
+const countryOf = ({ location }: Route) => location && countryAt(location.latitude, location.longitude);
+
 const ride = new Ride(route, [{ id: "me", massKg: profile.riderKg + profile.bikeKg }]);
 const rider = ride.riders[0]!;
 let ground: Ground | undefined;
@@ -76,7 +78,7 @@ if (route.location) {
   loading.remove();
 }
 const view = new RideView(document.body, ride, new World(ride.road, route.seed, ground), route.name);
-const updateScreen = showRideScreen(document.body, ride, route.name, profile.name);
+const updateScreen = showRideScreen(document.body, ride, { name: route.name, country: countryOf(route) }, profile.name);
 const power = new LatestValue();
 const shownPower = new RecentAverage();
 const heartRate = new LatestValue();
@@ -207,7 +209,7 @@ showRouteMenu(controls.routeMenu, [FIRST_ROUTE], ownRoutes, route, {
   },
   save: (made) => routeStore.save(made),
   remove: ({ id }) => routeStore.remove(id),
-  countryOf: ({ location }) => location && countryAt(location.latitude, location.longitude),
+  countryOf,
   ride: ({ id }) => {
     trySaving(() => store.saveRouteId(id));
     location.reload();

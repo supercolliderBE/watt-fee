@@ -60,6 +60,10 @@ body {
 
 /* The road ahead, at the bottom */
 .route { left: 50%; bottom: var(--gap); transform: translateX(-50%); width: min(62vw, 120vh); padding: 0.9vh 2vh; }
+.title { display: flex; justify-content: center; gap: 1.2vh; margin-bottom: 0.5vh; font-size: 2vh; line-height: 1.3; white-space: nowrap; }
+.name-of-route { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.country-of-route { color: var(--soft); }
+.country-of-route::before { content: "·"; margin-right: 1.2vh; }
 .strip { display: flex; align-items: center; gap: 2vh; }
 .gradient { width: 17vh; }
 .climb { width: 13vh; }

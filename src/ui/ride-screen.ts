@@ -14,7 +14,7 @@ export interface RideNumbers {
 }
 
 /** Shows the numbers of a ride over the 3D view. Returns a function that updates them. */
-export function showRideScreen(root: HTMLElement, ride: Ride, routeName: string, riderName: string | undefined): (numbers: RideNumbers) => void {
+export function showRideScreen(root: HTMLElement, ride: Ride, route: { name: string; country: string | undefined }, riderName: string | undefined): (numbers: RideNumbers) => void {
   document.title = DISPLAY_NAME;
   const effort = addPart(root, "card effort");
   if (riderName) addPart(effort, "rider").textContent = riderName;
@@ -32,9 +32,12 @@ export function showRideScreen(root: HTMLElement, ride: Ride, routeName: string,
   const note = addPart(top, "note");
 
   const bottom = addPart(root, "card route");
+  const title = addPart(bottom, "title");
+  addPart(title, "name-of-route", "b").textContent = route.name;
+  if (route.country) addPart(title, "country-of-route", "span").textContent = route.country;
   // Only while paused, when there is time to read them.
   const details = addPart(bottom, "details");
-  const showLap = addNumber(details, "", { label: routeName });
+  const showLap = addNumber(details, "", { label: ride.road.isLoop ? "Lap" : "Length" });
   const left = addNumber(details, "km", { label: ride.road.isLoop ? "Left in lap" : "Left" });
   const climbed = addNumber(details, "m", { label: "Climbed" });
   const climbLeft = addNumber(details, "m", { label: ride.road.isLoop ? "Climb left in lap" : "Climb left" });
@@ -70,7 +73,7 @@ export function showRideScreen(root: HTMLElement, ride: Ride, routeName: string,
     if (toTopM !== undefined) toTop((toTopM / 1000).toFixed(2));
     details.hidden = !ride.isPaused;
     showPosition(lapM / road.lengthM);
-    showLap(road.isLoop ? `Lap ${lap}` : `${(road.lengthM / 1000).toFixed(1)} km`);
+    showLap(road.isLoop ? String(lap) : `${(road.lengthM / 1000).toFixed(1)} km`);
     note.hidden = hasStarted && !ride.isPaused && !ride.isFinished;
     note.textContent = ride.isFinished ? "Finished! Choose another route in the menu" : ride.isPaused ? "Paused" : "Start pedalling to begin";
   };

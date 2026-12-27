@@ -765,9 +765,9 @@ Decided while building: hill feel starts at 50 % and is remembered on the rider'
 
 The style stays clean and slightly simplified, not realistic. The rest of the appearance stays in Milestone 9.
 
-**Importing a ride as a route** was moved forward from Milestone 4 at the owner's request, and is built: GPX files only, saved in this browser, chosen under Choose a route. A ride of 500 m to 300 km is accepted. A road that is ridden more than once is drawn once. A ride that ends where it started becomes a loop, unless it comes back over its own road; that, and every one-way ride, stops at a finish. The world is made piece by piece around the rider, without a background worker, because each piece takes only a few milliseconds. Gradients are limited to 20 %. Bends are not cut off: a real pass with 48 hairpins came out 3 % too short. Still to come from 1.6: sections with their own landscape, bridges, and FIT and TCX files.
+**Importing a ride as a route** was moved forward from Milestone 4 at the owner's request, and is built: GPX files only, saved in this browser, chosen under Routes. A ride of 500 m to 300 km is accepted. A road that is ridden more than once is drawn once. A ride that ends where it started becomes a loop, unless it comes back over its own road; that, and every one-way ride, stops at a finish. The world is made piece by piece around the rider, without a background worker, because each piece takes only a few milliseconds. Gradients are limited to 20 %. Bends are not cut off: a real pass with 48 hairpins came out 3 % too short. Still to come from 1.6: sections with their own landscape, bridges, and FIT and TCX files.
 
-The route menu groups routes by the country they start in, found with borders that are part of the app. Riders can delete their own routes, also the one they are on.
+The route menu groups routes by the country they start in, found with borders that are part of the app. Riders can delete their own routes, also the one they are on. The name and country of the route are always shown above the elevation profile.
 
 **Sharing routes online** is what the owner wants next, with the maker's username on each route. It needs a server, so it is the first part of Milestone 6 and waits for the decisions in section 6, question 3. Usernames work as in 1.1 and 1.11: a key on the rider's computer, no account.
 
