@@ -18,6 +18,7 @@ import { StreetLamps } from "./street-lamps.ts";
 import { extend, SPOTS } from "./shading.ts";
 import { tarmacMaterial } from "./tarmac.ts";
 import { holesFor, stoneworks, wayMaterial, wayMeshes, type Hole } from "./ways.ts";
+import { weathered } from "./weathered.ts";
 
 // In Three.js, x is east, y is up and z is south.
 
@@ -86,7 +87,7 @@ export class Landscape {
     // Shadows come from the simplest form of a tree. Leaves get no shadows themselves: that would be slow, and
     // too dark. Their light depends on where in the crown they are.
     const unseen = new MeshLambertMaterial({ colorWrite: false, depthWrite: false });
-    const leaves = extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, map: twigTexture(), alphaTest: 0.4, alphaToCoverage: true }), {}, {}, { normal_fragment_begin: SOFT_LIGHT });
+    const leaves = weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, map: twigTexture(), alphaTest: 0.4, alphaToCoverage: true }), {}, {}, { normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.85;");
     // A real forest has many more trees, which hide each other: simpler ones will do closer by.
     const [near, middle] = world.land.ground?.hasCovers ? [NEAR_M * 0.5, MIDDLE_M * 0.5] : [NEAR_M, MIDDLE_M];
     const casts = { casts: true, onlyInView: false };
@@ -107,7 +108,7 @@ export class Landscape {
       new Crowd(this.group, bushShape(false, 21), leaves, NEAR_M, 500),
       new Crowd(this.group, bushShape(false, 21), unseen, 0, NEAR_M, casts),
     ]);
-    const stone = lampLit(new MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+    const stone = lampLit(weathered(new MeshLambertMaterial({ vertexColors: true, flatShading: true })));
     for (const form of [0, 1, 2]) this.crowds.set(`rock${form}`, [new Crowd(this.group, rockShape(31 + form), stone, 0, 500, { casts: true, receives: true })]);
 
     // Small plants grow out of the ground as the rider comes closer, and move in the wind.
@@ -119,8 +120,8 @@ export class Landscape {
         transformed *= 1.0 - smoothstep(0.55, 1.0, distance(cameraPosition.xz, stands) / ${GRASS_M.toFixed(1)});
         transformed.x += 0.16 * position.y * position.y * sin(time * 1.7 + stands.x * 0.35 + stands.y * 0.2);`,
     };
-    const blades = lampLit(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { time: this.time }, small,
-      { common: MEADOW, color_fragment: "diffuseColor.rgb = meadow(diffuseColor.rgb, vPlace);", normal_fragment_begin: SOFT_LIGHT }));
+    const blades = lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { time: this.time }, small,
+      { common: MEADOW, color_fragment: "diffuseColor.rgb = meadow(diffuseColor.rgb, vPlace);", normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.8;"));
     const petals = lampLit(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { time: this.time }, small, { normal_fragment_begin: SOFT_LIGHT }));
     this.crowds.set("tuft", [new Crowd(this.group, tuftShape(), blades, 0, GRASS_M, { receives: true })]);
     for (const kind of ["daisy", "buttercup", "poppy", "bellflower"] as const) {
@@ -375,7 +376,7 @@ function cutOut({ corners: hole, topM }: Hole, corner: Flat, positions: number[]
  * is water: dark from above, and the colour of the sky when seen from low.
  */
 export function landMaterial(grain: Texture, time: IUniform<number>): MeshLambertMaterial {
-  return lampLit(extend(new MeshLambertMaterial({ vertexColors: true }), { grain: { value: grain }, time, sky: { value: new Color(0xa9cbe2) } }, {
+  return lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true }), { grain: { value: grain }, time, sky: { value: new Color(0xa9cbe2) } }, {
     common: "attribute float water;\nvarying float vWater;\nvarying vec3 vAway;\nvarying vec2 vPlace;",
     begin_vertex: "vPlace = vec2(position.x + modelMatrix[3].x, -position.z - modelMatrix[3].z);\nvWater = water;\nvAway = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition;",
   }, {
@@ -395,5 +396,5 @@ export function landMaterial(grain: Texture, time: IUniform<number>): MeshLamber
         vec3 surface = mix(vec3(0.035, 0.13, 0.19), sky, clamp(0.12 + 0.75 * low + 0.09 * waves, 0.0, 1.0));
         diffuseColor.rgb = mix(diffuseColor.rgb, surface * 0.8, wet);
       }`,
-  }));
+  }), "snowHere *= 1.0 - smoothstep(0.42, 0.58, vWater);"));
 }

@@ -103,12 +103,15 @@ export class World {
     this.roadsides = new RoadsideBuilder(road, seed, this.land, this.finder, (index) => this.range(index), country, this.village, this.ways, this.spans);
   }
 
+  isInTunnel(distanceM: number): boolean {
+    const [first, second] = this.road.drawn;
+    return this.spans?.at(Math.round((distanceM - first!.distanceM) / (second!.distanceM - first!.distanceM)))?.kind === "tunnel";
+  }
+
   /** How many birds sing beside the road, from 0 to 1: most near woods, few in a town or high up, and none in a tunnel. */
   birdsAt(distanceM: number): number {
-    const { drawn } = this.road;
-    const [first, second] = drawn;
     const { east, north, height } = this.road.at(distanceM);
-    if (this.spans?.at(Math.round((distanceM - first!.distanceM) / (second!.distanceM - first!.distanceM)))?.kind === "tunnel") return 0;
+    if (this.isInTunnel(distanceM)) return 0;
     const { ground } = this.land;
     if (!ground) return USUAL_BIRDS;
     const around = Array.from({ length: 8 }, (_, i) => ground.coverAt(east + BIRDS_M * Math.cos((i * Math.PI) / 4), north + BIRDS_M * Math.sin((i * Math.PI) / 4)));

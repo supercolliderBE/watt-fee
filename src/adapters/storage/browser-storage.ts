@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { STEADY_POWER } from "../../core/estimated-power.ts";
+import { isWeather, type WeatherChoice } from "../../core/ride/weather.ts";
 import { isTimeOfDay, type TimeOfDay } from "../../core/ride/day.ts";
 import { FTP_W, isWorkout, type Workout } from "../../core/workout/workout.ts";
 import { isObject, isRemoved, withTimes } from "./merge.ts";
@@ -61,6 +62,15 @@ export class BrowserStorage implements ProfileStore {
 
   saveTimeOfDay(time: TimeOfDay): void {
     this.saveIn("settings", { timeOfDay: time });
+  }
+
+  loadWeather(): WeatherChoice | undefined {
+    const weather = (this.read().settings as { weather?: unknown } | null | undefined)?.weather;
+    return isWeather(weather) ? weather : undefined;
+  }
+
+  saveWeather(weather: WeatherChoice): void {
+    this.saveIn("settings", { weather });
   }
 
   /** How loud the game is, from 0 to 1. */

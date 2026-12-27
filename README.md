@@ -60,7 +60,7 @@ Some roads have cobbles or gravel. You see and hear them, and they are slower. O
 
 ## Day and night
 
-A whole day passes in an hour of riding, with sunset after about 25 minutes. With “Time of day” in the menu it can also always be day, sunset or night. At dusk the lamps on the bike, in the houses and along the village streets go on.
+A whole day passes in an hour of riding, with sunset after about 25 minutes. With “Time of day” in the menu it can also always be day, sunset or night. At dusk the lamps on the bike, in the houses and along the village streets go on. Showers come and go, with snow high in the mountains. With “Weather” in the menu it can also always be dry, rain or snow.
 
 ## Sound
 

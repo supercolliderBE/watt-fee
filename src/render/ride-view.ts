@@ -3,19 +3,22 @@ import {
   DirectionalLight, Fog, FogExp2, HemisphereLight, Matrix4, PCFShadowMap, PerspectiveCamera, Quaternion, Scene, Vector3, WebGLRenderer,
 } from "three";
 import type { Look } from "../core/profile.ts";
+import { weatherAt, type Weather, type WeatherChoice } from "../core/ride/weather.ts";
 import { sunAt, sunBetween, type Sun, type TimeOfDay } from "../core/ride/day.ts";
 import type { Ride, Rider } from "../core/ride/ride.ts";
 import type { RoadPoint } from "../core/route/route.ts";
 import type { World } from "../world/generate.ts";
-import { daylightAt, type Daylight } from "./daylight.ts";
+import { daylightAt, overcast, type Daylight } from "./daylight.ts";
 import { FarLand } from "./far-land.ts";
 import { FAR_M, landMaterial, Landscape } from "./landscape.ts";
+import { Precipitation } from "./precipitation.ts";
 import { RiderModel } from "./rider-model.ts";
 import { shineStreetLamps } from "./lamps.ts";
 import { LIT } from "./roadside.ts";
 import { grainTexture } from "./shading.ts";
 import { Sky } from "./sky.ts";
 import { SpeedBlur } from "./speed-blur.ts";
+import { OUTSIDE } from "./weathered.ts";
 
 // The world uses east, north and height. In Three.js, x is east, y is up and z is south.
 
@@ -34,6 +37,10 @@ const SHADOW_PIXELS = 4096;
 const MOST_PIXELS = 1.5; // for each point of the screen, in both directions; more costs much and hardly shows
 
 const GLIDE_MS = 5000; // to another time of day
+const WEATHER_S = 7; // for the weather to go from one kind to another
+const SNOWS_BELOW_TREE_LINE_M = 500;
+const EVERYWHERE_M = -1000;
+const RAIN_HAZE = 7; // times more than on a clear day
 const ANCHOR_M = 200;
 const UP = new Vector3(0, 1, 0);
 
@@ -49,6 +56,15 @@ export class RideView {
   /** Shadow pixels are counted from this place. */
   private anchor = new Vector3(Infinity, 0, 0);
   private timeOfDay: TimeOfDay;
+  private weatherChoice: WeatherChoice;
+  private weatherSeed: number;
+  private world: World;
+  private precipitation = new Precipitation();
+  /** Follows the weather slowly, also when the rider chooses another. */
+  private shownWeather: Weather;
+  private snowFromM: number;
+  /** From 0 in a tunnel to 1 outside. */
+  private outside = 1;
   private shownSun: Sun = { up: 0, towards: 0 };
   private glide: { from: Sun; startMs: number } | undefined;
   private camera = new PerspectiveCamera(WIDE, 1, 0.5, VIEW_M);
@@ -61,8 +77,13 @@ export class RideView {
   /** From 0 to 1. It follows the speed slowly, so that the view never jumps. */
   private rush = 0;
 
-  constructor(parent: HTMLElement, ride: Ride, world: World, routeName: string, sprintW: number, look: Look, timeOfDay: TimeOfDay) {
+  constructor(parent: HTMLElement, ride: Ride, world: World, routeName: string, sprintW: number, look: Look, timeOfDay: TimeOfDay, weather: WeatherChoice, weatherSeed: number) {
+    this.weatherSeed = weatherSeed;
     this.timeOfDay = timeOfDay;
+    this.weatherChoice = weather;
+    this.shownWeather = weatherAt(weather, weatherSeed, ride.elapsedS);
+    this.world = world;
+    this.snowFromM = this.snowLineM;
     this.ride = ride;
     parent.append(this.renderer.domElement);
     this.renderer.autoClear = false; // the sky is drawn first, and the world over it
@@ -83,7 +104,7 @@ export class RideView {
     } else this.fog = new Fog(0, 250, VIEW_M); // hides where the made-up land ends
     this.scene.fog = this.fog;
     this.landscape = new Landscape(world, grain, routeName);
-    this.scene.add(this.landscape.group);
+    this.scene.add(this.landscape.group, this.precipitation.group);
     this.riders = ride.riders.map((rider) => ({ rider, model: new RiderModel(sprintW, look), heading: ride.roadAt(rider).heading }));
     this.cameraHeading = this.riders[0]!.heading;
     for (const { model } of this.riders) {
@@ -104,6 +125,23 @@ export class RideView {
   setTimeOfDay(time: TimeOfDay): void {
     this.timeOfDay = time;
     this.glide = { from: this.shownSun, startMs: performance.now() };
+  }
+
+  /** The sky and the road change slowly, as with a real shower. */
+  setWeather(weather: WeatherChoice): void {
+    this.weatherChoice = weather;
+  }
+
+  /** How hard it rains or snows now, from 0 to 1. */
+  get falling(): number {
+    return this.shownWeather.falling;
+  }
+
+  /** Above this height, it snows instead of raining. */
+  private get snowLineM(): number {
+    if (this.weatherChoice === "snow") return EVERYWHERE_M;
+    const { ground } = this.world.land;
+    return ground ? ground.treeLineM - SNOWS_BELOW_TREE_LINE_M : 1e4;
   }
 
   /** Where the sun is now, or on its way to. */
@@ -153,12 +191,18 @@ export class RideView {
     this.camera.updateMatrixWorld();
     this.landscape.update(this.camera, elapsedS);
     const sun = (this.shownSun = this.sunNow);
-    const daylight = daylightAt(sun);
+    const weather = this.changeWeather(elapsedS);
+    const daylight = overcast(daylightAt(sun), weather.clouds);
     LIT.value = daylight.lamps;
     this.landscape.streetLamps.light(daylight.lamps);
     shineStreetLamps(daylight.lamps > 0 ? this.landscape.lampHeads : [], this.camera);
     this.riders[0]!.model.setLamps(daylight.lamps, this.camera.matrixWorldInverse);
     this.lightAround(daylight, { east: here.east + SHADOW_M * 0.6 * lookEast, north: here.north + SHADOW_M * 0.6 * lookNorth, height: here.height });
+    if (this.fog instanceof FogExp2) this.fog.density = CLEAR_AIR * (1 + (RAIN_HAZE - 1) * weather.falling);
+    this.outside += ((this.world.isInTunnel(followed.position.distanceM) ? 0 : 1) - this.outside) * (1 - Math.exp(-elapsedS * 5));
+    const snowPart = Math.min(1, Math.max(0, (here.height - this.snowFromM + 90) / 180));
+    const seen = daylight.haze.clone().lerp(daylight.above, 0.5).multiplyScalar(1.15);
+    this.precipitation.update(this.camera, weather.falling * this.outside, snowPart, seen, this.renderer.domElement.height, elapsedS);
     this.renderer.clear();
     this.sky.draw(this.renderer, this.camera, daylight, (-sun.towards * Math.PI) / 180, elapsedS);
     this.renderer.clearDepth();
@@ -170,6 +214,18 @@ export class RideView {
     this.blur.draw(this.renderer, this.rush);
   }
 
+  private changeWeather(elapsedS: number): Weather {
+    const goal = weatherAt(this.weatherChoice, this.weatherSeed, this.ride.elapsedS);
+    const step = elapsedS / WEATHER_S;
+    const shown = this.shownWeather;
+    for (const name of ["clouds", "falling", "wet", "white"] as const) shown[name] += Math.max(-step, Math.min(step, goal[name] - shown[name]));
+    this.snowFromM += (this.snowLineM - this.snowFromM) * (1 - Math.exp(-elapsedS * 0.7));
+    OUTSIDE.wetness.value = shown.wet;
+    OUTSIDE.whiteness.value = shown.white;
+    OUTSIDE.snowFromM.value = this.snowFromM;
+    return shown;
+  }
+
   /** Gives the world the light of this time of day, and moves the sun or moon along with the rider. */
   private lightAround({ from, light, lightPower, above, below, aroundPower, haze }: Daylight, { east, north, height }: Omit<RoadPoint, "heading" | "gradientPercent">): void {
     const pixelM = (2 * SHADOW_M) / SHADOW_PIXELS;
@@ -179,6 +235,7 @@ export class RideView {
     this.around.groundColor.copy(below);
     this.around.intensity = aroundPower;
     this.fog.color.copy(haze);
+    OUTSIDE.shine.value.copy(haze);
     // It moves in whole shadow pixels, or the shadows' edges would shimmer. They are counted from close by, because the
     // sun turns: from far away, that would shift them a lot.
     const place = new Vector3(east, height, -north);

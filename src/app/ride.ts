@@ -142,7 +142,8 @@ if (route.location) {
 const world = new World(ride.road, route.seed, ground, countryOf(route), route.segments[0]!.surfaces);
 ride.surfaces = world.surfaces;
 const timeOfDay = store.loadTimeOfDay() ?? "changes";
-const view = new RideView(document.body, ride, world, route.name, sprintPower(profile.riderKg, store.loadFtp()), profile.look ?? "neutral", timeOfDay);
+const weather = store.loadWeather() ?? "changes";
+const view = new RideView(document.body, ride, world, route.name, sprintPower(profile.riderKg, store.loadFtp()), profile.look ?? "neutral", timeOfDay, weather, Math.floor(Math.random() * 1000));
 const updateScreen = showRideScreen(document.body, ride, { name: route.name, country: countryOf(route), flag: route.location && flagAt(route.location.latitude, route.location.longitude) }, profile.name);
 const power = new LatestValue();
 const shownPower = new RecentAverage();
@@ -276,7 +277,7 @@ const player = new SoundPlayer(volume, (error) => log.add(`No sound: ${error}`))
 
 let steadyPowerW = store.loadSteadyPower() ?? STEADY_POWER.usual;
 
-const controls = showRideControls(document.body, { rider: riderNow, hillFeel, roadFeel, volume, timeOfDay, steadyPowerW, steadyPower: STEADY_POWER }, {
+const controls = showRideControls(document.body, { rider: riderNow, hillFeel, roadFeel, volume, timeOfDay, weather, steadyPowerW, steadyPower: STEADY_POWER }, {
   connect: bluetoothSetup && sensors && ((kind) => {
     if (kind !== "main") return sensors[kind].connect();
     current = bluetoothSetup;
@@ -331,6 +332,10 @@ const controls = showRideControls(document.body, { rider: riderNow, hillFeel, ro
   setTimeOfDay: (time) => {
     view.setTimeOfDay(time);
     trySaving(() => store.saveTimeOfDay(time));
+  },
+  setWeather: (choice) => {
+    view.setWeather(choice);
+    trySaving(() => store.saveWeather(choice));
   },
   setVolume: (value) => {
     player.setVolume(value);
@@ -556,7 +561,7 @@ const frame = (now: number) => {
   }
   view.draw(ride.isPaused ? 0 : elapsedS);
   const moves = !ride.isPaused && !ride.isFinished;
-  player.update(rideSounds({ speedMps: moves ? rider.speedMps : 0, powerW: rider.powerW, cadenceRpm: rider.cadenceRpm, birds: world.birdsAt(rider.position.distanceM) * birdsAwake(view.sunNow), surface: ride.surfaceAt(rider) }), elapsedS);
+  player.update(rideSounds({ speedMps: moves ? rider.speedMps : 0, powerW: rider.powerW, cadenceRpm: rider.cadenceRpm, birds: world.birdsAt(rider.position.distanceM) * birdsAwake(view.sunNow) * (1 - view.falling), surface: ride.surfaceAt(rider) }), elapsedS);
   updateScreen({ powerW: estimatedW ?? shownPower.get(time), heartRateBpm, isEstimated: estimatedW !== undefined });
   program?.panel.update({ powerW: estimatedW ?? shownPower.get(time), isPaused: ride.isPaused });
   const load = targetW !== undefined ? `holds ${targetW} W for your training program` : !hasHills ? "measures your power. You see the hills, but cannot feel them." : hills.isReleased ? "released, easy pedalling" : `hill on the trainer ${hills.trainerPercent.toFixed(1)} %`;

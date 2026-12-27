@@ -2,27 +2,47 @@
 import { DoubleSide, MeshLambertMaterial, type Texture } from "three";
 import { lampLit } from "./lamps.ts";
 import { extend, SPOTS } from "./shading.ts";
+import { weathered } from "./weathered.ts";
 
 /**
  * The surface of a road: gravel, cobbles, or old tarmac that is different everywhere. Only the small stones come from a repeated picture; the
  * graphics card works out wear, repairs and cracks from the place on the road.
  * The shape needs an attribute `road`: metres to the right of the middle, and metres from the start. And `surface`: how much
  * of it is gravel, and cobbles, and metres along the road again, counted from close by because small stones need exact numbers.
+ * `roofed` is 1 in a tunnel, where it stays dry.
  */
 export function tarmacMaterial(widthM: number, lengthM: number, grain: Texture): MeshLambertMaterial {
-  return lampLit(extend(new MeshLambertMaterial({ side: DoubleSide }), { grain: { value: grain } }, {
-    common: "attribute vec2 road;\nattribute vec3 surface;\nvarying vec2 vRoad;\nvarying vec3 vSurface;",
-    begin_vertex: "vRoad = road;\nvSurface = surface;",
+  return lampLit(weathered(extend(new MeshLambertMaterial({ side: DoubleSide }), { grain: { value: grain } }, {
+    common: "attribute vec2 road;\nattribute vec3 surface;\nattribute float roofed;\nvarying vec2 vRoad;\nvarying vec3 vSurface;\nvarying float vRoofed;",
+    begin_vertex: "vRoad = road;\nvSurface = surface;\nvRoofed = roofed;",
   }, {
     common: SURFACE,
+    emissivemap_fragment: WET,
     map_fragment: `diffuseColor.rgb = surfaceOf(vRoad, vSurface, ${(widthM / 2).toFixed(2)}, ${lengthM.toFixed(1)});`,
-  }));
+  }), WEATHER.replace("HALF", (widthM / 2).toFixed(2))));
 }
+
+/** Wheels keep the middle of the road free of snow. A wet road is darker, and shows the sky in its puddles. */
+const WEATHER = /* glsl */ `
+    snowHere *= (1.0 - vRoofed) * smoothstep(0.72, 1.0, abs(vRoad.x) / HALF + 0.2 * spots(vRoad * vec2(0.9, 0.35)) + 0.12 * spots(vRoad * 2.7));
+`;
+const WET = /* glsl */ `
+  float wetHere = wetness * (1.0 - vRoofed) * (1.0 - 0.8 * vSurface.x) * (1.0 - snowHere);
+  if (wetHere > 0.0) {
+    float puddle = smoothstep(0.25, 0.7, spots(vRoad * vec2(0.55, 0.22) + 11.0) + 0.35 * spots(vRoad * 1.9)) * smoothstep(0.2, 0.9, wetHere);
+    diffuseColor.rgb *= 1.0 - wetHere * (0.42 + 0.2 * puddle);
+    vec3 toEye = normalize(vViewPosition);
+    float low = pow(1.0 - clamp(dot(normalize(vNormal), toEye), 0.0, 1.0), 4.0);
+    totalEmissiveRadiance += wetHere * shine * low * mix(0.32, 0.75, puddle);
+    glossHere = wetHere * mix(0.45, 1.0, puddle);
+  }`;
 
 const SURFACE = /* glsl */ `
 uniform sampler2D grain;
 varying vec2 vRoad;
 varying vec3 vSurface;
+varying float vRoofed;
+float glossHere = 0.0; // how much it mirrors lamps
 
 ${SPOTS}
 // 1 on a thin wandering line, which gets fainter where it is too thin to draw.

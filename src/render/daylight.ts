@@ -26,6 +26,8 @@ export interface Daylight {
   night: number;
   /** From 0 to 1: lamps on bikes and in houses go on at dusk. */
   lamps: number;
+  /** From 0 to 1: how much of the sky is grey. */
+  clouds: number;
 }
 
 /** For heights of the sun in degrees, from low to high. In between, everything is mixed. */
@@ -71,5 +73,21 @@ export function daylightAt({ up, towards }: Sun): Daylight {
     above: color("above"), below: color("below"), aroundPower: number("aroundPower"),
     haze: color("haze"), middle: color("middle"), high: color("high"), glow: color("glow"), glowPower: number("glowPower"), night: number("night"),
     lamps: Math.min(1, Math.max(0, (LAMPS_UP[0] - up) / (LAMPS_UP[0] - LAMPS_UP[1]))),
+    clouds: 0,
+  };
+}
+
+/** The same time of day below grey clouds: less sun, softer light, and no stars. */
+export function overcast(light: Daylight, clouds: number): Daylight {
+  if (clouds <= 0) return light;
+  const mixed = (color: Color, tint: number, part: number) => {
+    const grey = 0.3 * light.haze.r + 0.55 * light.haze.g + 0.15 * light.haze.b;
+    return color.clone().lerp(new Color(0.93, 0.98, 1.06).multiplyScalar(grey).lerp(light.haze, 0.35 + 0.4 * light.night).multiplyScalar(tint), part * clouds);
+  };
+  return {
+    ...light, clouds,
+    lightPower: light.lightPower * (1 - 0.82 * clouds), aroundPower: light.aroundPower * (1 + 0.12 * clouds), glowPower: light.glowPower * (1 - 0.92 * clouds),
+    haze: mixed(light.haze, 0.78, 0.9), middle: mixed(light.middle, 0.66, 0.9), high: mixed(light.high, 0.5, 0.92),
+    night: light.night * (1 - clouds), lamps: Math.max(light.lamps, 0.2 * clouds), // it is dark enough for the first lamps
   };
 }

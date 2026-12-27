@@ -7,6 +7,7 @@ import { HOUSE_SIZES, type Post, type Roadside, type Sign } from "../world/roads
 import { lampLit } from "./lamps.ts";
 import { picture, write } from "./picture.ts";
 import { extend, randomNumbers, SPOTS } from "./shading.ts";
+import { weathered } from "./weathered.ts";
 import { treatModel } from "./treats.ts";
 import { villageShape } from "./village.ts";
 
@@ -19,7 +20,7 @@ const DARK = "#1c2733";
 /** Draws everything people have built beside the road. */
 export class RoadsideModels {
   private walls = builtMaterial();
-  private wood = lampLit(new MeshLambertMaterial());
+  private wood = lampLit(weathered(new MeshLambertMaterial()));
   private roadWidthM: number;
   private routeName: string;
 
@@ -290,7 +291,7 @@ export const LIT: IUniform<number> = { value: 0 };
 
 /** For things with stones, planks or tiles, given by `surface`: metres across and up, and what it is made of. */
 export function builtMaterial(side: Side = FrontSide): MeshLambertMaterial {
-  return lampLit(extend(new MeshLambertMaterial({ vertexColors: true, side }), { lit: LIT }, {
+  return lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true, side }), { lit: LIT }, {
     common: "attribute vec3 surface;\nvarying vec3 vSurface;",
     begin_vertex: "vSurface = surface;",
   }, {
@@ -340,7 +341,7 @@ export function builtMaterial(side: Side = FrontSide): MeshLambertMaterial {
       float turned = dot(toRight, r1);
       vec3 bent = abs(turned) * normal - sign(turned) * (dFdx(relief) * r1 + dFdy(relief) * r2);
       if (dot(bent, bent) > 0.0) normal = normalize(mix(normal, normalize(bent), 0.75));`,
-  }));
+  })));
 }
 
 /** Collects flat surfaces. */

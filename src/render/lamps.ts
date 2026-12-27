@@ -57,8 +57,18 @@ if (lampsOn > 0.0) {
     float end = 1.0 - far / ${(STREET.reachM ** 2).toFixed(1)};
     shine += ${glsl(STREET_COLOR)} * ${STREET.power.toFixed(1)} * streetLamps[i].w * end * end * smoothstep(0.02, 0.55, dot(way, worldUp)) * max(0.0, dot(geometryNormal, way)) / (12.0 + far);
   }
+  MIRRORED
   reflectedLight.directDiffuse += lampsOn * shine * BRDF_Lambert(material.diffuseColor);
 }`;
+
+/** A wet road shows street lamps as long stripes, also from further away than they shine. */
+const MIRRORED = /* glsl */ `
+  if (glossHere > 0.0) for (int i = 0; i < ${STREET.count}; i++) {
+    if (i >= streetCount) break;
+    vec3 way = normalize(streetLamps[i].xyz - geometryPosition);
+    float stripe = pow(max(0.0, dot(geometryNormal, normalize(way + geometryViewDir))), 70.0);
+    reflectedLight.directDiffuse += lampsOn * glossHere * streetLamps[i].w * 0.5 * stripe * ${glsl(STREET_COLOR)};
+  }`;
 
 /** Lets the lamps shine on a Lambert or Phong material. */
 export function lampLit<M extends Material>(material: M): M {
@@ -69,7 +79,7 @@ export function lampLit<M extends Material>(material: M): M {
     Object.assign(shader.uniforms, SHARED);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\nuniform float lampsOn;\nuniform vec3 beamFrom, beamAhead, beamUp, redFrom, worldUp;\nuniform vec4 streetLamps[${STREET.count}];\nuniform int streetCount;\n${BEAM_CODE}`)
-      .replace("#include <lights_fragment_begin>", `#include <lights_fragment_begin>\n${LAMPS}`);
+      .replace("#include <lights_fragment_begin>", `#include <lights_fragment_begin>\n${LAMPS.replace("MIRRORED", shader.fragmentShader.includes("glossHere") ? MIRRORED : "")}`);
   };
   material.customProgramCacheKey = () => `${key} with lamps`;
   return material;

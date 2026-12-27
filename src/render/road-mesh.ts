@@ -120,7 +120,11 @@ export function roadMeshes({ road, land, spans, surfaces: kinds }: World, { from
     geometry.setAttribute("normal", new Float32BufferAttribute(normals, 3));
     geometry.setAttribute("surface", new Float32BufferAttribute(surfaces, 3));
     if (colors.length > 0) geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
-    else geometry.setAttribute("road", new Float32BufferAttribute(places, 2));
+    else {
+      geometry.setAttribute("road", new Float32BufferAttribute(places, 2));
+      const isRoofed = isOn("tunnel");
+      geometry.setAttribute("roofed", new Float32BufferAttribute(Array.from({ length: places.length / 2 }, (_, i) => Number(isRoofed(from + (i >> 1)) || isRoofed(from + (i >> 1) - 1))), 1));
+    }
     geometry.setIndex(indices);
     const mesh = new Mesh(geometry, material as MeshLambertMaterial);
     mesh.position.set(origin.east, origin.height, -origin.north);

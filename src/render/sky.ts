@@ -20,7 +20,8 @@ const POLE = new Vector3(0, 0.8, -0.6);
 export class Sky {
   private scene = new Scene();
   private camera = new PerspectiveCamera(60, 1, 0.1, 20);
-  private clouds = clouds();
+  private puffs = new MeshLambertMaterial({ color: 0xffffff, transparent: true });
+  private clouds = clouds(this.puffs);
   private sun = new DirectionalLight();
   private around = new HemisphereLight();
   private dome = domeMaterial();
@@ -43,6 +44,9 @@ export class Sky {
   /** `turn` is how far the stars went round, in radians. */
   draw(renderer: WebGLRenderer, view: PerspectiveCamera, light: Daylight, turn: number, elapsedS: number): void {
     this.time += elapsedS;
+    // Below a grey sky there are no separate clouds.
+    this.puffs.opacity = 1 - Math.min(1, 1.3 * light.clouds);
+    this.clouds.visible = this.puffs.opacity > 0;
     this.clouds.rotation.y += DRIFT * elapsedS;
     this.sun.position.copy(light.from);
     this.sun.color.copy(light.light);
@@ -55,6 +59,7 @@ export class Sky {
     for (const name of ["haze", "middle", "high", "glow", "sun", "moon"] as const) uniforms[name]!.value.copy(light[name]);
     uniforms.glowPower!.value = light.glowPower;
     uniforms.night!.value = light.night;
+    uniforms.clouds!.value = light.clouds;
     this.stars.visible = light.night > 0.01;
     this.stars.quaternion.setFromAxisAngle(POLE, turn);
     this.stars.updateMatrix();
@@ -83,11 +88,11 @@ function domeMaterial(): ShaderMaterial {
   const color = () => ({ value: new Color() });
   return new ShaderMaterial({
     side: BackSide, depthWrite: false,
-    uniforms: { haze: color(), middle: color(), high: color(), glow: color(), sun: { value: new Vector3() }, moon: { value: new Vector3() }, glowPower: { value: 0 }, night: { value: 0 }, starry: { value: new Matrix3() } },
+    uniforms: { haze: color(), middle: color(), high: color(), glow: color(), sun: { value: new Vector3() }, moon: { value: new Vector3() }, glowPower: { value: 0 }, night: { value: 0 }, clouds: { value: 0 }, starry: { value: new Matrix3() } },
     vertexShader: "varying vec3 vTo; void main() { vTo = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
     fragmentShader: `
       uniform vec3 haze, middle, high, glow, sun, moon;
-      uniform float glowPower, night;
+      uniform float glowPower, night, clouds;
       uniform mat3 starry;
       varying vec3 vTo;
       ${SPOTS}
@@ -103,7 +108,13 @@ function domeMaterial(): ShaderMaterial {
         color = mix(color, glow, 0.8 * low * glowPower * along * along * exp(-up * 7.0));
         float sunDisc = smoothstep(0.99955, 0.99972, dot(to, sun));
         color += vec3(1.0, 0.8, 0.55) * glowPower * (0.35 * pow(towards, 300.0) + 0.25 * pow(towards, 60.0)) * smoothstep(-0.12, 0.02, sun.y);
-        color = mix(color, vec3(1.0, 0.96, 0.86), sunDisc);
+        color = mix(color, vec3(1.0, 0.96, 0.86), sunDisc * (1.0 - smoothstep(0.1, 0.6, clouds)));
+        if (clouds > 0.0) {
+          // Heavy clouds, seen from below: they get smaller towards the horizon.
+          vec2 on = to.xz / (up + 0.16);
+          float heavy = spots(on * 0.9) + 0.55 * spots(on * 2.1 + 7.0) + 0.3 * spots(on * 4.7 + 3.0) + 0.15 * spots(on * 9.9);
+          color *= 1.0 + 0.2 * clouds * heavy * smoothstep(0.02, 0.3, up);
+        }
 
         if (night > 0.0) {
           // The Milky Way, a faint band that turns with the stars.
@@ -218,9 +229,9 @@ function mountains(distance: number, height: number, material: ShaderMaterial, s
 }
 
 /** Each cloud is a row of flattened balls, larger in the middle. */
-function clouds(): Group {
+function clouds(material: MeshLambertMaterial): Group {
   const PUFFS = 7;
-  const puffs = new InstancedMesh(new IcosahedronGeometry(1, 2), new MeshLambertMaterial({ color: 0xffffff }), CLOUDS * PUFFS);
+  const puffs = new InstancedMesh(new IcosahedronGeometry(1, 2), material, CLOUDS * PUFFS);
   const place = new Object3D();
   for (let c = 0; c < CLOUDS; c++) {
     const angle = ((c + 0.7 * varied(c)) / CLOUDS) * 2 * Math.PI;
@@ -236,6 +247,7 @@ function clouds(): Group {
       puffs.setMatrixAt(c * PUFFS + p, place.matrix);
     }
   }
+  puffs.renderOrder = 1; // in front of the stars
   return new Group().add(puffs);
 }
 

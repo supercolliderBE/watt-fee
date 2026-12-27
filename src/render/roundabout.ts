@@ -116,7 +116,10 @@ export function roundaboutMeshes(turn: TurningPlace, edgesFromM: number, kind: S
     geometry.setAttribute("normal", new Float32BufferAttribute(normals, 3));
     geometry.setAttribute("surface", new Float32BufferAttribute(surfaces, 3));
     if (colors.length > 0) geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
-    else geometry.setAttribute("road", new Float32BufferAttribute(places, 2));
+    else {
+      geometry.setAttribute("road", new Float32BufferAttribute(places, 2));
+      geometry.setAttribute("roofed", new Float32BufferAttribute(new Float32Array(places.length / 2), 1));
+    }
     const mesh = new Mesh(geometry, material);
     mesh.position.set(turn.east, turn.height, -turn.north);
     mesh.receiveShadow = true;
