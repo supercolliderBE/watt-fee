@@ -4,6 +4,10 @@ A free, original indoor cycling game: ride through a 3D world, where your power 
 
 Early development. There is a first 3D loop to ride with a trainer, or with a pretend rider, and you can turn your own rides (GPX files) into routes. Imported routes stay in your browser. With “Profiles” in the menu you can take them, your settings and your training programs to another computer in one file. More riders can share a browser, each with their own data. They get the real hills and mountains of the place where you rode. Seventeen famous roads from fifteen countries come with the game. The plan is in [SPEC.md](SPEC.md).
 
+## Play
+
+Open **https://supercolliderbe.github.io/watt-fee/** in Chrome or Edge on a computer. Nothing to install, and no account.
+
 ## Commands
 
 You need [Node.js](https://nodejs.org) 22.18 or newer (even-numbered versions). Run these in the project folder:
@@ -14,6 +18,7 @@ You need [Node.js](https://nodejs.org) 22.18 or newer (even-numbered versions). 
 | `npm test` | Checks the types and runs the tests |
 | `npm run sim` | Starts the simulated trainer in the terminal. Type `q` to stop |
 | `npm run dev` | Starts the pages below. Press Ctrl+C to stop |
+| `npm run build` | Makes the files for the website, in `dist`. GitHub does this after every push |
 
 Pages, to open in Chrome while `npm run dev` runs:
 

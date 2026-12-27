@@ -47,7 +47,7 @@ Status: draft 19.
 **GitHub**
 
 - Use the GitHub connection already set up on the computer. Check that it works first; never ask for a password or token in chat.
-- Create a **private** repository called `watt-fee`. If that name is already used in the account, ask. Ask the owner before making it public or turning on GitHub Pages.
+- Create a **private** repository called `watt-fee`. If that name is already used in the account, ask. Ask the owner before making it public or turning on GitHub Pages. (The owner said yes to both in December 2026, to test with friends.)
 - Make small commits with clear messages, push after every working step, and tag it, for example `step-3`.
 - Never commit secrets, trainer unit or serial numbers, or personal ride data.
 

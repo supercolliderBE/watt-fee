@@ -33,7 +33,7 @@ These are the rules from SPEC.md, which wins if the two differ.
 **GitHub**
 
 - Use the GitHub connection already set up on the computer (`gh`). Check that it works first; never ask for a password or token in chat.
-- The repository is `watt-fee` and **private**. Ask the owner before making it public or turning on GitHub Pages.
+- The repository is `watt-fee`. The owner made it **public** in December 2026, so that friends can test. Every push to `main` puts the game online at https://supercolliderbe.github.io/watt-fee/ if the tests pass (`.github/workflows/publish.yml`), so push only what works.
 - Make small commits with clear messages, push after every working step, and tag it, for example `step-3`.
 - Never commit secrets, trainer unit or serial numbers, or personal ride data.
 
