@@ -56,8 +56,9 @@ export class RideView {
     const here = road.at(followedM);
     const ahead = road.at(followedM + 8);
     // The camera hardly tilts with the road, so that a climb rises in front of the rider.
+    // It looks down enough to keep the rider above the panel at the bottom of the screen.
     this.camera.position.set(behind.east, here.height + 3, -behind.north);
-    this.camera.lookAt(ahead.east, here.height + 1.2 + (ahead.height - here.height) * 0.3, -ahead.north);
+    this.camera.lookAt(ahead.east, here.height + 0.2 + (ahead.height - here.height) * 0.3, -ahead.north);
     this.renderer.render(this.scene, this.camera);
   }
 }

@@ -2,6 +2,7 @@
 import { describe, expect, test } from "vitest";
 import { Ride } from "../src/core/ride/ride.ts";
 import { FIRST_ROUTE } from "../src/core/route/first-route.ts";
+import { Elevation } from "../src/core/route/elevation.ts";
 import { Road } from "../src/core/route/route.ts";
 import { LIMITS } from "../src/core/trainer.ts";
 import { generateWorld, heightAt } from "../src/world/generate.ts";
@@ -38,6 +39,36 @@ describe("the first route", () => {
       const rise = road.at(d + 5).height - road.at(d - 5).height;
       expect(Math.abs(road.at(d).gradientPercent - rise * 10)).toBeLessThan(0.7);
     }
+  });
+});
+
+describe("heights and climbs", () => {
+  const elevation = new Elevation(road);
+
+  test("height gained grows with the road, and carries on over laps", () => {
+    let gainedM = 0;
+    for (const d of everyMetre.slice(1)) {
+      gainedM += Math.max(0, road.at(d).height - road.at(d - 1).height);
+      expect(Math.abs(elevation.gainedM(d) - gainedM)).toBeLessThan(0.5);
+    }
+    expect(elevation.gainedM(0)).toBe(0);
+    expect(elevation.gainedM(road.lengthM)).toBeCloseTo(elevation.climbPerLapM);
+    expect(elevation.gainedM(road.lengthM * 2 + 500)).toBeCloseTo(elevation.climbPerLapM * 2 + elevation.gainedM(500));
+  });
+
+  test("counts down to the highest point during the climb, and only then", () => {
+    const summit = everyMetre.reduce((a, b) => (road.at(b).height > road.at(a).height ? b : a));
+    expect(Math.abs(elevation.toTopM(summit - 500)! - 500)).toBeLessThan(6);
+    expect(Math.abs(elevation.toTopM(road.lengthM + summit - 100)! - 100)).toBeLessThan(6);
+    expect(elevation.toTopM(summit + 50)).toBeUndefined();
+    expect(elevation.toTopM(0)).toBeUndefined();
+  });
+
+  test("a climb over the start line is one climb", () => {
+    const startM = 40;
+    const hill = new Road([[0, 0, 50], [500, 500, 90], [0, 1000, 50], [-500, 500, 10]]);
+    const before = new Elevation(hill).toTopM(hill.lengthM - startM)!;
+    expect(new Elevation(hill).toTopM(hill.lengthM + startM)).toBeCloseTo(before - 2 * startM);
   });
 });
 
@@ -106,5 +137,19 @@ describe("a ride", () => {
     const ride = start();
     ride.advance(10);
     expect(ride.riders[0]!.speedMps).toBeLessThan(1);
+  });
+
+  test("a pause stops the clock and the rider, who then goes on at the same speed", () => {
+    const ride = start(200);
+    const rider = ride.riders[0]!;
+    ride.advance(30);
+    const [elapsedS, riddenM, speedMps] = [ride.elapsedS, rider.riddenM, rider.speedMps];
+    ride.isPaused = true;
+    ride.advance(60);
+    expect([ride.elapsedS, rider.riddenM, rider.speedMps]).toEqual([elapsedS, riddenM, speedMps]);
+    ride.isPaused = false;
+    ride.advance(1);
+    expect(ride.elapsedS).toBeCloseTo(elapsedS + 1);
+    expect(rider.riddenM - riddenM).toBeGreaterThan(speedMps * 0.9);
   });
 });

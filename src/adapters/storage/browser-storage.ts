@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { isProfile, type ProfileStore, type RiderProfile } from "../../core/profile.ts";
+import { cleanName, isProfile, type ProfileStore, type RiderProfile } from "../../core/profile.ts";
 
 const KEY = "watt-fee.data";
 const FORMAT_VERSION = 1;
@@ -14,7 +14,7 @@ export class BrowserStorage implements ProfileStore {
 
   load(): RiderProfile | undefined {
     const { profile } = this.read();
-    return isProfile(profile) ? { riderKg: profile.riderKg, bikeKg: profile.bikeKg } : undefined;
+    return isProfile(profile) ? { name: cleanName(profile.name), riderKg: profile.riderKg, bikeKg: profile.bikeKg } : undefined;
   }
 
   /** Keeps everything it does not know, because a newer version of the app may have saved it. */

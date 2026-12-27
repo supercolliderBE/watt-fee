@@ -4,7 +4,7 @@ import { DISPLAY_NAME } from "../core/name.ts";
 import type { RiderProfile } from "../core/profile.ts";
 import type { LoadControl, LoadEvent } from "../core/load-control.ts";
 import { clamp, LIMITS, type CommandStatus, type HeartRateSensor, type Trainer } from "../core/trainer.ts";
-import { describeConnectError, NO_TRAINER_CHOSEN, reasonOf } from "./connect-error.ts";
+import { describeConnectError, NO_TRAINER_CHOSEN, reasonOf, NO_STRAP_CHOSEN } from "./connect-error.ts";
 import { keepScreenOn } from "./keep-screen-on.ts";
 import { showProfileForm } from "./profile-form.ts";
 import { SessionLog } from "./session-log.ts";
@@ -154,7 +154,7 @@ export function showTrainerPage(
   connectOnClick(connect, trainer,
     NO_TRAINER_CHOSEN);
   connectOnClick(connectStrap, strap,
-    "No strap was chosen. If yours was not listed, wear it with damp contacts, and check that no other app or watch is using it.");
+    NO_STRAP_CHOSEN);
   disconnectStrap.addEventListener("click", () => strap.disconnect());
   source.addEventListener("change", () => {
     trainer.cadenceSource = source.value as ShownTrainer["cadenceSource"];

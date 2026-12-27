@@ -28,6 +28,8 @@ export class Ride {
   readonly road: Road;
   readonly riders: readonly Rider[];
   elapsedS = 0;
+  /** While paused, time and riders stand still. Everyone goes on at the speed they had. */
+  isPaused = false;
   private motions: Motion[];
   private leftOverS = 0;
 
@@ -51,6 +53,7 @@ export class Ride {
 
   /** Moves on by the time that really passed, in equal small steps. */
   advance(elapsedS: number): void {
+    if (this.isPaused) return;
     this.leftOverS += elapsedS;
     while (this.leftOverS >= STEP_S) {
       this.leftOverS -= STEP_S;

@@ -46,3 +46,16 @@ test("remembers how strong hills feel, beside the profile", () => {
     expect(new BrowserStorage(fakeStorage(bad)).loadHillFeel(), bad).toBeUndefined();
   }
 });
+
+test("remembers the rider's name, which can be removed again and never blocks a ride", () => {
+  const storage = fakeStorage();
+  const store = new BrowserStorage(storage);
+  store.save({ name: "Sam", riderKg: 70, bikeKg: 8 });
+  expect(store.load()?.name).toBe("Sam");
+  store.save({ name: undefined, riderKg: 70, bikeKg: 8 });
+  expect(store.load()?.name).toBeUndefined();
+  for (const bad of ["5", "null", '"  "']) {
+    const saved = `{"profile":{"name":${bad},"riderKg":70,"bikeKg":8}}`;
+    expect(new BrowserStorage(fakeStorage(saved)).load(), bad).toEqual({ riderKg: 70, bikeKg: 8 });
+  }
+});
