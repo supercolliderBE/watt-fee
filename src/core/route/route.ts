@@ -163,8 +163,12 @@ function shareHeights(places: number[][], headings: number[], heights: number[])
     const nearest = earlier.reduce((a, b) => (away(b) < away(a) ? b : a));
     const along = (east! - places[nearest]![0]!) * Math.cos(headings[nearest]!) + (north! - places[nearest]![1]!) * Math.sin(headings[nearest]!);
     const next = Math.max(0, nearest + Math.sign(along));
-    heights[i] = heights[nearest]! + (heights[next]! - heights[nearest]!) * Math.min(1, Math.abs(along) / SPACING_M);
-    return true;
+    const there = heights[nearest]! + (heights[next]! - heights[nearest]!) * Math.min(1, Math.abs(along) / SPACING_M);
+    // The two sides of a tight hairpin come apart while they climb. That goes gradually, or the road would have a step.
+    const part = Math.min(1, 2 - Math.abs(there - heights[i]!));
+    if (part <= 0) return false;
+    heights[i] = heights[i]! + (there - heights[i]!) * part;
+    return part === 1;
   });
 }
 

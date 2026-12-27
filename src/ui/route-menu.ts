@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { RouteCollection, RouteSummary } from "../core/route/collection.ts";
 import { Elevation } from "../core/route/elevation.ts";
 import { Road, type Route } from "../core/route/route.ts";
 import { cleanRouteName, LONGEST_ROUTE_NAME, RouteProblem } from "../core/route/track.ts";
 import { reasonOf } from "./connect-error.ts";
-import { profileLine } from "./ride-screen.ts";
+import { heightsAlong, profileLine } from "./ride-screen.ts";
 
 interface Actions {
   /** Makes a route of a ride file. Saves nothing yet. */
@@ -13,17 +14,19 @@ interface Actions {
   /** Where the route starts. Unknown if its location was not kept. */
   countryOf(route: Route): string | undefined;
   /** Starts the page again with this route. */
-  ride(route: Route): void;
+  ride(route: { id: string }): void;
   /** Whether that would end a ride or a connection. */
   isBusy(): boolean;
 }
 
 const UNKNOWN = "Country unknown";
 
+const byName = (a: Route, b: Route) => a.name.localeCompare(b.name, "en", { numeric: true });
+
 /** Puts routes in groups. Countries and the routes in them go by name, and routes without one come last. */
 export function groupRoutes(routes: Route[], groupOf: (route: Route) => string): [name: string, routes: Route[]][] {
   const groups = new Map<string, Route[]>();
-  for (const route of routes.toSorted((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }))) {
+  for (const route of routes.toSorted(byName)) {
     const name = groupOf(route);
     groups.set(name, [...(groups.get(name) ?? []), route]);
   }
@@ -31,10 +34,10 @@ export function groupRoutes(routes: Route[], groupOf: (route: Route) => string):
 }
 
 /**
- * Lets the rider choose a route, or make one of a ride they did. `own` are the routes that they made. The first of `builtIn` is used when theirs is gone.
+ * Lets the rider choose a route from a country or from a collection, or make one of a ride they did. `own` are the routes that they made. The first of `builtIn` is used when theirs is gone.
  * Returns a function that goes back to the list of all routes.
  */
-export function showRouteMenu(panel: HTMLElement, builtIn: Route[], own: Route[], current: Route, actions: Actions): () => void {
+export function showRouteMenu(panel: HTMLElement, builtIn: Route[], own: Route[], collections: RouteCollection[], current: Route, actions: Actions): () => void {
   const body = document.createElement("div");
   panel.append(body);
   const picker = document.createElement("input");
@@ -42,11 +45,89 @@ export function showRouteMenu(panel: HTMLElement, builtIn: Route[], own: Route[]
 
   const groupOf = (route: Route) => actions.countryOf(route) ?? UNKNOWN;
 
-  const noteOn = (route: Route) => [own.includes(route) ? "yours" : "", route.id === current.id ? "You are here" : ""].filter(Boolean).join(" · ");
+  /** The country is only said where the list does not. */
+  const noteOn = (route: Route) => [own.includes(route) ? groupOf(route) : "", hereNote(route)].filter(Boolean).join(" · ");
+  const hereNote = ({ id }: { id: string }) => (id === current.id ? "You are here" : "");
 
-  /** Shows all routes by country. The country of `shown` is open. */
-  const showList = (message = "", shown = current) => {
+  const showTabs = (chosen: "Countries" | "Collections" | "My routes") => {
     body.replaceChildren();
+    const tabs = add(body, "div", "", "tabs");
+    const all = [["Countries", () => showCountries()], ["Collections", () => showCollections()], ["My routes", () => showOwn()]] as const;
+    for (const [name, show] of all.slice(0, own.length > 0 ? 3 : 2)) {
+      const tab = add(tabs, "button", name);
+      tab.setAttribute("aria-pressed", String(name === chosen));
+      tab.addEventListener("click", show);
+    }
+  };
+
+  /** A name that folds open to show its routes. These are drawn only then: drawing the hills of very many routes takes time. */
+  const addGroup = <T extends { id: string }>(name: string, about: string, routes: T[], isOpen: boolean, describeIn: (item: HTMLElement, route: T) => void, choose: (route: T) => void) => {
+    const group = add(body, "details", "", "group") as HTMLDetailsElement;
+    add(group, "summary", `${name} (${routes.length})`);
+    const list = add(group, "div", "", "stack");
+    group.addEventListener("toggle", () => {
+      if (!group.open || list.childElementCount > 0) return;
+      if (about) add(list, "p", about);
+      for (const route of routes) {
+        const item = add(list, "button", "", "choice");
+        item.setAttribute("aria-current", String(route.id === current.id));
+        describeIn(item, route);
+        item.addEventListener("click", () => choose(route));
+      }
+    });
+    group.open = isOpen;
+  };
+
+  /** Shows the collections. All are closed, unless the rider comes back from `shown`. */
+  const showCollections = (shown?: RouteSummary) => {
+    showTabs("Collections");
+    for (const { name, about, routes } of collections) {
+      addGroup(name, about, routes, shown !== undefined && routes.includes(shown), (item, route) => describe(item, route, hereNote(route)), showSummary);
+    }
+  };
+
+  const showSummary = (route: RouteSummary) => {
+    body.replaceChildren();
+    describe(add(body, "div", "", "choice"), route, hereNote(route));
+    add(addRideButton(route), "button", "Back to the collection").addEventListener("click", () => showCollections(route));
+  };
+
+  /** Adds the place for the buttons of a route, with the first of them unless the rider is on it already. */
+  const addRideButton = (route: { id: string }): HTMLElement => {
+    const isCurrent = route.id === current.id;
+    if (!isCurrent && actions.isBusy()) add(body, "p", "Changing the route ends this ride, and you will have to connect your sensors again.");
+    const buttons = add(body, "div", "", "stack");
+    if (!isCurrent) add(buttons, "button", "Ride this route", "primary").addEventListener("click", () => actions.ride(route));
+    return buttons;
+  };
+
+  /** Shows the routes that come with the game. All countries are closed, unless the rider comes back from `shown`. */
+  const showCountries = (shown?: Route) => {
+    showTabs("Countries");
+    addUpload();
+    for (const [name, routes] of groupRoutes(builtIn, groupOf)) {
+      addGroup(name, "", routes, shown !== undefined && routes.includes(shown), (item, route) => describeRoute(item, route, noteOn(route)), showRoute);
+    }
+  };
+
+  /** Shows what the rider made. */
+  const showOwn = (message = "") => {
+    if (own.length === 0) return showCountries();
+    showTabs("My routes");
+    addUpload(message);
+    if (own.some((route) => !route.location)) add(body, "p", `“${UNKNOWN}” means that no location was saved. Import the ride again to get its country and its real hills.`);
+    const list = add(body, "div", "", "stack");
+    for (const route of own.toSorted(byName)) {
+      const item = add(list, "button", "", "choice");
+      item.setAttribute("aria-current", String(route.id === current.id));
+      describeRoute(item, route, noteOn(route));
+      item.addEventListener("click", () => showRoute(route));
+    }
+  };
+
+  const showWith = (route: Route) => (own.includes(route) ? showOwn() : showCountries(route));
+
+  const addUpload = (message = "") => {
     const text = add(body, "p", message, "message");
     // Everything about adding a ride belongs together.
     const upload = add(body, "section", "", "upload");
@@ -77,34 +158,14 @@ export function showRouteMenu(panel: HTMLElement, builtIn: Route[], own: Route[]
     const places = add(help, "ul");
     add(places, "li", "Strava: open your ride on the website, click the three dots, then Export GPX.");
     add(places, "li", "Garmin Connect: open the activity on the website, click the gear, then Export to GPX.");
-    for (const [name, routes] of groupRoutes([...own, ...builtIn], groupOf)) {
-      const group = add(body, "details", "", "country") as HTMLDetailsElement;
-      add(group, "summary", `${name} (${routes.length})`);
-      const list = add(group, "div", "", "stack");
-      // Only when it opens: drawing the hills of very many routes takes time.
-      group.addEventListener("toggle", () => {
-        if (!group.open || list.childElementCount > 0) return;
-        if (name === UNKNOWN) add(list, "p", "These have no saved location. Import the ride again to get its country and its real hills.");
-        for (const route of routes) {
-          const item = add(list, "button", "", "choice");
-          item.setAttribute("aria-current", String(route.id === current.id));
-          describe(item, route, noteOn(route));
-          item.addEventListener("click", () => showRoute(route));
-        }
-      });
-      group.open = routes.includes(shown);
-    }
   };
 
   const showRoute = (route: Route) => {
     body.replaceChildren();
-    const isCurrent = route.id === current.id;
-    describe(add(body, "div", "", "choice"), route, noteOn(route));
-    if (!isCurrent && actions.isBusy()) add(body, "p", "Changing the route ends this ride, and you will have to connect your sensors again.");
-    const buttons = add(body, "div", "", "stack");
-    if (!isCurrent) add(buttons, "button", "Ride this route", "primary").addEventListener("click", () => actions.ride(route));
+    describeRoute(add(body, "div", "", "choice"), route, noteOn(route));
+    const buttons = addRideButton(route);
     if (own.includes(route)) add(buttons, "button", "Delete this route").addEventListener("click", () => showDelete(route));
-    add(buttons, "button", "All routes").addEventListener("click", () => showList("", route));
+    add(buttons, "button", "All routes").addEventListener("click", () => showWith(route));
   };
 
   const showDelete = (route: Route) => {
@@ -117,8 +178,8 @@ export function showRouteMenu(panel: HTMLElement, builtIn: Route[], own: Route[]
       actions.remove(route).then(() => {
         if (isCurrent) return actions.ride(builtIn[0]!);
         own.splice(own.indexOf(route), 1);
-        showList();
-      }, (error: unknown) => showList(`The route could not be deleted: ${reasonOf(error)}`));
+        showOwn();
+      }, (error: unknown) => showOwn(`The route could not be deleted: ${reasonOf(error)}`));
     });
     add(buttons, "button", "No, keep it").addEventListener("click", () => showRoute(route));
   };
@@ -126,7 +187,7 @@ export function showRouteMenu(panel: HTMLElement, builtIn: Route[], own: Route[]
   const showImport = ({ route, hasHeights }: { route: Route; hasHeights: boolean }) => {
     body.replaceChildren();
     const card = add(body, "div", "", "choice");
-    describe(card, route, actions.countryOf(route) ?? "");
+    describeRoute(card, route, actions.countryOf(route) ?? "");
     card.querySelector("b")!.remove();
     const label = add(body, "label", "Name of the route", "name");
     const name = add(label, "input") as HTMLInputElement;
@@ -146,23 +207,28 @@ export function showRouteMenu(panel: HTMLElement, builtIn: Route[], own: Route[]
       }, (error: unknown) => (problem.textContent = `The route could not be saved: ${reasonOf(error)}`));
     };
     add(buttons, "button", "Save and ride", "primary").addEventListener("click", () => save(actions.ride));
-    add(buttons, "button", "Save for later").addEventListener("click", () => save((saved) => showList("", saved)));
-    add(buttons, "button", "Cancel").addEventListener("click", () => showList());
+    add(buttons, "button", "Save for later").addEventListener("click", () => save(() => showOwn()));
+    add(buttons, "button", "Cancel").addEventListener("click", () => showOwn());
   };
 
-  showList();
-  return () => showList();
+  showCountries();
+  return () => showCountries();
+}
+
+function describeRoute(parent: HTMLElement, { id, name, location, segments }: Route, note: string): void {
+  const segment = segments[0]!;
+  const road = new Road(segment.points, segment.isLoop);
+  const kind = [segment.isLoop ? "loop" : "one way", location ? "real hills" : "", note].filter(Boolean).join(" · ");
+  describe(parent, { id, name, lengthM: road.lengthM, climbM: new Elevation(road).climbPerLapM, heights: heightsAlong(road) }, kind);
 }
 
 /** Name, length, climbing and the shape of the hills. */
-function describe(parent: HTMLElement, route: Route, note: string): void {
-  const segment = route.segments[0]!;
-  const road = new Road(segment.points, segment.isLoop);
-  add(parent, "b", route.name);
-  const facts = [`${(road.lengthM / 1000).toFixed(1)} km`, `${Math.round(new Elevation(road).climbPerLapM)} m climbing`, segment.isLoop ? "loop" : "one way", route.location ? "real hills" : "", note];
+function describe(parent: HTMLElement, { name, lengthM, climbM, heights }: RouteSummary, note: string): void {
+  add(parent, "b", name);
+  const facts = [`${(lengthM / 1000).toFixed(1)} km`, `${Math.round(climbM)} m climbing`, note];
   add(parent, "span", facts.filter(Boolean).join(" · "));
   const drawing = add(parent, "div");
-  drawing.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="${profileLine(road)}" /></svg>`;
+  drawing.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="${profileLine(heights)}" /></svg>`;
 }
 
 function add(parent: HTMLElement, tag: string, text = "", className = ""): HTMLElement {

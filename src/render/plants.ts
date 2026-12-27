@@ -121,14 +121,14 @@ class Shape {
    * A part of a crown: a dark inside, covered by twigs that lie over each other like tiles.
    * Light and colour follow the whole crown (`crown` is its middle), so that its parts grow together.
    */
-  leaves(middle: Vector3, radius: Vector3, crown: Vector3, twigs: number, twigSize: number, dark: Color, light: Color, random: () => number): void {
+  leaves(middle: Vector3, radius: Vector3, crown: Vector3, twigs: number, twigSize: number, dark: Color, light: Color, random: () => number, isRound = true): void {
     const [from, to] = LEAFY;
     const inside = dark.clone().multiplyScalar(twigs > 0 ? 0.75 : 1.15);
-    const ball = new IcosahedronGeometry(1, 1).getAttribute("position");
+    const ball = new IcosahedronGeometry(1, isRound ? 1 : 0).getAttribute("position"); // forests have thousands of these
     const softened = (out: Vector3, place: Vector3) => out.clone().multiplyScalar(0.7).add(place.clone().sub(crown).normalize()).normalize();
     for (let i = 0; i < ball.count; i++) {
       const out = new Vector3().fromBufferAttribute(ball, i).normalize();
-      const place = out.clone().multiply(radius).multiplyScalar(twigs > 0 ? 0.66 : 1.05).add(middle);
+      const place = out.clone().multiply(radius).multiplyScalar(twigs > 0 ? 0.66 : isRound ? 1.05 : 1.14).add(middle);
       this.corner(place, softened(out, place), twigs > 0 ? inside : dark.clone().lerp(light, 0.4 + 0.35 * out.y));
     }
     for (let i = 0; i < twigs; i++) {
@@ -202,7 +202,7 @@ function randomDirection(random: () => number): Vector3 {
 }
 
 /** A tree of one kind. `detail` is 2 from close by, 1 for further away and 0 for the horizon. */
-export function treeShape(kind: TreeKind, detail: 0 | 1 | 2, seed: number): BufferGeometry {
+export function treeShape(kind: TreeKind, detail: 0 | 1 | 2, seed: number, isRound = detail === 2): BufferGeometry {
   const random = randomNumbers(seed);
   const shape = new Shape();
   /** Further away, fewer but larger twigs cover the same crown. */
@@ -232,7 +232,7 @@ export function treeShape(kind: TreeKind, detail: 0 | 1 | 2, seed: number): Buff
       const reach = 0.15 * (1 - ((i / 7) ** 2) * 0.85);
       const end = at(Math.cos(angle) * reach, up + 0.03, Math.sin(angle) * reach);
       if (detail > 0) shape.stick(at(0.01, up - 0.03, 0), end, 0.007, 0.003, new Color(0x8a5a3c));
-      shape.leaves(end, at(0.115, 0.055, 0.115).multiplyScalar(0.8 + 0.4 * random()), at(0, 0.62, 0), twigs(34), twigSize(0.045), dark, light, random);
+      shape.leaves(end, at(0.115, 0.055, 0.115).multiplyScalar(0.8 + 0.4 * random()), at(0, 0.62, 0), twigs(34), twigSize(0.045), dark, light, random, isRound);
     }
   } else {
     const isOak = kind === "oak";
@@ -248,7 +248,7 @@ export function treeShape(kind: TreeKind, detail: 0 | 1 | 2, seed: number): Buff
       const middle = at(Math.cos(angle) * reach, crownY + up, Math.sin(angle) * reach);
       if (detail === 2) shape.stick(at(0.005, crownY - 0.17 + (isOak ? 0 : up * 0.7), 0), middle, isOak ? 0.018 : 0.008, 0.004, bark);
       const size = (isOak ? 0.155 : 0.085) * (0.85 + 0.35 * random());
-      shape.leaves(middle, at(size, size * (isOak ? 0.82 : 1.15), size), at(0, crownY - 0.05, 0), twigs(isOak ? 56 : 38), twigSize(isOak ? 0.062 : 0.045), dark, light, random);
+      shape.leaves(middle, at(size, size * (isOak ? 0.82 : 1.15), size), at(0, crownY - 0.05, 0), twigs(isOak ? 56 : 38), twigSize(isOak ? 0.062 : 0.045), dark, light, random, isRound);
     }
   }
   return shape.build();

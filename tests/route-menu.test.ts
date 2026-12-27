@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect, test } from "vitest";
 import { countryAt, flagAt } from "../src/adapters/places/country.ts";
+import { COLLECTIONS, loadFromCollection } from "../src/app/collections.ts";
 import { FAMOUS_ROUTES } from "../src/app/famous-routes.ts";
 import { FIRST_ROUTE } from "./first-route.ts";
 import { Road } from "../src/core/route/route.ts";
@@ -59,4 +60,28 @@ test.each(FAMOUS_ROUTES)("$name is as long and high as the real road", ({ name, 
   expect(Math.abs(road.lengthM / 1000 - km)).toBeLessThan(0.5 + km * 0.03);
   expect(Math.abs(Math.max(...road.samples.map(({ height }) => height)) - topM)).toBeLessThan(6);
   expect(Math.max(...road.samples.map(({ gradientPercent }) => Math.abs(gradientPercent)))).toBeLessThan(name === "Bealach na Bà" ? 21 : 15);
+});
+
+// The published lengths, as the stages were raced.
+const TOUR_2026 = [19.6, 168.5, 195.9, 181.9, 158.3, 186.2, 175.1, 180.4, 154.6, 166.6, 161.3, 179.1, 205.8, 155.3, 183.9, 26, 174.7, 185.2, 127.9, 170.9, 88.7];
+
+test("the Tour de France 2026 has all its stages, in their order", () => {
+  const { name, routes } = COLLECTIONS[0]!;
+  expect(name).toBe("Tour de France 2026");
+  expect(routes.map((route) => Number(/^Stage (\d+): /.exec(route.name)?.[1]))).toEqual(TOUR_2026.map((_, i) => i + 1));
+});
+
+test.each(TOUR_2026.map((km, i) => ({ stage: i + 1, km })))("stage $stage is about as long as the real one, and can be ridden", async ({ stage, km }) => {
+  const summary = COLLECTIONS[0]!.routes[stage - 1]!;
+  const route = (await loadFromCollection(summary.id))!;
+  expect(route.name).toBe(summary.name);
+  const road = new Road(route.segments[0]!.points, route.segments[0]!.isLoop);
+  expect(Math.abs(road.lengthM - summary.lengthM)).toBeLessThan(1);
+  expect(Math.abs(road.lengthM / 1000 / km - 1)).toBeLessThan(0.08);
+  expect(road.samples.reduce((most, { gradientPercent }) => Math.max(most, Math.abs(gradientPercent)), 0)).toBeLessThan(18);
+});
+
+test("only routes of a collection are loaded from it", async () => {
+  expect(await loadFromCollection(undefined)).toBeUndefined();
+  expect(await loadFromCollection("famous-ventoux")).toBeUndefined();
 });

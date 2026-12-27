@@ -85,29 +85,33 @@ body {
 .harder button:hover { background: rgb(255 255 255 / 12%); }
 .intensity { min-width: 6.5vh; text-align: center; font-size: 1.9vh; font-weight: 600; }
 
-/* The road ahead, at the bottom */
-.route { left: 50%; bottom: var(--gap); transform: translateX(-50%); width: min(62vw, 120vh); padding: 0.9vh 2vh; }
-.title { display: flex; justify-content: center; gap: 1.2vh; margin-bottom: 0.5vh; font-size: 2vh; line-height: 1.3; white-space: nowrap; }
+/* The road ahead: over the whole width, without a panel, so that the world shows through it */
+.route { position: fixed; inset: auto 0 0; padding-top: 5vh; background: linear-gradient(rgb(10 16 28 / 0%), rgb(10 16 28 / 50%)); text-shadow: 0 1px 4px rgb(0 0 0 / 75%); pointer-events: none; }
+/* Beside the gradient, and not over the rider's wheel */
+.title { display: flex; gap: 1.2vh; max-width: 42vw; padding: 0 0 1.2vh 20vh; font-size: 1.9vh; line-height: 1.3; white-space: nowrap; opacity: 0.85; }
 .name-of-route { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .country-of-route { color: var(--soft); }
 .country-of-route::before { content: "·"; margin-right: 1.2vh; }
-.strip { display: flex; align-items: center; gap: 2vh; }
-.gradient { width: 17vh; }
-.climb { width: 13vh; }
+.strip { position: relative; }
+.gradient, .climb { position: absolute; bottom: 100%; }
+.gradient { left: 2vh; }
+.climb { right: 2vh; text-align: right; }
 .gradient .value { font-size: 5vh; line-height: 1.15; }
 .gradient .unit { font-size: 2.4vh; }
 .label { font-size: 1.8vh; }
+.route .unit, .route .label { color: #dbe3ee; }
 .climb .value, .details .value { font-size: 3.6vh; line-height: 1.1; }
 .climb .unit, .details .unit { font-size: 1.9vh; }
-.details { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; padding-bottom: 0.9vh; margin-bottom: 0.9vh; border-bottom: 1px solid var(--line); }
-.profile { position: relative; flex: 1; height: 5.5vh; margin-bottom: 2.4vh; }
-.distance { position: absolute; top: 100%; padding-top: 0.5vh; transform: translateX(-50%); font-size: 1.9vh; line-height: 1; color: var(--soft); white-space: nowrap; }
-/* A line up through the graph, at each distance */
-.distance::before { content: ""; position: absolute; left: 50%; bottom: 100%; height: 5.5vh; border-left: 1px solid var(--line); }
+.details { display: flex; justify-content: center; gap: 5vh; padding-bottom: 1vh; }
+.profile { position: relative; height: 9vh; }
+.distance { position: absolute; bottom: 0.7vh; transform: translateX(-50%); font-size: 1.8vh; line-height: 1; color: #dbe3ee; white-space: nowrap; }
+/* The first and last do not fit in the middle of their place */
+.distance:first-of-type { transform: translateX(1vh); }
+.distance:last-of-type { transform: translateX(calc(-100% - 1vh)); }
 .profile svg { display: block; width: 100%; height: 100%; }
 .profile .ahead { fill: url(#ahead-shade); }
 .profile .ridden { fill: url(#ridden-shade); }
-.profile .mark { position: absolute; top: 0; bottom: 0; width: 0.5vh; margin-left: -0.25vh; border-radius: 1vh; background: #fff; box-shadow: 0 0 1vh rgb(255 255 255 / 80%); }
+.profile .mark { position: absolute; top: 0; bottom: 0; width: 0.4vh; margin-left: -0.2vh; border-radius: 1vh; background: rgb(255 255 255 / 85%); box-shadow: 0 0 1vh rgb(255 255 255 / 60%); }
 
 /* The buttons */
 .controls { position: fixed; top: var(--gap); right: var(--gap); width: 19rem; font-size: 0.95rem; }
@@ -139,6 +143,10 @@ div.choice { margin-top: 0.8rem; }
 #credits a { color: inherit; }
 #credits ul { padding-left: 1.1rem; }
 .loading { position: fixed; inset: 0; display: grid; place-content: center; margin: 0; background: #d3e2ea; color: #22334d; font: 600 1.4rem system-ui, sans-serif; }
+/* Ways to look for a route */
+.tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.3rem; margin-top: 0.8rem; padding: 0.3rem; border-radius: 0.8rem; background: rgb(0 0 0 / 25%); }
+.tabs button { padding: 0.45rem 0.2rem; font-size: 0.9rem; white-space: nowrap; border-color: transparent; background: none; box-shadow: none; color: var(--soft); }
+.tabs [aria-pressed="true"] { background: var(--button); box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%), 0 2px 5px rgb(0 0 0 / 35%); color: var(--text); }
 /* A ride of your own, with all there is to know about it */
 .upload { display: grid; margin-top: 0.8rem; padding: 0.7rem; border: 1px solid var(--line); border-radius: 0.8rem; background: rgb(255 255 255 / 6%); font-size: 0.85rem; }
 .upload .primary { font-size: 0.95rem; }
@@ -146,11 +154,13 @@ div.choice { margin-top: 0.8rem; }
 #routes .privacy, #workouts .privacy { font-size: 0.85rem; color: var(--soft); }
 #routes .message, #workouts .message { color: var(--power); }
 #routes .message:empty, #workouts .message:empty { display: none; }
-.country > summary { font-weight: 600; }
-.country p { margin: 0; font-size: 0.85rem; }
+.group > summary { font-weight: 600; }
+.group p { margin: 0; font-size: 0.85rem; }
 .name { display: grid; gap: 0.3rem; margin-top: 0.7rem; }
 .name input { padding: 0.4rem 0.6rem; border: 1px solid var(--line); border-radius: 0.5rem; background: rgb(255 255 255 / 10%); color: var(--text); font: inherit; }
 .heading { display: flex; align-items: center; gap: 0.8rem; }
+/* Only for finding problems while the game is being made */
+#save-log { background: linear-gradient(180deg, #ffb35c, #f0801a); border-color: transparent; color: #2a1400; }
 button.primary { background: var(--green); border-color: transparent; color: #0b1a14; }
 .stack { display: grid; gap: 0.5rem; margin-top: 0.8rem; }
 .device { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; color: var(--soft); }

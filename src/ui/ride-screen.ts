@@ -30,7 +30,7 @@ export function showRideScreen(root: HTMLElement, ride: Ride, route: { name: str
   const time = addNumber(progress, "");
   const note = addPart(top, "note");
 
-  const bottom = addPart(root, "card route");
+  const bottom = addPart(root, "route");
   const title = addPart(bottom, "title");
   addPart(title, "name-of-route", "b").textContent = route.name;
   if (route.country) addPart(title, "country-of-route", "span").textContent = [route.flag, route.country].filter(Boolean).join(" ");
@@ -122,28 +122,30 @@ export function distanceMarks(lengthM: number): { at: number; text: string }[] {
 
 const MOST_CORNERS = 500; // more could not be seen
 
-/** The heights of a road as the corners of a shape, 100 wide and 100 high. */
-export function profileLine(road: Road): string {
-  const heights = road.samples.map(({ height }) => height);
+/** The heights along a road, enough to draw them. */
+export function heightsAlong(road: Road): number[] {
+  const corners = Math.min(MOST_CORNERS, road.samples.length);
+  return Array.from({ length: corners + 1 }, (_, i) => road.at((i / corners) * road.lengthM).height);
+}
+
+/** Heights as the corners of a shape, 100 wide and 100 high. */
+export function profileLine(heights: number[]): string {
   const lowest = heights.reduce((a, b) => Math.min(a, b));
   const highest = heights.reduce((a, b) => Math.max(a, b));
-  const corners = Math.min(MOST_CORNERS, heights.length);
   // From 5 to 90 of 100, so that the lowest road is still visible. A road with hardly any hills looks like one.
-  const line = Array.from({ length: corners + 1 }, (_, i) => {
-    const { height } = road.at((i / corners) * road.lengthM);
-    return `${((i / corners) * 100).toFixed(2)},${(95 - ((height - lowest) / Math.max(20, highest - lowest)) * 85).toFixed(2)}`;
-  });
+  const line = heights.map((height, i) =>
+    `${((i / (heights.length - 1)) * 100).toFixed(2)},${(95 - ((height - lowest) / Math.max(20, highest - lowest)) * 85).toFixed(2)}`);
   return `0,100 ${line.join(" ")} 100,100`;
 }
 
 /** Draws the heights of the road, with distances below. Returns a function that moves the rider's mark, from 0 to 1. */
 function drawProfile(parent: HTMLElement, road: Road): (part: number) => void {
   const { lengthM } = road;
-  const points = profileLine(road);
+  const points = profileLine(heightsAlong(road));
   parent.innerHTML = `
     <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-      <linearGradient id="ahead-shade" x2="0" y2="1"><stop offset="0" stop-color="#dfe8f5" stop-opacity="0.75" /><stop offset="1" stop-color="#8fa3bf" stop-opacity="0.25" /></linearGradient>
-      <linearGradient id="ridden-shade" x2="0" y2="1"><stop offset="0" stop-color="#7dffc4" /><stop offset="1" stop-color="#1c9c68" /></linearGradient>
+      <linearGradient id="ahead-shade" x2="0" y2="1"><stop offset="0" stop-color="#f2f6fc" stop-opacity="0.5" /><stop offset="1" stop-color="#dfe8f5" stop-opacity="0.12" /></linearGradient>
+      <linearGradient id="ridden-shade" x2="0" y2="1"><stop offset="0" stop-color="#7dffc4" stop-opacity="0.75" /><stop offset="1" stop-color="#3ddc97" stop-opacity="0.2" /></linearGradient>
       <clipPath id="ridden-part"><rect width="0" height="100" /></clipPath>
       <polygon points="${points}" class="ahead" />
       <polygon points="${points}" class="ridden" clip-path="url(#ridden-part)" />

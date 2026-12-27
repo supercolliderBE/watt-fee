@@ -19,6 +19,7 @@ import { holesFor, stoneworks, wayMaterial, wayMeshes, type Hole } from "./ways.
 
 const NEAR_M = 130; // trees closer than this have all their twigs
 const MIDDLE_M = 400; // and further away than this, they are very simple
+const ROUND_SHADOW_M = 60; // closer by, shadows of trees are as round as the trees
 const SHADOW_M = 280; // nothing further away can cast a shadow that is drawn
 const GRASS_M = 75;
 export const FAR_M = 1100; // nothing beside the road is drawn further away
@@ -90,7 +91,8 @@ export class Landscape {
           new Crowd(this.group, treeShape(kind, 2, 11 + form), leaves, 0, near),
           new Crowd(this.group, treeShape(kind, 1, 11 + form), leaves, near, middle),
           new Crowd(this.group, treeShape(kind, 0, 11), leaves, middle, FAR_M, { shrinks: true }),
-          new Crowd(this.group, treeShape(kind, 0, 11), unseen, 0, SHADOW_M, casts),
+          new Crowd(this.group, treeShape(kind, 0, 11, true), unseen, 0, ROUND_SHADOW_M, casts),
+          new Crowd(this.group, treeShape(kind, 0, 11), unseen, ROUND_SHADOW_M, SHADOW_M, casts),
         ]);
       }
     }
@@ -136,7 +138,7 @@ export class Landscape {
       wide: Math.tan((camera.fov * Math.PI) / 360) * camera.aspect * 1.15,
     };
     const old = this.chosen;
-    const hasMoved = !old || Math.hypot(view.x - old.x, view.z - old.z) > CHOOSE_EVERY_M || view.wide !== old.wide
+    const hasMoved = !old || Math.hypot(view.x - old.x, view.z - old.z) > CHOOSE_EVERY_M || Math.abs(view.wide - old.wide) > 0.03 * old.wide
       || Math.abs(view.aheadX * old.aheadZ - view.aheadZ * old.aheadX) > CHOOSE_TURN;
     if (!hasMoved && !hasChanged) return;
     this.chosen = view;

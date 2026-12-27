@@ -10,10 +10,17 @@ import { FAR_M, landMaterial, Landscape } from "./landscape.ts";
 import { RiderModel } from "./rider-model.ts";
 import { grainTexture } from "./shading.ts";
 import { HAZE, Sky, SUN_DIRECTION } from "./sky.ts";
+import { SpeedBlur } from "./speed-blur.ts";
 
 // The world uses east, north and height. In Three.js, x is east, y is up and z is south.
 
 const VIEW_M = FAR_M;
+// The camera is right behind the rider, and close.
+const BEHIND_M = 3.2;
+const ABOVE_M = 2.15;
+const WIDE = 66; // degrees, from top to bottom
+const WIDER = 9; // more at full speed
+const [CALM_MPS, FAST_MPS] = [6, 18]; // between these speeds, the view gets wider and its sides blur
 const BEND_M = 5; // a bend is measured this far before and after the rider
 const CLEAR_AIR = 1 / 13_000; // the haze over real land: mountains far away are pale
 const SHADOW_M = 130; // shadows are drawn this far around a point ahead of the rider
@@ -31,12 +38,15 @@ export class RideView {
   private sky: Sky;
   private farLand: FarLand | undefined;
   private sun = new DirectionalLight(0xffe9c9, 3);
-  private camera = new PerspectiveCamera(60, 1, 0.5, VIEW_M);
+  private camera = new PerspectiveCamera(WIDE, 1, 0.5, VIEW_M);
   private landscape: Landscape;
   private ride: Ride;
   /** Headings are smoothed, for roads that turn back sharply. */
   private riders: { rider: Rider; model: RiderModel; heading: number }[];
   private cameraHeading: number;
+  private blur = new SpeedBlur();
+  /** From 0 to 1. It follows the speed slowly, so that the view never jumps. */
+  private rush = 0;
 
   constructor(parent: HTMLElement, ride: Ride, world: World, routeName: string) {
     this.ride = ride;
@@ -101,10 +111,15 @@ export class RideView {
     // It looks a little into a bend.
     this.cameraHeading = turnTowards(this.cameraHeading, road.at(followedM + 3).heading, elapsedS * 5);
     const [lookEast, lookNorth] = [Math.cos(this.cameraHeading), Math.sin(this.cameraHeading)];
+    const followed = this.ride.riders[0]!;
+    const rush = Math.min(1, Math.max(0, (followed.speedMps - CALM_MPS) / (FAST_MPS - CALM_MPS)));
+    this.rush += (rush - this.rush) * (1 - Math.exp(-elapsedS * 1.2));
+    this.camera.fov = WIDE + WIDER * this.rush;
+    this.camera.updateProjectionMatrix();
+    const { east, north } = beside({ ...here, heading: this.cameraHeading }, followed.position.offsetM);
     // The camera hardly tilts with the road, so that a climb rises in front of the rider.
-    // It looks down enough to keep the rider above the panel at the bottom of the screen.
-    this.camera.position.set(here.east - 5 * lookEast, here.height + 2.5, -(here.north - 5 * lookNorth));
-    this.camera.lookAt(here.east + 8 * lookEast, here.height + 0.2 + (ahead.height - here.height) * 0.3, -(here.north + 8 * lookNorth));
+    this.camera.position.set(east - BEHIND_M * lookEast, here.height + ABOVE_M, -(north - BEHIND_M * lookNorth));
+    this.camera.lookAt(east + 8 * lookEast, here.height + 0.75 + (ahead.height - here.height) * 0.3, -(north + 8 * lookNorth));
     this.camera.updateMatrixWorld();
     this.landscape.update(this.camera, elapsedS);
     this.lightAround(road.at(followedM + SHADOW_M * 0.6));
@@ -116,6 +131,7 @@ export class RideView {
       this.renderer.clearDepth();
     }
     this.renderer.render(this.scene, this.camera);
+    this.blur.draw(this.renderer, this.rush);
   }
 
   /** Moves the sun along with the rider. It moves in whole shadow pixels, or the shadows' edges would shimmer. */
