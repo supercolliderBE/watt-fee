@@ -4,14 +4,15 @@ import {
   type IUniform, type Material, type Texture, type Vector3,
 } from "three";
 import { GRASS_FIELDS, type Place, type World } from "../world/generate.ts";
-import { bushShape, flowerShape, rockShape, treeShape, tuftShape } from "./plants.ts";
+import { bushShape, flowerShape, rockShape, treeShape, tuftShape, twigTexture } from "./plants.ts";
 import { extend, SPOTS } from "./shading.ts";
 
 // In Three.js, x is east, y is up and z is south.
 
-const NEAR_M = 130; // trees closer than this have loose leaves
+const NEAR_M = 130; // trees closer than this have all their twigs
 const MIDDLE_M = 400; // and further away than this, they are very simple
 const BLOCK_M = 140;
+const SHADOW_M = 280; // nothing further away can cast a shadow that is drawn
 const GRASS_M = 75;
 const FAR_M = 1100;
 
@@ -40,21 +41,26 @@ export class Landscape {
     const land = landMesh(world.land, grain);
     this.group.add(land.mesh);
 
-    const leaves = extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), {}, {}, { normal_fragment_begin: SOFT_LIGHT });
+    // Shadows come from the simplest form of a tree. Leaves get no shadows themselves: that would be slow, and
+    // too dark. Their light depends on where in the crown they are.
+    const unseen = new MeshLambertMaterial({ colorWrite: false, depthWrite: false });
+    const leaves = extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, map: twigTexture(), alphaTest: 0.4, alphaToCoverage: true }), {}, {}, { normal_fragment_begin: SOFT_LIGHT });
     for (const kind of ["spruce", "pine", "oak", "birch"] as const) {
       const all = world.trees.filter((tree) => tree.kind === kind);
       // Two forms of each kind, so that neighbours differ.
       for (const form of [0, 1]) {
         const trees = all.filter((_, i) => i % 2 === form);
-        this.scatter(trees, BLOCK_M, treeShape(kind, 2, 11 + form), leaves, 0, NEAR_M, varied);
-        this.scatter(trees, BLOCK_M, treeShape(kind, 1, 11 + form), leaves, NEAR_M, MIDDLE_M, varied);
+        this.scatter(trees, BLOCK_M, treeShape(kind, 2, 11 + form), leaves, 0, NEAR_M, varied, "none");
+        this.scatter(trees, BLOCK_M, treeShape(kind, 1, 11 + form), leaves, NEAR_M, MIDDLE_M, varied, "none");
       }
-      this.scatter(all, BLOCK_M, treeShape(kind, 0, 11), leaves, MIDDLE_M, FAR_M, varied);
+      this.scatter(all, BLOCK_M, treeShape(kind, 0, 11), leaves, MIDDLE_M, FAR_M, varied, "none");
+      this.scatter(all, BLOCK_M, treeShape(kind, 0, 11), unseen, 0, SHADOW_M, undefined, "casts");
     }
-    this.scatter(world.bushes, BLOCK_M, bushShape(true, 21), leaves, 0, NEAR_M, varied);
-    this.scatter(world.bushes, BLOCK_M, bushShape(false, 21), leaves, NEAR_M, 500, varied);
+    this.scatter(world.bushes, BLOCK_M, bushShape(true, 21), leaves, 0, NEAR_M, varied, "none");
+    this.scatter(world.bushes, BLOCK_M, bushShape(false, 21), unseen, 0, NEAR_M, undefined, "casts");
+    this.scatter(world.bushes, BLOCK_M, bushShape(false, 21), leaves, NEAR_M, 500, varied, "none");
     const stone = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    for (const form of [0, 1, 2]) this.scatter(world.rocks.filter((_, i) => i % 3 === form), BLOCK_M, rockShape(31 + form), stone, 0, 500, varied);
+    for (const form of [0, 1, 2]) this.scatter(world.rocks.filter((_, i) => i % 3 === form), BLOCK_M, rockShape(31 + form), stone, 0, 500, varied, "both");
 
     // Small plants grow out of the ground as the rider comes closer, and move in the wind.
     const small = {
@@ -73,9 +79,9 @@ export class Landscape {
       const [east, north, height, sizeM, turn] = world.grass.subarray(i, i + GRASS_FIELDS) as unknown as [number, number, number, number, number];
       tufts.push({ east, north, height, sizeM, turn });
     }
-    this.scatter(tufts, 40, tuftShape(), blades, 0, GRASS_M, land.colorAt, false);
+    this.scatter(tufts, 40, tuftShape(), blades, 0, GRASS_M, land.colorAt, "receives");
     for (const kind of ["daisy", "buttercup", "poppy", "bellflower"] as const) {
-      this.scatter(world.flowers.filter((flower) => flower.kind === kind), 80, flowerShape(kind), petals, 0, GRASS_M, undefined, false);
+      this.scatter(world.flowers.filter((flower) => flower.kind === kind), 80, flowerShape(kind), petals, 0, GRASS_M, undefined, "receives");
     }
   }
 
@@ -91,7 +97,7 @@ export class Landscape {
   /** Puts a shape at many places, in square blocks that can be shown and hidden. */
   private scatter(
     places: Place[], blockM: number, shape: BufferGeometry, material: Material, fromM: number, toM: number,
-    colorAt?: (place: Place, color: Color) => void, isSolid = true,
+    colorAt: ((place: Place, color: Color) => void) | undefined, shadows: "none" | "casts" | "receives" | "both",
   ): void {
     const blocks = new Map<string, Place[]>();
     for (const place of places) {
@@ -115,12 +121,12 @@ export class Landscape {
           mesh.setColorAt(i, color);
         }
       });
-      mesh.castShadow = isSolid;
-      mesh.receiveShadow = true;
+      mesh.castShadow = shadows === "casts" || shadows === "both";
+      mesh.receiveShadow = shadows === "receives" || shadows === "both";
       this.group.add(mesh);
       const [east, north] = [block[0]!.east, block[0]!.north].map((value) => Math.floor(value / blockM) * blockM + half) as [number, number];
-      // Small things must not disappear while a part of their block is still near.
-      this.parts.push({ mesh, east, north, fromM, toM: isSolid ? toM : toM + half * Math.SQRT2 });
+      // Small plants shrink by distance themselves, so their block must stay until all of it is far away.
+      this.parts.push({ mesh, east, north, fromM, toM: toM === GRASS_M ? toM + half * Math.SQRT2 : toM });
     }
   }
 }

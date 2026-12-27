@@ -17,6 +17,7 @@ import { tarmacMaterial } from "./tarmac.ts";
 const VIEW_M = 1100;
 const SHADOW_M = 130; // shadows are drawn this far around a point ahead of the rider
 const SHADOW_PIXELS = 4096;
+const MOST_PIXELS = 1.5; // for each point of the screen, in both directions; more costs much and hardly shows
 
 /** How the sun looks at the world, and back. */
 const FROM_SUN_VIEW = new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(SUN_DIRECTION, new Vector3(), new Vector3(0, 1, 0)));
@@ -56,7 +57,7 @@ export class RideView {
     }
     const resize = () => {
       this.renderer.setSize(window.innerWidth, window.innerHeight);
-      this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+      this.renderer.setPixelRatio(Math.min(MOST_PIXELS, window.devicePixelRatio));
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
     };
