@@ -84,7 +84,7 @@ export function showRideControls(
       <div class="heading"><button id="back-from-workouts">‹ Back</button><b>Training programs</b></div>
     </div>
     <div id="data" class="card" hidden>
-      <div class="heading"><button id="back-from-data">‹ Back</button><b>My profile</b></div>
+      <div class="heading"><button id="back-from-data">‹ Back</button><b>Profiles</b></div>
       <div class="me"><b></b><span></span></div>
       <div class="stack">
         <button id="change-rider">User settings</button>
@@ -105,7 +105,7 @@ export function showRideControls(
       <p id="feel-part"><label class="slider">Hill feel <input id="feel" type="range" min="0" max="100" step="10" /> <span id="feel-value"></span></label></p>
       <p id="steady-part"><label class="slider"><span>Your power at <span id="steady-at"></span></span> <input id="steady" type="range" min="${start.steadyPower.min}" max="${start.steadyPower.max}" step="10" /> <span id="steady-value"></span></label></p>
       <div class="stack">
-        <button id="open-data">My profile</button>
+        <button id="open-data">Profiles</button>
         <button id="save-log">Save the log</button>
         <button id="open-credits">Credits</button>
       </div>
