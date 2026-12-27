@@ -21,6 +21,10 @@ body { margin: 0; }
 }
 .start .launch:hover { filter: brightness(1.1); }
 .start a:focus-visible, .start summary:focus-visible { outline: 3px solid var(--cadence); outline-offset: 4px; border-radius: 1rem; }
+.promise { max-width: 34rem; margin-top: 1.6rem; padding: 1.1rem 1.3rem 1.2rem; border: 1px solid rgb(61 220 151 / 55%); border-radius: 1.2rem; background: rgb(9 24 30 / 78%); box-shadow: var(--raised); }
+.start .promise h2 { margin: 0; color: var(--accent); font-size: 1.25rem; }
+.promise ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.8rem 1.1rem; margin: 0.8rem 0; padding: 0; list-style: none; }
+.start .promise li p { margin-top: 0.15rem; font-size: 0.93rem; line-height: 1.4; }
 .start .note { padding: 0.8rem 1rem; border-radius: 0.8rem; background: rgb(255 197 61 / 18%); font-size: 1rem; }
 .start section { padding-top: 3.5rem; }
 .start h2 { margin-bottom: 0.6rem; font-size: 1.9rem; letter-spacing: -0.02em; }

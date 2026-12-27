@@ -31,6 +31,13 @@ const PRIVACY = [
   "You can remove your profile at any time under Change rider. Clearing the browser's data removes it too, so save a file first if you want to keep it.",
 ];
 
+/** The first thing to know, right at the top. */
+const PROMISES = [
+  ["No account", "Nothing to sign up for. Just ride."],
+  ["Your data is yours", "It stays on your computer. Take it with you, or delete it, whenever you like."],
+  ["Nobody is watching", "No tracking and no advertising."],
+];
+
 /** The page that explains the game before it starts. `game` is the address of the game itself. */
 export function showStart(root: HTMLElement, game: string, hasBluetooth: boolean): void {
   document.title = DISPLAY_NAME;
@@ -44,6 +51,7 @@ export function showStart(root: HTMLElement, game: string, hasBluetooth: boolean
           <h1>${DISPLAY_NAME}</h1>
           <p class="lead">Indoor cycling on real roads, in your browser.</p>
           <p>What fee? There isn't one. You pay in watts.</p>
+          <div class="promise"><h2>Private from the first pedal stroke</h2><ul>${pairs(PROMISES)}</ul><a href="#privacy">What happens with my data?</a></div>
           <p class="go">${launch}<a href="#how">How does it work?</a></p>
           ${hasBluetooth ? "" : `<p class="note">This browser cannot connect to trainers and sensors. Open this page in Chrome or Edge on a computer. You can still look around here.</p>`}
         </div>
@@ -51,7 +59,7 @@ export function showStart(root: HTMLElement, game: string, hasBluetooth: boolean
       <section><h2>What you can do</h2><ul class="cards">${cards(POSSIBLE)}</ul></section>
       <section id="how"><h2>How it works</h2><p>Your trainer tells the game how hard you pedal, and that moves your rider. The road goes up? Then the trainer gets heavier.</p><ol class="steps">${pairs(STEPS)}</ol></section>
       <section><h2>What you need</h2><p>A computer with Bluetooth, and Chrome or Edge. Safari, Firefox, iPhones and iPads cannot connect to a trainer from a web page. And one of these:</p><ul class="needs">${pairs(NEEDS)}</ul></section>
-      <section><h2>Your privacy</h2><ul class="facts">${PRIVACY.map((fact) => `<li>${fact}</li>`).join("")}</ul></section>
+      <section id="privacy"><h2>Your privacy</h2><ul class="facts">${PRIVACY.map((fact) => `<li>${fact}</li>`).join("")}</ul></section>
       <section class="last"><h2>Ready?</h2><p>The game is still being made, so some things may wobble. Put your bike on something that doesn't, fill a bottle, and stop if you feel unwell.</p><p class="go">${launch}</p></section>
       <footer><details><summary>Credits and map sources</summary>${CREDITS}</details></footer>
     </main>`;
