@@ -97,7 +97,6 @@ const PAINTED = lampLit(new MeshPhongMaterial({ vertexColors: true, shininess: 6
 const LIGHT = new MeshPhongMaterial({ color: 0xff2020, emissive: 0xcc0000 });
 const LENS = new MeshPhongMaterial({ color: 0xf4f6ff, emissive: 0xfff4dc, emissiveIntensity: 0 });
 const [TAIL, LAMP] = [at(-0.24, 0.825), at(0.5, 0.93)];
-const BEAM_TO = at(19, 0); // it meets the road a good way ahead
 const RED_FROM = at(-0.89, 0.625); // well behind the lamp, or the legs would be bright red
 
 /** The rider moves around the hips, and the head around the neck. The handlebars turn around the front of the frame. */
@@ -221,8 +220,10 @@ export class RiderModel {
   /** Lights the lamps on the bike and what they shine on. `on` goes from 0 to 1, and `view` is what turns the world to the camera. */
   setLamps(on: number, view: Matrix4): void {
     this.group.updateWorldMatrix(true, true);
-    const steered = (place: Vector3) => this.steering.localToWorld(place.clone().sub(HEAD_BOTTOM)); // the beam turns with the front wheel
-    shineLamps(on, { beamFrom: steered(LAMP), beamTo: steered(BEAM_TO), redFrom: this.bike.localToWorld(RED_FROM.clone()) }, view);
+    const { matrixWorld } = this.steering; // the beam turns with the front wheel
+    const beamFrom = this.steering.localToWorld(LAMP.clone().sub(HEAD_BOTTOM));
+    const [beamAhead, beamUp] = [at(1, 0), at(0, 1)].map((way) => way.transformDirection(matrixWorld)) as [Vector3, Vector3];
+    shineLamps(on, { beamFrom, beamAhead, beamUp, redFrom: this.bike.localToWorld(RED_FROM.clone()) }, view);
     LENS.emissiveIntensity = on;
     LIGHT.emissiveIntensity = 0.6 + 0.9 * on;
     this.redGlow.material.opacity = 0.75 * on;
