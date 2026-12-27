@@ -47,6 +47,17 @@ test("remembers how strong hills feel, beside the profile", () => {
   }
 });
 
+test("remembers the power for estimates, beside how hills feel", () => {
+  const storage = fakeStorage();
+  const store = new BrowserStorage(storage);
+  store.saveHillFeel(0.7);
+  store.saveSteadyPower(180);
+  expect([store.loadSteadyPower(), store.loadHillFeel()]).toEqual([180, 0.7]);
+  for (const bad of ["5", "9999", '"150"', "null"]) {
+    expect(new BrowserStorage(fakeStorage(`{"settings":{"steadyPowerW":${bad}}}`)).loadSteadyPower(), bad).toBeUndefined();
+  }
+});
+
 test("remembers the rider's name, which can be removed again and never blocks a ride", () => {
   const storage = fakeStorage();
   const store = new BrowserStorage(storage);

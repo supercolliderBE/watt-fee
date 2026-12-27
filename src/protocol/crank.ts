@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Crank data and power in two standard Bluetooth messages. Values are little-endian.
+// Crank and wheel data, and power, in two standard Bluetooth messages. Values are little-endian.
 
 export interface CrankData {
   revolutions: number; // uint16, wraps round
@@ -20,6 +20,12 @@ export function crankFromCadenceService(bytes: Uint8Array): CrankData | undefine
   if (!(flags & 0b10)) return undefined;
   const wheelBytes = flags & 0b01 ? 6 : 0;
   return readCrank(view(bytes), 1 + wheelBytes);
+}
+
+/** The wheel in the same measurement. Its count is longer, but the part that is kept wraps round in the same way. */
+export function wheelFromCadenceService(bytes: Uint8Array): CrankData | undefined {
+  if (!((bytes[0] ?? 0) & 0b01) || bytes.length < 7) return undefined;
+  return { revolutions: view(bytes).getUint16(1, true), time: view(bytes).getUint16(5, true) };
 }
 
 /** Cycling power measurement (0x2A63). */

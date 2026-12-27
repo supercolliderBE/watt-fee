@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { HeartRateStrap } from "../src/adapters/devices/heart-rate-strap.ts";
+import { HeartRateMonitor } from "../src/adapters/devices/heart-rate-monitor.ts";
 import { publicName } from "../src/adapters/devices/public-name.ts";
 import type { TrainerReading } from "../src/core/trainer.ts";
 import { decodeBeatIntervals, decodeHeartRate } from "../src/protocol/heart-rate.ts";
@@ -40,7 +40,7 @@ test("unit numbers are left out of names", () => {
 });
 
 describe("heart rate strap over (pretend) Bluetooth", () => {
-  let strap: HeartRateStrap;
+  let strap: HeartRateMonitor;
   let source: EventTarget & { value?: DataView; startNotifications: () => Promise<void> };
   let device: EventTarget & { name: string; gatt: { connected: boolean; connect(): Promise<unknown>; disconnect(): void } };
   let connectWait: Promise<void> | undefined;
@@ -72,7 +72,7 @@ describe("heart rate strap over (pretend) Bluetooth", () => {
       getPrimaryService: async () => ({ getCharacteristic: async () => source }),
     };
     device = Object.assign(new EventTarget(), { name: "Polar H10 8C4CAD2D", gatt });
-    strap = new HeartRateStrap({ requestDevice: async () => device } as unknown as Bluetooth);
+    strap = new HeartRateMonitor({ requestDevice: async () => device } as unknown as Bluetooth);
     readings = [];
     states = [];
     log = [];

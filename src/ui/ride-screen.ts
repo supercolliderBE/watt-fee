@@ -8,6 +8,8 @@ export interface RideNumbers {
   /** Averaged, for reading. Absent when unknown, as is the heart rate. */
   powerW: number | undefined;
   heartRateBpm: number | undefined;
+  /** Whether the power is a guess, which the rider must be able to see. */
+  isEstimated: boolean;
 }
 
 /** Shows the numbers of a ride over the 3D view. Returns a function that updates them. */
@@ -16,6 +18,7 @@ export function showRideScreen(root: HTMLElement, ride: Ride, routeName: string,
   const effort = addPart(root, "card effort");
   if (riderName) addPart(effort, "rider").textContent = riderName;
   const power = addNumber(effort, "W", { kind: "power" });
+  const powerUnit = effort.querySelector<HTMLElement>(".power .unit")!;
   const body = addPart(effort, "body");
   const heartRate = addNumber(body, "bpm", { kind: "heart" });
   const cadence = addNumber(body, "rpm", { kind: "cadence" });
@@ -45,11 +48,13 @@ export function showRideScreen(root: HTMLElement, ride: Ride, routeName: string,
   const showPosition = drawProfile(profile, road.samples.map((sample) => sample.height), road.lengthM);
   const rider = ride.riders[0]!;
 
-  return ({ hasStarted, powerW, heartRateBpm }) => {
+  return ({ hasStarted, powerW, heartRateBpm, isEstimated }) => {
     const lapM = rider.position.distanceM;
     const gainedM = elevation.gainedM(rider.riddenM);
     const lap = Math.floor(rider.riddenM / road.lengthM) + 1;
     power(whole(powerW));
+    const unit = isEstimated ? "W est." : "W";
+    if (powerUnit.textContent !== unit) powerUnit.textContent = unit;
     heartRate(whole(heartRateBpm));
     cadence(whole(rider.cadenceRpm));
     speed((rider.speedMps * 3.6).toFixed(1));

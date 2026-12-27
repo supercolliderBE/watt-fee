@@ -5,7 +5,7 @@ const HIGHEST_PLAUSIBLE_RPM = 200;
 const LARGEST_JUMP_RPM = 40;
 const READINGS_TO_BELIEVE_A_JUMP = 3;
 
-/** Works out cadence from a count of crank revolutions. */
+/** Works out cadence from a count of crank revolutions, or in the same way how fast a wheel turns. */
 export class CrankCadence {
   private last: { revolutions: number; time: number } | undefined;
   private changedAt = 0;

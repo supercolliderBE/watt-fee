@@ -3,8 +3,8 @@ import { LatestValue } from "../core/latest-value.ts";
 import { DISPLAY_NAME } from "../core/name.ts";
 import type { RiderProfile } from "../core/profile.ts";
 import type { LoadControl, LoadEvent } from "../core/load-control.ts";
-import { clamp, LIMITS, type CommandStatus, type HeartRateSensor, type Trainer } from "../core/trainer.ts";
-import { describeConnectError, NO_TRAINER_CHOSEN, reasonOf, NO_STRAP_CHOSEN } from "./connect-error.ts";
+import { clamp, LIMITS, type CommandStatus, type Sensor, type Trainer } from "../core/trainer.ts";
+import { describeConnectError, NO_TRAINER_CHOSEN, NOTHING_CHOSEN, reasonOf } from "./connect-error.ts";
 import { keepScreenOn } from "./keep-screen-on.ts";
 import { showProfileForm } from "./profile-form.ts";
 import { SessionLog } from "./session-log.ts";
@@ -19,7 +19,7 @@ type ShownTrainer = Pick<Trainer, "name" | "state" | "capabilities" | "connect" 
   onCommandStatus(cb: (s: CommandStatus) => void): () => void;
 };
 
-type ShownStrap = HeartRateSensor & { onLog(cb: (line: string) => void): () => void };
+type ShownStrap = Sensor & { onLog(cb: (line: string) => void): () => void };
 
 interface ShownRider {
   get(): RiderProfile & { isSaved: boolean };
@@ -78,7 +78,7 @@ export function showTrainerPage(
       <span id="state">disconnected</span>
     </p>
     <p>
-      <button id="connect-strap">Connect heart rate strap</button>
+      <button id="connect-strap">Connect heart rate</button>
       <button id="disconnect-strap" disabled>Disconnect</button>
       <span id="strap-state">disconnected</span><span id="strap-hint" hidden>, but no clear heartbeat. Wet the contacts, tighten the strap and wait about 10 seconds.</span>
     </p>
@@ -140,7 +140,7 @@ export function showTrainerPage(
   const log = new SessionLog();
   let logChanged = false;
 
-  const connectOnClick = (button: HTMLButtonElement, device: HeartRateSensor, nothingChosenText: string) =>
+  const connectOnClick = (button: HTMLButtonElement, device: Sensor, nothingChosenText: string) =>
     button.addEventListener("click", async () => {
       message.textContent = "";
       button.disabled = true;
@@ -154,7 +154,7 @@ export function showTrainerPage(
   connectOnClick(connect, trainer,
     NO_TRAINER_CHOSEN);
   connectOnClick(connectStrap, strap,
-    NO_STRAP_CHOSEN);
+    NOTHING_CHOSEN.heartRate);
   disconnectStrap.addEventListener("click", () => strap.disconnect());
   source.addEventListener("change", () => {
     trainer.cadenceSource = source.value as ShownTrainer["cadenceSource"];

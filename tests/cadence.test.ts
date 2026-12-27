@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, test } from "vitest";
 import { CadenceFilter, CrankCadence } from "../src/core/cadence.ts";
-import { crankFromCadenceService, crankFromPowerService } from "../src/protocol/crank.ts";
+import { crankFromCadenceService, crankFromPowerService, wheelFromCadenceService } from "../src/protocol/crank.ts";
 
 const fromHex = (hex: string) => Uint8Array.from(hex.split(" "), (b) => parseInt(b, 16));
 
@@ -9,6 +9,9 @@ describe("crank data, from the owner's Neo 2T", () => {
   test("cadence service", () => {
     expect(crankFromCadenceService(fromHex("03 54 95 00 00 C2 DD D8 42 50 48"))).toEqual({ revolutions: 0x42d8, time: 0x4850 });
     expect(crankFromCadenceService(fromHex("01 5A 95 00 00 0A E9"))).toBeUndefined();
+    expect(wheelFromCadenceService(fromHex("01 5A 95 00 00 0A E9"))).toEqual({ revolutions: 0x955a, time: 0xe90a });
+    expect(wheelFromCadenceService(fromHex("02 01 00 00 04"))).toBeUndefined();
+    expect(wheelFromCadenceService(fromHex("01 5A 95 00"))).toBeUndefined();
   });
 
   test("power service", () => {

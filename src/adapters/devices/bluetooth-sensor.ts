@@ -1,39 +1,44 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { HeartRate } from "../../core/heart-rate.ts";
-import type { ConnectionState, HeartRateSensor, TrainerReading } from "../../core/trainer.ts";
-import { decodeBeatIntervals, decodeHeartRate } from "../../protocol/heart-rate.ts";
-import { toHex } from "../../protocol/hex.ts";
+import type { ConnectionState, Sensor, TrainerReading } from "../../core/trainer.ts";
 import { publicName } from "./public-name.ts";
 import { withTimeout } from "./with-timeout.ts";
 
-const HEART_RATE_SERVICE = 0x180d;
-const HEART_RATE_MEASUREMENT = 0x2a37;
 const CONNECT_TIMEOUT_MS = 15_000;
 
-/** Any strap or watch with the standard Bluetooth heart rate service. It only listens. */
-export class HeartRateStrap implements HeartRateSensor {
-  name = "Heart rate strap";
+/** A device with one standard Bluetooth service that sends measurements. The app only listens to it. */
+export abstract class BluetoothSensor implements Sensor {
+  name: string;
   state: ConnectionState = "disconnected";
 
   private bluetooth: Bluetooth;
+  /** What it is called if it has no name of its own, and in the log. */
+  private kind: string;
+  private service: number;
+  private measurement: number;
   private device: BluetoothDevice | undefined;
   /** Counts attempts, so that an abandoned one can notice and stop. */
   private attempt = 0;
-  private heartRate = new HeartRate();
   private readingListeners = new Set<(r: TrainerReading) => void>();
   private stateListeners = new Set<(s: ConnectionState) => void>();
   private logListeners = new Set<(line: string) => void>();
 
-  constructor(bluetooth: Bluetooth) {
+  constructor(bluetooth: Bluetooth, kind: string, service: number, measurement: number) {
     this.bluetooth = bluetooth;
+    this.name = this.kind = kind;
+    this.service = service;
+    this.measurement = measurement;
   }
+
+  /** Forgets everything from an earlier connection. */
+  protected abstract start(): void;
+  protected abstract handleData(bytes: Uint8Array): void;
 
   /** Opens Chrome's device picker, so it must be called from a click. */
   async connect(): Promise<void> {
-    const device = await this.bluetooth.requestDevice({ filters: [{ services: [HEART_RATE_SERVICE] }] });
+    const device = await this.bluetooth.requestDevice({ filters: [{ services: [this.service] }] });
     this.device?.removeEventListener("gattserverdisconnected", this.handleDisconnect);
     this.device = device;
-    this.name = publicName(device.name ?? "Heart rate strap");
+    this.name = publicName(device.name ?? this.kind);
     device.addEventListener("gattserverdisconnected", this.handleDisconnect);
 
     const attempt = ++this.attempt;
@@ -70,16 +75,24 @@ export class HeartRateStrap implements HeartRateSensor {
     return () => this.logListeners.delete(cb);
   }
 
+  protected report(reading: TrainerReading): void {
+    for (const cb of this.readingListeners) cb(reading);
+  }
+
+  protected log(line: string): void {
+    for (const cb of this.logListeners) cb(`${this.kind}: ${line}`);
+  }
+
   private async listen(device: BluetoothDevice, attempt: number): Promise<void> {
     const server = await device.gatt!.connect();
     if (attempt !== this.attempt) {
-      // Too late: do not keep the strap from other apps, unless a newer attempt uses it.
+      // Too late: do not keep the device from other apps, unless a newer attempt uses it.
       if (this.state === "disconnected") server.disconnect();
       throw new Error("The connection was given up.");
     }
-    this.heartRate = new HeartRate();
-    const service = await server.getPrimaryService(HEART_RATE_SERVICE);
-    const source = await service.getCharacteristic(HEART_RATE_MEASUREMENT);
+    this.start();
+    const service = await server.getPrimaryService(this.service);
+    const source = await service.getCharacteristic(this.measurement);
     source.addEventListener("characteristicvaluechanged", () => {
       if (attempt !== this.attempt) return;
       const { buffer, byteOffset, byteLength } = source.value!;
@@ -90,15 +103,6 @@ export class HeartRateStrap implements HeartRateSensor {
     this.log(`Connected to ${this.name}`);
   }
 
-  private handleData(bytes: Uint8Array): void {
-    const timestamp = Date.now();
-    const strapBpm = decodeHeartRate(bytes);
-    const heartRateBpm = this.heartRate.update(strapBpm, decodeBeatIntervals(bytes), timestamp);
-    this.log(`${toHex(bytes)} (heartRateBpm ${heartRateBpm ?? "-"}, strap says ${strapBpm ?? "-"})`);
-    if (heartRateBpm === undefined) return;
-    for (const cb of this.readingListeners) cb({ timestamp, heartRateBpm });
-  }
-
   private handleDisconnect = (): void => {
     this.log("Disconnected");
     // While connecting, the attempt itself notices and reports it.
@@ -106,10 +110,6 @@ export class HeartRateStrap implements HeartRateSensor {
     this.attempt++;
     this.setState("disconnected");
   };
-
-  private log(line: string): void {
-    for (const cb of this.logListeners) cb(`Heart rate: ${line}`);
-  }
 
   private setState(state: ConnectionState): void {
     this.state = state;

@@ -1,6 +1,6 @@
 # Watt Fee?
 
-A free, original indoor cycling game: ride a smart trainer through a 3D world, where your power moves the rider and the hills change the trainer's resistance.
+A free, original indoor cycling game: ride through a 3D world, where your power moves the rider and the hills change the resistance of a smart trainer.
 
 Early development. There is a first 3D loop to ride with a trainer, or with a pretend rider. The plan is in [SPEC.md](SPEC.md).
 
@@ -26,6 +26,8 @@ Pages, to open in Chrome while `npm run dev` runs:
 |---|---|---|---|---|
 | Tacx Neo 2T | 2.7.0 | Tacx FE-C over Bluetooth | Project owner, December 2026 | Connecting, live data, gradient, target power, resistance, Release, the automatic release, and reconnecting with one click |
 | HRM200 heart rate strap | – | Standard Bluetooth heart rate | Project owner, December 2026 | Live heart rate |
+
+Riding without a smart trainer is also possible, with a Bluetooth power meter, speed sensor or cadence sensor. These have only been tested with simulated devices so far.
 
 Trainers that use the standard FTMS protocol should also work, but **none has been tested yet**. Still to check on a real one: how it reads resistance levels, which trainers do differently.
 

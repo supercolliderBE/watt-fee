@@ -98,11 +98,19 @@ button:disabled { opacity: 0.45; cursor: default; }
 #settings > :first-child { margin-top: 0; }
 button.primary { background: var(--green); border-color: transparent; color: #0b1a14; }
 .stack { display: grid; gap: 0.5rem; margin-top: 0.8rem; }
-#state, #strap-state { color: var(--soft); }
+.device { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; color: var(--soft); }
+.device::before { content: ""; flex: none; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--accent); }
+.device span { flex: 1; }
+details { margin-top: 0.8rem; line-height: 1.4; }
+summary { color: var(--soft); cursor: pointer; }
+details ul { margin: 0.5rem 0 0; padding-left: 1.1rem; }
+details li + li { margin-top: 0.4rem; }
 #message { color: var(--power); }
 #message:empty { display: none; }
-.feel { display: flex; align-items: center; gap: 0.6rem; }
-.feel input { flex: 1; min-width: 0; accent-color: var(--accent); }
+.slider { display: flex; align-items: center; gap: 0.6rem; }
+#steady-part .slider { flex-wrap: wrap; }
+#steady-part .slider > :first-child { flex: 1 0 100%; margin-bottom: -0.4rem; }
+.slider input { flex: 1; min-width: 0; accent-color: var(--accent); }
 
 /* The questions about the rider */
 form { max-width: 32rem; line-height: 1.5; }

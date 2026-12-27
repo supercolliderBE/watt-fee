@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { STEADY_POWER } from "../../core/estimated-power.ts";
 import { cleanName, isProfile, type ProfileStore, type RiderProfile } from "../../core/profile.ts";
 
 const KEY = "watt-fee.data";
@@ -31,6 +32,17 @@ export class BrowserStorage implements ProfileStore {
 
   saveHillFeel(feel: number): void {
     this.saveIn("settings", { hillFeel: feel });
+  }
+
+  /** What riding steadily takes this rider in watts, to estimate power that is not measured. */
+  loadSteadyPower(): number | undefined {
+    const settings = this.read().settings as { steadyPowerW?: unknown } | null | undefined;
+    const watts = settings?.steadyPowerW;
+    return typeof watts === "number" && watts >= STEADY_POWER.min && watts <= STEADY_POWER.max ? watts : undefined;
+  }
+
+  saveSteadyPower(watts: number): void {
+    this.saveIn("settings", { steadyPowerW: watts });
   }
 
   private saveIn(part: "profile" | "settings", values: Record<string, unknown>): void {

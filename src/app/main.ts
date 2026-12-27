@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { BluetoothTrainer } from "../adapters/devices/bluetooth-trainer.ts";
-import { HeartRateStrap } from "../adapters/devices/heart-rate-strap.ts";
+import { HeartRateMonitor } from "../adapters/devices/heart-rate-monitor.ts";
 import { BrowserStorage } from "../adapters/storage/browser-storage.ts";
 import { LoadControl } from "../core/load-control.ts";
 import type { RiderProfile } from "../core/profile.ts";
@@ -26,7 +26,7 @@ if ("bluetooth" in navigator) {
   if (profile) await trainer.setRider(profile.riderKg, profile.bikeKg);
   else await useProfile(await askProfile(document.body, { bikeKg: DEFAULT_WEIGHT.bikeKg }));
   showTrainerPage(document.body, {
-    trainer, load: new LoadControl(trainer), strap: new HeartRateStrap(navigator.bluetooth),
+    trainer, load: new LoadControl(trainer), strap: new HeartRateMonitor(navigator.bluetooth),
     rider: { get: () => ({ ...profile!, isSaved }), change: useProfile },
   });
 } else {

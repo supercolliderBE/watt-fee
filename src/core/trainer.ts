@@ -34,8 +34,8 @@ export interface Trainer {
   onStateChange(cb: (s: ConnectionState) => void): () => void;
 }
 
-/** A sensor that only gives heart rate. */
-export type HeartRateSensor = Pick<Trainer, "name" | "state" | "connect" | "disconnect" | "onReading" | "onStateChange">;
+/** A device that only measures. */
+export type Sensor = Pick<Trainer, "name" | "state" | "connect" | "disconnect" | "onReading" | "onStateChange">;
 
 /** The app's own safety limits (SPEC.md 3.6). */
 export const LIMITS = {

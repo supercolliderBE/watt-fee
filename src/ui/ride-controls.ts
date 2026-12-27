@@ -1,85 +1,103 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { describeConnectError, NO_STRAP_CHOSEN, NO_TRAINER_CHOSEN } from "./connect-error.ts";
+import { describeConnectError, NOTHING_CHOSEN } from "./connect-error.ts";
+
+/** What a rider can connect, in the order of the buttons. */
+export const DEVICES = {
+  main: "trainer or power meter",
+  speed: "speed sensor",
+  cadence: "cadence sensor",
+  heartRate: "heart rate",
+};
+export type DeviceKind = keyof typeof DEVICES;
+const KINDS = Object.keys(DEVICES) as DeviceKind[];
 
 interface Actions {
   /** Absent if this browser has no Bluetooth. */
-  connect: (() => Promise<void>) | undefined;
+  connect: ((kind: DeviceKind) => Promise<void>) | undefined;
+  disconnect(kind: DeviceKind): Promise<void>;
   pretend(): Promise<void>;
-  disconnect(): Promise<void>;
-  /** Absent if this browser has no Bluetooth. */
-  connectStrap: (() => Promise<void>) | undefined;
-  disconnectStrap(): void;
   /** Shows the questions about the rider again. */
   changeRider(): void;
   setPaused(isPaused: boolean): void;
   release(): void;
   resume(): void;
   setHillFeel(feel: number): void;
+  setSteadyPower(watts: number): void;
   saveLog(): void;
 }
 
 export interface ControlsState {
-  connection: "disconnected" | "connecting" | "connected" | "reconnecting";
-  name: string;
+  devices: Record<DeviceKind, { connection: "disconnected" | "connecting" | "connected" | "reconnecting"; name: string; note?: string }>;
   hasHills: boolean;
   isReleased: boolean;
-  trainerPercent: number;
+  /** What the power is estimated from, such as "90 rpm". Absent if it is measured or unknown. */
+  estimatedAt: string | undefined;
   hasStarted: boolean;
   isPaused: boolean;
-  strap: { connection: ControlsState["connection"]; name: string; hasHeartbeat: boolean } | undefined;
 }
 
 /** The buttons of a ride. Returns functions that update them and show a message. */
-export function showRideControls(root: HTMLElement, hillFeel: number, actions: Actions) {
+export function showRideControls(
+  root: HTMLElement, start: { hillFeel: number; steadyPowerW: number; steadyPower: { min: number; max: number } }, actions: Actions,
+) {
   const panel = document.createElement("div");
   panel.className = "controls";
   panel.innerHTML = `
     <div class="big"><button id="pause">Pause</button><button id="release">Release</button><button id="menu" aria-controls="settings">Menu</button></div>
     <p id="message" class="card" role="alert"></p>
     <div id="settings" class="card">
-      <p id="state"></p>
       <div class="stack">
-        <button id="connect" class="primary">Connect trainer</button>
-        <button id="pretend">Try without a trainer</button>
-        <button id="disconnect">Disconnect trainer</button>
-        <button id="connect-strap">Connect heart rate strap</button>
-        <button id="disconnect-strap">Disconnect strap</button>
+        ${KINDS.map((kind) => `
+        <button id="connect-${kind}">Connect ${DEVICES[kind]}</button>
+        <div id="device-${kind}" class="device"><span></span><button aria-label="Disconnect ${DEVICES[kind]}">Disconnect</button></div>`).join("")}
+        <button id="pretend">Try without any sensors</button>
       </div>
-      <p id="strap-state"></p>
-      <p><label class="feel">Hill feel <input id="feel" type="range" min="0" max="100" step="10" /> <span id="feel-value"></span></label></p>
+      <details>
+        <summary>Which ones do I need?</summary>
+        <ul>
+          <li><b>Smart trainer or smart bike:</b> connect it as trainer. You feel the hills.</li>
+          <li><b>Rollers or a simple trainer, with a power meter</b> in the pedals or cranks: connect the power meter.</li>
+          <li><b>Rollers or a simple trainer, without a power meter:</b> connect a speed sensor, a cadence sensor, or both. Your power is then estimated, best with a speed sensor on the wheel that turns.</li>
+          <li><b>Heart rate</b> is always optional: a strap, armband or watch.</li>
+        </ul>
+      </details>
+      <p id="feel-part"><label class="slider">Hill feel <input id="feel" type="range" min="0" max="100" step="10" /> <span id="feel-value"></span></label></p>
+      <p id="steady-part"><label class="slider"><span>Your power at <span id="steady-at"></span></span> <input id="steady" type="range" min="${start.steadyPower.min}" max="${start.steadyPower.max}" step="10" /> <span id="steady-value"></span></label></p>
       <div class="stack">
         <button id="change-rider">Change name or weight</button>
         <button id="save-log">Save the log</button>
       </div>
     </div>`;
   root.append(panel);
-  const find = <T extends HTMLElement>(selector: string) => panel.querySelector<T>(selector)!;
-  const [release, connect, pretend, disconnect] = ["#release", "#connect", "#pretend", "#disconnect"].map((id) => find<HTMLButtonElement>(id)) as
-    [HTMLButtonElement, HTMLButtonElement, HTMLButtonElement, HTMLButtonElement];
-  const feel = find<HTMLInputElement>("#feel");
-  const showFeel = () => (find("#feel-value").textContent = `${feel.value} %`);
+  const find = <T extends HTMLElement = HTMLElement>(selector: string) => panel.querySelector<T>(selector)!;
+  const button = (id: string) => find<HTMLButtonElement>(id);
+  const [release, pretend, pause, changeRider, menu] = [button("#release"), button("#pretend"), button("#pause"), button("#change-rider"), button("#menu")];
   const setMessage = (text: string) => (find("#message").textContent = text);
-  const [pause, connectStrap, disconnectStrap, changeRider] = ["#pause", "#connect-strap", "#disconnect-strap", "#change-rider"].map((id) => find<HTMLButtonElement>(id)) as
-    [HTMLButtonElement, HTMLButtonElement, HTMLButtonElement, HTMLButtonElement];
   let isReleased = false;
   let isPaused = false;
   let hadStarted = false;
   const settings = find("#settings");
-  const menu = find<HTMLButtonElement>("#menu");
   const showSettings = (isOpen: boolean) => {
     settings.hidden = !isOpen;
     menu.setAttribute("aria-expanded", String(isOpen));
   };
   showSettings(true);
   menu.addEventListener("click", () => showSettings(settings.hidden !== false));
-  let previousDevices = "";
+  let connectedBefore: DeviceKind[] = [];
 
-  feel.value = String(Math.round(hillFeel * 100));
-  showFeel();
-  feel.addEventListener("input", () => {
-    showFeel();
-    actions.setHillFeel(feel.valueAsNumber / 100);
-  });
+  const slider = (id: string, value: number, unit: string, onChange: (value: number) => void) => {
+    const input = find<HTMLInputElement>(id);
+    const show = () => (find(`${id}-value`).textContent = `${input.value} ${unit}`);
+    input.value = String(value);
+    show();
+    input.addEventListener("input", () => {
+      show();
+      onChange(input.valueAsNumber);
+    });
+  };
+  slider("#feel", Math.round(start.hillFeel * 100), "%", (percent) => actions.setHillFeel(percent / 100));
+  slider("#steady", start.steadyPowerW, "W", actions.setSteadyPower);
+
   pause.addEventListener("click", () => actions.setPaused(!isPaused));
   release.addEventListener("click", () => {
     setMessage("");
@@ -87,27 +105,21 @@ export function showRideControls(root: HTMLElement, hillFeel: number, actions: A
     else actions.release();
   });
   if (!actions.connect) setMessage("This browser cannot use Bluetooth. Open this page in Chrome or Edge on a computer.");
-  connect.addEventListener("click", () => {
-    setMessage("");
-    actions.connect!().catch((error: unknown) => setMessage(describeConnectError(error, NO_TRAINER_CHOSEN)));
-  });
+  for (const kind of KINDS) {
+    button(`#connect-${kind}`).addEventListener("click", () => {
+      setMessage("");
+      actions.connect!(kind).catch((error: unknown) => setMessage(describeConnectError(error, NOTHING_CHOSEN[kind])));
+    });
+    button(`#device-${kind} button`).addEventListener("click", () => {
+      setMessage("");
+      void actions.disconnect(kind);
+    });
+  }
   pretend.addEventListener("click", () => {
     const hint = "Up and down arrows: power. Left and right arrows: cadence.";
     setMessage(hint);
     setTimeout(() => find("#message").textContent === hint && setMessage(""), 8000);
     void actions.pretend();
-  });
-  disconnect.addEventListener("click", () => {
-    setMessage("");
-    void actions.disconnect();
-  });
-  connectStrap.addEventListener("click", () => {
-    setMessage("");
-    actions.connectStrap!().catch((error: unknown) => setMessage(describeConnectError(error, NO_STRAP_CHOSEN)));
-  });
-  disconnectStrap.addEventListener("click", () => {
-    actions.disconnectStrap();
-    setMessage("");
   });
   changeRider.addEventListener("click", actions.changeRider);
   find("#save-log").addEventListener("click", actions.saveLog);
@@ -115,36 +127,41 @@ export function showRideControls(root: HTMLElement, hillFeel: number, actions: A
   return {
     setMessage,
     update(state: ControlsState): void {
-      const { connection, name, hasHills, strap } = state;
+      const { devices, hasHills, estimatedAt, hasStarted } = state;
       isReleased = state.isReleased;
       isPaused = state.isPaused;
       pause.textContent = isPaused ? "Continue" : "Pause";
       pause.classList.toggle("primary", isPaused);
+      pause.disabled = !hasStarted;
       release.classList.toggle("primary", isReleased);
-      // Out of the way when the ride starts, and back when a lost device must be connected again.
-      const devices = `${connection === "connected"} ${strap?.connection === "connected"}`;
-      if (state.hasStarted && !hadStarted) showSettings(false);
-      else if (devices !== previousDevices && devices.includes("false") && previousDevices.includes("true")) showSettings(true);
-      hadStarted = state.hasStarted;
-      previousDevices = devices;
-      pause.disabled = !state.hasStarted;
-      const isOff = connection === "disconnected";
       release.textContent = isReleased ? "Hills on" : "Release";
-      release.disabled = connection !== "connected" || !hasHills;
-      connect.hidden = !(isOff || connection === "reconnecting");
-      connect.disabled = !actions.connect;
-      pretend.hidden = !isOff;
-      disconnect.hidden = isOff;
-      changeRider.hidden = !isOff || state.hasStarted; // it starts the page again
-      const strapIsOff = !strap || strap.connection === "disconnected";
-      connectStrap.hidden = !strapIsOff;
-      connectStrap.disabled = !actions.connectStrap;
-      disconnectStrap.hidden = strapIsOff;
-      find("#strap-state").hidden = strapIsOff;
-      find("#strap-state").textContent = strapIsOff ? "" : strap.connection !== "connected" ? `${strap.name}: ${strap.connection}`
-        : strap.hasHeartbeat ? strap.name : `${strap.name}: no clear heartbeat. Wet the contacts, tighten the strap and wait about 10 seconds.`;
-      const load = !hasHills ? "it cannot simulate hills" : isReleased ? "released, easy pedalling" : `hill on the trainer: ${state.trainerPercent.toFixed(1)} %`;
-      find("#state").textContent = isOff ? "Not connected" : connection === "connected" ? `${name}, ${load}` : `${name}: ${connection}`;
+      release.disabled = devices.main.connection !== "connected" || !hasHills;
+
+      // Out of the way when the ride starts, and back when a lost device must be connected again.
+      const connected = KINDS.filter((kind) => devices[kind].connection === "connected");
+      if (hasStarted && !hadStarted) showSettings(false);
+      else if (connectedBefore.some((kind) => !connected.includes(kind))) showSettings(true);
+      hadStarted = hasStarted;
+      connectedBefore = connected;
+
+      for (const kind of KINDS) {
+        const { connection, name, note } = devices[kind];
+        const connect = button(`#connect-${kind}`);
+        connect.hidden = !(connection === "disconnected" || connection === "reconnecting");
+        connect.disabled = !actions.connect;
+        connect.classList.toggle("primary", kind === "main" && connected.length === 0);
+        const row = find(`#device-${kind}`);
+        row.hidden = connection === "disconnected";
+        const text = connection !== "connected" ? `${name}: ${connection}` : note ? `${name}: ${note}` : name;
+        if (row.firstElementChild!.textContent !== text) row.firstElementChild!.textContent = text;
+      }
+      const isIdle = KINDS.every((kind) => kind === "heartRate" || devices[kind].connection === "disconnected");
+      pretend.hidden = !isIdle;
+      changeRider.hidden = !isIdle || hasStarted; // it starts the page again
+      // Only what makes a difference with these devices.
+      find("#feel-part").hidden = !(isIdle || (devices.main.connection !== "disconnected" && hasHills));
+      find("#steady-part").hidden = estimatedAt === undefined;
+      if (estimatedAt) find("#steady-at").textContent = estimatedAt;
     },
   };
 }

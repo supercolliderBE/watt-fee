@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { BluetoothTrainer } from "../adapters/devices/bluetooth-trainer.ts";
-import { HeartRateStrap } from "../adapters/devices/heart-rate-strap.ts";
+import { HeartRateMonitor } from "../adapters/devices/heart-rate-monitor.ts";
 import { SimulatedTrainer } from "../adapters/devices/simulated-trainer.ts";
+import { SpeedCadenceSensor } from "../adapters/devices/speed-cadence-sensor.ts";
 import { BrowserStorage } from "../adapters/storage/browser-storage.ts";
+import { estimatePower, STEADY, STEADY_POWER } from "../core/estimated-power.ts";
 import { LatestValue } from "../core/latest-value.ts";
 import { LoadControl } from "../core/load-control.ts";
 import { RecentAverage } from "../core/recent-average.ts";
 import { DEFAULT_HILL_FEEL, HillControl } from "../core/ride/hill-control.ts";
 import { Ride } from "../core/ride/ride.ts";
 import { FIRST_ROUTE } from "../core/route/first-route.ts";
-import { DEFAULT_WEIGHT, type Trainer } from "../core/trainer.ts";
+import { DEFAULT_WEIGHT, type Sensor, type Trainer } from "../core/trainer.ts";
 import { RideView } from "../render/ride-view.ts";
 import { reasonOf } from "../ui/connect-error.ts";
 import { keepScreenOn } from "../ui/keep-screen-on.ts";
 import { askProfile } from "../ui/profile-form.ts";
-import { showRideControls } from "../ui/ride-controls.ts";
+import { DEVICES, showRideControls, type DeviceKind } from "../ui/ride-controls.ts";
 import { showRideScreen } from "../ui/ride-screen.ts";
 import { SessionLog } from "../ui/session-log.ts";
 import { generateWorld } from "../world/generate.ts";
@@ -49,6 +51,9 @@ const power = new LatestValue();
 const shownPower = new RecentAverage();
 const heartRate = new LatestValue();
 const cadence = new LatestValue();
+// From separate sensors, which can be used beside a trainer or without one.
+const sensorCadence = new LatestValue();
+const sensorSpeed = new LatestValue();
 
 /** Connects a trainer to the ride. Only one is in use at a time. */
 function prepare(trainer: Trainer) {
@@ -70,9 +75,9 @@ function prepare(trainer: Trainer) {
       shownPower.clear();
       cadence.clear();
     }
-    if (state === "reconnecting") controls.setMessage("The connection was lost. Click Connect trainer and choose it again. The page also keeps trying by itself for 2 minutes.");
+    if (state === "reconnecting") controls.setMessage("The connection was lost. Click Connect trainer or power meter and choose it again. The page also keeps trying by itself for 2 minutes.");
     else if (state === "connected" && previousState === "reconnecting") controls.setMessage("Reconnected.");
-    else if (state === "disconnected" && previousState === "reconnecting") controls.setMessage("Not reconnected. Check that the trainer and Bluetooth are on, then connect again.");
+    else if (state === "disconnected" && previousState === "reconnecting") controls.setMessage("Not reconnected. Check that it is awake and Bluetooth is on, then connect again.");
     previousState = state;
     updateScreenLock();
   });
@@ -87,17 +92,31 @@ if (bluetooth) {
   bluetooth.onLog((line) => log.add(line));
   void bluetooth.setRider(profile.riderKg, profile.bikeKg);
 }
-const strap = "bluetooth" in navigator ? new HeartRateStrap(navigator.bluetooth) : undefined;
-if (strap) {
-  strap.onLog((line) => log.add(line));
-  strap.onReading((reading) => heartRate.update(reading.heartRateBpm, reading.timestamp));
-  let previousState = strap.state;
-  strap.onStateChange((state) => {
-    if (state !== "connected") heartRate.clear();
-    if (state === "disconnected" && previousState === "connected") controls.setMessage("The heart rate strap's connection was lost. Click Connect heart rate strap to use it again.");
+const sensors = "bluetooth" in navigator ? {
+  speed: new SpeedCadenceSensor(navigator.bluetooth, "Speed sensor"),
+  cadence: new SpeedCadenceSensor(navigator.bluetooth, "Cadence sensor"),
+  heartRate: new HeartRateMonitor(navigator.bluetooth),
+} : undefined;
+for (const [kind, sensor] of Object.entries(sensors ?? {}) as [DeviceKind, Sensor & { onLog(cb: (line: string) => void): void }][]) {
+  sensor.onLog((line) => log.add(line));
+  sensor.onReading((reading) => {
+    heartRate.update(reading.heartRateBpm, reading.timestamp);
+    // Whatever a sensor measures is used, also if it was connected with the other button.
+    sensorCadence.update(reading.cadenceRpm, reading.timestamp);
+    sensorSpeed.update(reading.speedKmh, reading.timestamp);
+  });
+  let previousState = sensor.state;
+  sensor.onStateChange((state) => {
+    if (state !== "connected" && kind === "heartRate") heartRate.clear();
+    if (state === "disconnected" && previousState === "connected" && !isDisconnecting) {
+      controls.setMessage(`The connection with ${sensor.name} was lost. Many sensors switch off when nothing moves. Click Connect ${DEVICES[kind]} to use it again.`);
+    }
     previousState = state;
+    updateScreenLock();
   });
 }
+/** True while the rider disconnects something, which is not a loss. */
+let isDisconnecting = false;
 let current = bluetoothSetup ?? pretendSetup;
 
 const setHillFeel = (feel: number) => {
@@ -106,18 +125,27 @@ const setHillFeel = (feel: number) => {
 const hillFeel = store.loadHillFeel() ?? DEFAULT_HILL_FEEL;
 setHillFeel(hillFeel);
 
-const controls = showRideControls(document.body, hillFeel, {
-  connect: bluetoothSetup && (() => {
+let steadyPowerW = store.loadSteadyPower() ?? STEADY_POWER.usual;
+
+const controls = showRideControls(document.body, { hillFeel, steadyPowerW, steadyPower: STEADY_POWER }, {
+  connect: bluetoothSetup && sensors && ((kind) => {
+    if (kind !== "main") return sensors[kind].connect();
     current = bluetoothSetup;
     return bluetoothSetup.trainer.connect();
   }),
+  disconnect: async (kind) => {
+    if (kind === "main") return current.load.disconnect();
+    isDisconnecting = true;
+    try {
+      await sensors?.[kind].disconnect();
+    } finally {
+      isDisconnecting = false;
+    }
+  },
   pretend: () => {
     current = pretendSetup;
     return pretend.connect();
   },
-  disconnect: () => current.load.disconnect(),
-  connectStrap: strap && (() => strap.connect()),
-  disconnectStrap: () => void strap?.disconnect(),
   changeRider: () => {
     void askProfile(document.body, profile).then((answers) => {
       trySaving(() => store.save(answers));
@@ -134,9 +162,13 @@ const controls = showRideControls(document.body, hillFeel, {
     setHillFeel(feel);
     trySaving(() => store.saveHillFeel(feel));
   },
+  setSteadyPower: (watts) => {
+    steadyPowerW = watts;
+    trySaving(() => store.saveSteadyPower(watts));
+  },
   saveLog: () => log.save(),
 });
-const updateScreenLock = keepScreenOn(() => current.trainer.state !== "disconnected", (error) => log.add(`The screen may turn off: ${error}`));
+const updateScreenLock = keepScreenOn(() => [current.trainer, ...Object.values(sensors ?? {})].some(({ state }) => state !== "disconnected"), (error) => log.add(`The screen may turn off: ${error}`));
 // May not complete while the page closes, so nothing relies on it.
 window.addEventListener("pagehide", () => current.load.release());
 
@@ -150,6 +182,8 @@ window.addEventListener("keydown", (event) => {
   event.preventDefault();
 });
 
+const shown = ({ state, name }: Sensor, note?: string) => ({ connection: state, name, ...(note && { note }) });
+
 let previous = performance.now();
 let loggedAt = -Infinity;
 let hasStarted = false;
@@ -157,8 +191,12 @@ const frame = (now: number) => {
   const elapsedS = Math.min(LONGEST_FRAME_S, Math.max(0, (now - previous) / 1000));
   previous = now;
   const { trainer, hills } = current;
-  rider.powerW = power.get(Date.now());
-  rider.cadenceRpm = cadence.get(Date.now());
+  const time = Date.now();
+  const [speedKmh, cadenceRpm] = [sensorSpeed.get(time), sensorCadence.get(time)];
+  // Measured power always wins. A trainer that is lost for a moment is not replaced by a guess.
+  const estimatedW = trainer.state === "disconnected" ? estimatePower(steadyPowerW, { speedKmh, cadenceRpm }) : undefined;
+  rider.powerW = estimatedW ?? power.get(time);
+  rider.cadenceRpm = cadenceRpm ?? cadence.get(time);
   hasStarted ||= (rider.powerW ?? 0) > 0; // the clock starts with the first push
   if (hasStarted) ride.advance(elapsedS);
   const { gradientPercent } = ride.roadAt(rider);
@@ -166,15 +204,22 @@ const frame = (now: number) => {
   if (hasStarted && hasHills && trainer.state === "connected") hills.update(ride.isPaused ? 0 : gradientPercent, now);
   if (hasStarted && now - loggedAt >= LOG_RIDE_EVERY_MS) {
     loggedAt = now;
-    log.add(`Ride: ${rider.riddenM.toFixed(0)} m, ${(rider.speedMps * 3.6).toFixed(1)} km/h, road ${gradientPercent.toFixed(1)} %, trainer ${hills.trainerPercent} %, power ${rider.powerW ?? "-"} W`);
+    log.add(`Ride: ${rider.riddenM.toFixed(0)} m, ${(rider.speedMps * 3.6).toFixed(1)} km/h, road ${gradientPercent.toFixed(1)} %, trainer ${hills.trainerPercent} %, power ${rider.powerW?.toFixed(0) ?? "-"} W${estimatedW === undefined ? "" : " (estimated)"}`);
   }
   view.draw(ride.isPaused ? 0 : elapsedS);
-  const heartRateBpm = heartRate.get(Date.now());
-  updateScreen({ hasStarted, powerW: shownPower.get(Date.now()), heartRateBpm });
+  const heartRateBpm = heartRate.get(time);
+  updateScreen({ hasStarted, powerW: estimatedW ?? shownPower.get(time), heartRateBpm, isEstimated: estimatedW !== undefined });
+  const load = !hasHills ? "measures your power. You see the hills, but cannot feel them." : hills.isReleased ? "released, easy pedalling" : `hill on the trainer ${hills.trainerPercent.toFixed(1)} %`;
+  const off = { connection: "disconnected", name: "" } as const;
   controls.update({
-    connection: trainer.state, name: trainer.name, hasHills, isReleased: hills.isReleased, trainerPercent: hills.trainerPercent,
-    hasStarted, isPaused: ride.isPaused,
-    strap: strap && { connection: strap.state, name: strap.name, hasHeartbeat: heartRateBpm !== undefined },
+    devices: {
+      main: { connection: trainer.state, name: trainer.name, note: load },
+      speed: sensors ? shown(sensors.speed) : off,
+      cadence: sensors ? shown(sensors.cadence) : off,
+      heartRate: sensors ? shown(sensors.heartRate, heartRateBpm === undefined ? "no clear heartbeat yet. If it is a strap, wet the contacts, tighten it and wait about 10 seconds." : undefined) : off,
+    },
+    hasHills, isReleased: hills.isReleased, hasStarted, isPaused: ride.isPaused,
+    estimatedAt: estimatedW === undefined ? undefined : speedKmh !== undefined ? `${STEADY.speedKmh} km/h` : `${STEADY.cadenceRpm} rpm`,
   });
   requestAnimationFrame(frame);
 };

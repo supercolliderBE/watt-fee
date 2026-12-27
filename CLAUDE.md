@@ -2,7 +2,7 @@
 
 A free, original indoor cycling game. The full specification is in [SPEC.md](SPEC.md). Read the relevant section before working on a step.
 
-**Current step: Milestone 3, step 3 (the ride screen).** It is built and waits for the owner's check from the bike at `/ride.html`. Next is step 4, a full check on the bike. Meanwhile the owner chose to improve the graphics in small steps (the list is under Milestone 3 in SPEC.md): 1, light and atmosphere, 2, landscape, 3, rider and bike, and 4, things to ride past, are all built; 4 waits for a look by the owner. The steps are in SPEC.md section 4. Do not start a next step until the owner says so. Milestone 1 step 10 (a 20 minute ride and its log) is postponed, not dropped. Update this line when a new step starts.
+**Current step: Milestone 3, step 3 (the ride screen).** It is built and waits for the owner's check from the bike at `/ride.html`. Next is step 4, a full check on the bike. Meanwhile the owner chose to improve the graphics in small steps (the list is under Milestone 3 in SPEC.md): 1, light and atmosphere, 2, landscape, 3, rider and bike, and 4, things to ride past, are all built. Riding without a smart trainer (SPEC.md 3.1) was added on request, and has not been tested on real sensors. The steps are in SPEC.md section 4. Do not start a next step until the owner says so. Milestone 1 step 10 (a 20 minute ride and its log) is postponed, not dropped. Update this line when a new step starts.
 
 ## Working rules
 

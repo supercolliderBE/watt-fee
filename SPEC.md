@@ -510,7 +510,7 @@ Steps 8 and 9 may swap or wait if the strap or the KICKR is not available. Waiti
 | Device | Service | Characteristic |
 |---|---|---|
 | Smart trainer (FTMS) | `0x1826` | See 3.2 |
-| Heart rate strap | `0x180D` | `0x2A37` measurement, notify |
+| Heart rate strap, armband or watch | `0x180D` | `0x2A37` measurement, notify |
 | Power meter, or trainer fallback | `0x1818` | `0x2A63` measurement, notify |
 | Tacx FE-C over Bluetooth | `6E40FEC1-B5A3-F393-E0A9-E50E24DCCA9E` | See 3.2a |
 | Speed and cadence sensor | `0x1816` | `0x2A5B` measurement, notify |
@@ -522,6 +522,8 @@ Steps 8 and 9 may swap or wait if the strap or the KICKR is not available. Waiti
 1. FTMS, if present and it accepts control
 2. Tacx FE-C over Bluetooth
 3. Cycling power only: show data, and say clearly that control is unavailable
+
+**Without a smart trainer.** The ride page has four connect buttons: trainer or power meter, speed sensor, cadence sensor, and heart rate. Each is optional and they can be combined. A separate cadence sensor goes before the trainer's own cadence. Without anything that measures power, power is estimated from the wheel's speed, or from cadence alone, which cannot notice gears. The rider sets what 30 km/h or 90 rpm takes them, the ride screen then shows "W est.", and measured power always wins. Estimated power must stay recognisable in recordings, sharing and group rides.
 
 Let the rider override the choice in the device screen, and remember it for that device.
 
