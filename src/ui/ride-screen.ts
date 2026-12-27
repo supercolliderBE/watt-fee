@@ -54,7 +54,7 @@ export function showRideScreen(root: HTMLElement, ride: Ride, route: { name: str
   return ({ powerW, heartRateBpm, isEstimated }) => {
     const lapM = rider.position.distanceM;
     const gainedM = elevation.gainedM(rider.riddenM);
-    const lap = road.isLoop ? Math.floor(rider.riddenM / road.lengthM) + 1 : 1;
+    const { lap } = ride;
     power(whole(powerW));
     const unit = isEstimated ? "W est." : "W";
     if (powerUnit.textContent !== unit) powerUnit.textContent = unit;
@@ -80,14 +80,14 @@ export function showRideScreen(root: HTMLElement, ride: Ride, route: { name: str
 
 const whole = (value: number | undefined) => (value === undefined ? "–" : String(Math.round(value)));
 
-function clock(elapsedS: number): string {
+export function clock(elapsedS: number): string {
   const seconds = Math.floor(elapsedS);
   const two = (value: number) => String(value).padStart(2, "0");
   const minutes = Math.floor(seconds / 60);
   return minutes < 60 ? `${minutes}:${two(seconds % 60)}` : `${Math.floor(minutes / 60)}:${two(minutes % 60)}:${two(seconds % 60)}`;
 }
 
-function addPart(parent: HTMLElement, className: string, tag = "div"): HTMLElement {
+export function addPart(parent: HTMLElement, className: string, tag = "div"): HTMLElement {
   const part = document.createElement(tag);
   part.className = className;
   parent.append(part);
@@ -95,7 +95,7 @@ function addPart(parent: HTMLElement, className: string, tag = "div"): HTMLEleme
 }
 
 /** Adds a number with its unit, and a label above it if there is one. Returns a function that changes it. */
-function addNumber(parent: HTMLElement, unit: string, { label, kind = "" }: { label?: string; kind?: string } = {}): (text: string) => void {
+export function addNumber(parent: HTMLElement, unit: string, { label, kind = "" }: { label?: string; kind?: string } = {}): (text: string) => void {
   const item = addPart(parent, `number ${kind}`);
   if (label) addPart(item, "label").textContent = label;
   const value = addPart(item, "value", "span");

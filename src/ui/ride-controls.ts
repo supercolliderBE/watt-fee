@@ -27,11 +27,17 @@ interface Actions {
   saveLog(): void;
   /** Called each time the rider opens the menu with routes. */
   openRoutes(): void;
+  /** The same for the menu with training programs. */
+  openWorkouts(): void;
 }
 
 export interface ControlsState {
   devices: Record<DeviceKind, { connection: "disconnected" | "connecting" | "connected" | "reconnecting"; name: string; note?: string }>;
   hasHills: boolean;
+  /** Whether the trainer can be made easy. */
+  canRelease: boolean;
+  /** Whether a training program is going on. */
+  hasProgram: boolean;
   isReleased: boolean;
   /** What the power is estimated from, such as "90 rpm". Absent if it is measured or unknown. */
   estimatedAt: string | undefined;
@@ -68,6 +74,9 @@ export function showRideControls(
     <div id="routes" class="card" hidden>
       <div class="heading"><button id="back-from-routes">‹ Back</button><b>Routes</b></div>
     </div>
+    <div id="workouts" class="card" hidden>
+      <div class="heading"><button id="back-from-workouts">‹ Back</button><b>Training programs</b></div>
+    </div>
     <div id="credits" class="card" hidden>
       <div class="heading"><button id="back-from-credits">‹ Back</button><b>Credits</b></div>
       ${CREDITS}
@@ -77,6 +86,7 @@ export function showRideControls(
         <button id="open-devices"></button>
         <button id="pretend">Try without any sensors</button>
         <button id="open-routes">Routes</button>
+        <button id="open-workouts">Training programs</button>
       </div>
       <p id="feel-part"><label class="slider">Hill feel <input id="feel" type="range" min="0" max="100" step="10" /> <span id="feel-value"></span></label></p>
       <p id="steady-part"><label class="slider"><span>Your power at <span id="steady-at"></span></span> <input id="steady" type="range" min="${start.steadyPower.min}" max="${start.steadyPower.max}" step="10" /> <span id="steady-value"></span></label></p>
@@ -98,20 +108,23 @@ export function showRideControls(
   const deviceMenu = find("#devices");
   const openDevices = button("#open-devices");
   const routeMenu = find("#routes");
+  const workoutMenu = find("#workouts");
   const credits = find("#credits");
   /** Shows one of the menus, or none. */
-  const show = (open: "settings" | "devices" | "routes" | "credits" | undefined) => {
+  const show = (open: "settings" | "devices" | "routes" | "workouts" | "credits" | undefined) => {
     credits.hidden = open !== "credits";
     routeMenu.hidden = open !== "routes";
+    workoutMenu.hidden = open !== "workouts";
     settings.hidden = open !== "settings";
     deviceMenu.hidden = open !== "devices";
     menu.setAttribute("aria-expanded", String(open !== undefined));
   };
   show("settings");
-  menu.addEventListener("click", () => show(settings.hidden && deviceMenu.hidden && routeMenu.hidden && credits.hidden ? "settings" : undefined));
-  for (const [menuName, openMenu, back] of [["devices", openDevices, button("#back")], ["routes", button("#open-routes"), button("#back-from-routes")], ["credits", button("#open-credits"), button("#back-from-credits")]] as const) {
+  menu.addEventListener("click", () => show(settings.hidden && deviceMenu.hidden && routeMenu.hidden && workoutMenu.hidden && credits.hidden ? "settings" : undefined));
+  for (const [menuName, openMenu, back] of [["devices", openDevices, button("#back")], ["routes", button("#open-routes"), button("#back-from-routes")], ["workouts", button("#open-workouts"), button("#back-from-workouts")], ["credits", button("#open-credits"), button("#back-from-credits")]] as const) {
     openMenu.addEventListener("click", () => {
       if (menuName === "routes") actions.openRoutes();
+      if (menuName === "workouts") actions.openWorkouts();
       show(menuName);
       back.focus();
     });
@@ -165,6 +178,9 @@ export function showRideControls(
     setMessage,
     /** Where the routes are shown. */
     routeMenu,
+    /** Where the training programs are shown. */
+    workoutMenu,
+    show,
     update(state: ControlsState): void {
       const { devices, hasHills, estimatedAt, hasStarted } = state;
       isReleased = state.isReleased;
@@ -173,8 +189,8 @@ export function showRideControls(
       pause.classList.toggle("primary", isPaused);
       pause.disabled = !hasStarted;
       release.classList.toggle("primary", isReleased);
-      release.textContent = isReleased ? "Hills on" : "Release";
-      release.disabled = devices.main.connection !== "connected" || !hasHills;
+      release.textContent = !isReleased ? "Release" : state.hasProgram ? "Program on" : "Hills on";
+      release.disabled = devices.main.connection !== "connected" || !state.canRelease;
 
       // Out of the way when the ride starts, and back when a lost device must be connected again.
       const connected = KINDS.filter((kind) => devices[kind].connection === "connected");

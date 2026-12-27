@@ -34,4 +34,5 @@ function readPoints(text: string, tag: string): TrackPoint[] {
 }
 
 const SIGNS: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-const plain = (text: string) => text.replace(/^<!\[CDATA\[|\]\]>$/g, "").replace(/&(amp|lt|gt|quot|apos);/g, (_, sign: string) => SIGNS[sign]!).trim();
+/** Text from a file as the rider should see it. */
+export const plain = (text: string) => text.replace(/^<!\[CDATA\[|\]\]>$/g, "").replace(/&#(\d{1,6});/g, (_, code: string) => String.fromCodePoint(Number(code))).replace(/&(amp|lt|gt|quot|apos);/g, (_, sign: string) => SIGNS[sign]!).trim();

@@ -4,6 +4,7 @@ import { HeartRateMonitor } from "../adapters/devices/heart-rate-monitor.ts";
 import { SimulatedTrainer } from "../adapters/devices/simulated-trainer.ts";
 import { SpeedCadenceSensor } from "../adapters/devices/speed-cadence-sensor.ts";
 import { LARGEST_FILE_BYTES, readGpx } from "../adapters/files/gpx.ts";
+import { LARGEST_WORKOUT_BYTES, readZwo } from "../adapters/files/zwo.ts";
 import { countryAt, flagAt } from "../adapters/places/country.ts";
 import { BrowserStorage } from "../adapters/storage/browser-storage.ts";
 import { RouteStorage } from "../adapters/storage/route-storage.ts";
@@ -16,9 +17,12 @@ import { LoadControl } from "../core/load-control.ts";
 import { RecentAverage } from "../core/recent-average.ts";
 import { DEFAULT_HILL_FEEL, HillControl } from "../core/ride/hill-control.ts";
 import { Ride } from "../core/ride/ride.ts";
+import { TargetControl } from "../core/ride/target-control.ts";
 import type { Route } from "../core/route/route.ts";
 import { RouteProblem, routeFromTrack } from "../core/route/track.ts";
 import { DEFAULT_WEIGHT, type Sensor, type Trainer } from "../core/trainer.ts";
+import { WorkoutRun } from "../core/workout/workout-run.ts";
+import { WorkoutProblem, type Workout } from "../core/workout/workout.ts";
 import { RideView } from "../render/ride-view.ts";
 import { reasonOf } from "../ui/connect-error.ts";
 import { keepScreenOn } from "../ui/keep-screen-on.ts";
@@ -27,6 +31,8 @@ import { DEVICES, showRideControls, type DeviceKind } from "../ui/ride-controls.
 import { showRouteMenu } from "../ui/route-menu.ts";
 import { showRideScreen } from "../ui/ride-screen.ts";
 import { SessionLog } from "../ui/session-log.ts";
+import { cleanWorkoutName, showWorkoutMenu } from "../ui/workout-menu.ts";
+import { showWorkoutPanel } from "../ui/workout-panel.ts";
 import { FAMOUS_ROUTES } from "./famous-routes.ts";
 import { World } from "../world/generate.ts";
 import { Ground } from "../world/ground.ts";
@@ -109,16 +115,23 @@ const sensorSpeed = new LatestValue();
 function prepare(trainer: Trainer) {
   const load = new LoadControl(trainer);
   const hills = new HillControl(load);
+  const target = new TargetControl(load, hills);
   trainer.onReading((reading) => {
     power.update(reading.powerW, reading.timestamp);
     shownPower.update(reading.powerW, reading.timestamp);
     cadence.update(reading.cadenceRpm, reading.timestamp);
   });
   load.onEvent((event) => {
+    // The rider stopped or could not go on. The program goes on when they pedal again.
+    if (event.type === "released") {
+      log.add(`Target power released: ${event.reason}`);
+      program?.run.wait();
+    }
     if (trainer.state === "connected" && "error" in event) controls.setMessage(`The trainer did not follow: ${reasonOf(event.error)}`);
   });
   let previousState = trainer.state;
   trainer.onStateChange((state) => {
+    target.forget();
     if (state === "connected") hills.startEasy();
     else {
       power.clear();
@@ -131,8 +144,11 @@ function prepare(trainer: Trainer) {
     previousState = state;
     updateScreenLock();
   });
-  return { trainer, load, hills };
+  return { trainer, load, hills, target };
 }
+
+/** The training program that the rider is doing. */
+let program: { run: WorkoutRun; panel: ReturnType<typeof showWorkoutPanel> } | undefined;
 
 const pretend = new SimulatedTrainer();
 const pretendSetup = prepare(pretend);
@@ -204,9 +220,13 @@ const controls = showRideControls(document.body, { hillFeel, steadyPowerW, stead
   },
   setPaused: (isPaused) => {
     ride.isPaused = isPaused;
+    program?.run.wait();
     log.add(isPaused ? "Paused" : "Continued");
   },
-  release: () => current.hills.release(),
+  release: () => {
+    program?.run.wait();
+    current.hills.release();
+  },
   resume: () => current.hills.resume(),
   setHillFeel: (feel) => {
     setHillFeel(feel);
@@ -218,6 +238,54 @@ const controls = showRideControls(document.body, { hillFeel, steadyPowerW, stead
   },
   saveLog: () => log.save(),
   openRoutes: () => showAllRoutes(),
+  openWorkouts: () => showWorkouts(),
+});
+const openRoutes = () => {
+  showAllRoutes();
+  controls.show("routes");
+};
+
+const stopProgram = () => {
+  program?.panel.remove();
+  program = undefined;
+  ride.isEndless = false;
+  trySaving(() => store.saveWorkoutId(undefined));
+};
+const startProgram = (workout: Workout, ftpW: number) => {
+  stopProgram();
+  const run = new WorkoutRun(workout, ftpW);
+  program = { run, panel: showWorkoutPanel(document.body, run) };
+  ride.isEndless = true;
+  log.add(`Training program: ${workout.steps.length} steps, ${run.durationS} s, FTP ${ftpW} W`);
+  // Choosing a route starts the page again.
+  trySaving(() => {
+    store.saveFtp(ftpW);
+    store.saveWorkoutId(workout.id);
+  });
+};
+const workouts = store.loadWorkouts();
+const chosenBefore = workouts.find(({ id }) => id === store.loadWorkoutId());
+const ftpBefore = store.loadFtp();
+if (chosenBefore && ftpBefore) startProgram(chosenBefore, ftpBefore);
+const showWorkouts = showWorkoutMenu(controls.workoutMenu, workouts, route.name, {
+  read: async (file) => {
+    if (file.size > LARGEST_WORKOUT_BYTES) throw new WorkoutProblem("This file is too large to be a training program.");
+    const { name, steps, cues } = readZwo(await file.text());
+    return { id: crypto.randomUUID(), name: cleanWorkoutName(name ?? file.name.replace(/\.\w+$/, "")), steps, cues };
+  },
+  save: (workout) => store.saveWorkout(workout),
+  remove: (workout) => {
+    store.removeWorkout(workout.id);
+    if (program?.run.workout === workout) stopProgram();
+  },
+  ftpW: () => store.loadFtp(),
+  current: () => program?.run.workout,
+  start: (workout, ftpW) => {
+    startProgram(workout, ftpW);
+    controls.show(current.trainer.state === "connected" ? undefined : "settings");
+  },
+  stop: stopProgram,
+  chooseRoute: openRoutes,
 });
 const showAllRoutes = showRouteMenu(controls.routeMenu, [DEFAULT_ROUTE, ...FAMOUS_ROUTES.filter((famous) => famous !== DEFAULT_ROUTE)], ownRoutes, route, {
   read: async (file) => {
@@ -261,7 +329,7 @@ let hasStarted = false;
 const frame = (now: number) => {
   const elapsedS = Math.min(LONGEST_FRAME_S, Math.max(0, (now - previous) / 1000));
   previous = now;
-  const { trainer, hills } = current;
+  const { trainer, hills, target } = current;
   const time = Date.now();
   const [speedKmh, cadenceRpm] = [sensorSpeed.get(time), sensorCadence.get(time)];
   // Measured power always wins. A trainer that is lost for a moment is not replaced by a guess.
@@ -270,17 +338,36 @@ const frame = (now: number) => {
   rider.cadenceRpm = cadenceRpm ?? cadence.get(time);
   hasStarted ||= (rider.powerW ?? 0) > 0; // the clock starts with the first push
   if (hasStarted) ride.advance(elapsedS);
+  if (program && !ride.isPaused && !hills.isReleased) {
+    const { run } = program;
+    // The trainer's own cadence, because that is what decides when it lets go.
+    run.advance(elapsedS, { powerW: rider.powerW, cadenceRpm: cadence.get(time) ?? rider.cadenceRpm });
+    if (run.isDone) {
+      stopProgram();
+      controls.setMessage("Training program finished. Well done! The hills are back.");
+    }
+  }
   const { gradientPercent } = ride.roadAt(rider);
   const hasHills = trainer.capabilities.simulation;
-  if (hasStarted && hasHills && trainer.state === "connected") hills.update(ride.isPaused || ride.isFinished ? 0 : gradientPercent, now);
+  const canHold = trainer.capabilities.targetPower;
+  const isWaiting = ride.isPaused || program?.run.isWaiting;
+  const targetW = isWaiting || hills.isReleased || !canHold ? undefined : program?.run.targetW;
+  if (hasStarted && trainer.state === "connected") {
+    if (targetW !== undefined) target.hold(targetW);
+    else {
+      target.letGo();
+      if (hasHills) hills.update(isWaiting || ride.isFinished ? 0 : gradientPercent, now);
+    }
+  }
   if (hasStarted && now - loggedAt >= LOG_RIDE_EVERY_MS) {
     loggedAt = now;
-    log.add(`Ride: ${rider.riddenM.toFixed(0)} m, ${(rider.speedMps * 3.6).toFixed(1)} km/h, road ${gradientPercent.toFixed(1)} %, trainer ${hills.trainerPercent} %, power ${rider.powerW?.toFixed(0) ?? "-"} W${estimatedW === undefined ? "" : " (estimated)"}`);
+    log.add(`Ride: ${rider.riddenM.toFixed(0)} m, ${(rider.speedMps * 3.6).toFixed(1)} km/h, road ${gradientPercent.toFixed(1)} %, trainer ${targetW === undefined ? `${hills.trainerPercent} %` : `target ${targetW} W`}, power ${rider.powerW?.toFixed(0) ?? "-"} W${estimatedW === undefined ? "" : " (estimated)"}`);
   }
   view.draw(ride.isPaused ? 0 : elapsedS);
   const heartRateBpm = heartRate.get(time);
   updateScreen({ powerW: estimatedW ?? shownPower.get(time), heartRateBpm, isEstimated: estimatedW !== undefined });
-  const load = !hasHills ? "measures your power. You see the hills, but cannot feel them." : hills.isReleased ? "released, easy pedalling" : `hill on the trainer ${hills.trainerPercent.toFixed(1)} %`;
+  program?.panel.update({ isHeld: canHold && trainer.state === "connected", isPaused: ride.isPaused });
+  const load = targetW !== undefined ? `holds ${targetW} W for your training program` : !hasHills ? "measures your power. You see the hills, but cannot feel them." : hills.isReleased ? "released, easy pedalling" : `hill on the trainer ${hills.trainerPercent.toFixed(1)} %`;
   const off = { connection: "disconnected", name: "" } as const;
   controls.update({
     devices: {
@@ -289,7 +376,7 @@ const frame = (now: number) => {
       cadence: sensors ? shown(sensors.cadence) : off,
       heartRate: sensors ? shown(sensors.heartRate, heartRateBpm === undefined ? "no clear heartbeat yet. If it is a strap, wet the contacts, tighten it and wait about 10 seconds." : undefined) : off,
     },
-    hasHills, isReleased: hills.isReleased, hasStarted, isPaused: ride.isPaused,
+    hasHills, canRelease: hasHills || canHold, hasProgram: program !== undefined, isReleased: hills.isReleased, hasStarted, isPaused: ride.isPaused,
     estimatedAt: estimatedW === undefined ? undefined : speedKmh !== undefined ? `${STEADY.speedKmh} km/h` : `${STEADY.cadenceRpm} rpm`,
   });
   requestAnimationFrame(frame);

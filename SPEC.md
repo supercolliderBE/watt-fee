@@ -779,6 +779,16 @@ The route menu groups routes by the country they start in, found with borders th
 
 **Milestone 4: training and own routes, all local.** Ride recording with heart rate, FIT export, structured workouts and plans, FTP and zones, the workout panel, ride summary and history, the rider data folder and ZIP backup, and the rest of importing rides (GPX import is already built, see Milestone 3). Check that an exported FIT file uploads correctly on Strava's website. Sharing works by sending someone a file, so no server is needed.
 
+**Training programs** are the first part of Milestone 4 that is built, on the owner's request. A rider adds a ZWO file (Intervals.icu and most training websites export it), gives their FTP, and starts it on any route. Decisions:
+
+- The trainer holds the target power and the hills are scenery. In a step without power, and after the end, the hills are back.
+- The clock of the program only runs while the rider pedals: it starts after 3 seconds of steady pedalling, and waits when they stop, pause or press Release.
+- Targets stay within the 400 W limit of 3.6, and the app says so if a program goes higher.
+- A road that is shorter than the program starts again, so that every program fits on every route.
+- Without a trainer that can hold power, the panel shows the target and the rider follows it.
+- Programs and FTP are kept in this browser only.
+- Not built yet: ERG, MRC and FIT files, connecting to an Intervals.icu account, making programs in the game, an FTP test, and sharing.
+
 **Milestone 5: desktop app.** Package the same code for macOS and Windows.
 
 **Milestone 6: community library.** Anonymous profiles, reserved usernames, age confirmation, publishing and browsing routes and plans, reporting and moderation. Direct Strava upload (1.5). This is the first milestone with a server.

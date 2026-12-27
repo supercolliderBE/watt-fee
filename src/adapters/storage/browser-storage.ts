@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { STEADY_POWER } from "../../core/estimated-power.ts";
+import { FTP_W, isWorkout, type Workout } from "../../core/workout/workout.ts";
 import { cleanName, isProfile, type ProfileStore, type RiderProfile } from "../../core/profile.ts";
 
 const KEY = "watt-fee.data";
@@ -55,10 +56,50 @@ export class BrowserStorage implements ProfileStore {
     this.saveIn("settings", { routeId: id });
   }
 
+  /** The power that the rider can hold for about an hour. */
+  loadFtp(): number | undefined {
+    const ftpW = (this.read().profile as { ftpW?: unknown } | null | undefined)?.ftpW;
+    return typeof ftpW === "number" && ftpW >= FTP_W.min && ftpW <= FTP_W.max ? ftpW : undefined;
+  }
+
+  saveFtp(watts: number): void {
+    this.saveIn("profile", { ftpW: watts });
+  }
+
+  loadWorkouts(): Workout[] {
+    return this.savedWorkouts().filter(isWorkout); // a newer version of the app may have saved something else
+  }
+
+  saveWorkout(workout: Workout): void {
+    this.write({ workouts: [...this.savedWorkouts(), workout] });
+  }
+
+  removeWorkout(id: string): void {
+    this.write({ workouts: this.savedWorkouts().filter((saved) => (saved as Workout | null)?.id !== id) });
+  }
+
+  /** The training program that the rider is doing. */
+  loadWorkoutId(): string | undefined {
+    const settings = this.read().settings as { workoutId?: unknown } | null | undefined;
+    return typeof settings?.workoutId === "string" ? settings.workoutId : undefined;
+  }
+
+  saveWorkoutId(id: string | undefined): void {
+    this.saveIn("settings", { workoutId: id });
+  }
+
+  private savedWorkouts(): unknown[] {
+    const { workouts } = this.read();
+    return Array.isArray(workouts) ? workouts : [];
+  }
+
   private saveIn(part: "profile" | "settings", values: Record<string, unknown>): void {
-    const data = this.read();
-    const known = typeof data[part] === "object" ? data[part] : {};
-    this.storage.setItem(KEY, JSON.stringify({ version: FORMAT_VERSION, ...data, [part]: { ...known, ...values } }));
+    const known = this.read()[part];
+    this.write({ [part]: { ...(typeof known === "object" ? known : {}), ...values } });
+  }
+
+  private write(parts: Record<string, unknown>): void {
+    this.storage.setItem(KEY, JSON.stringify({ version: FORMAT_VERSION, ...this.read(), ...parts }));
   }
 
   private read(): Record<string, unknown> {

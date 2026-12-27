@@ -58,6 +58,22 @@ body {
 .progress .unit { font-size: 2.1vh; }
 .note { padding: 0.7vh 2.2vh; border-radius: 10vh; background: var(--green); box-shadow: var(--raised); color: #0b1a14; font-size: 2.6vh; font-weight: 600; white-space: nowrap; }
 
+/* The training program, below the rider's effort */
+.program { top: 27vh; left: var(--gap); width: 36vh; padding: 1.2vh 2vh 1.6vh; }
+.program-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 2vh; font-weight: 600; color: var(--soft); }
+.now { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.5vh; margin: 0.6vh 0; }
+.now .value { font-size: 5.6vh; line-height: 1.1; }
+.now .unit { font-size: 2.2vh; }
+.target .value { color: var(--power); }
+.line { min-height: 1.35em; font-size: 2.1vh; line-height: 1.35; }
+.soft { color: var(--soft); }
+.plan { position: relative; height: 6vh; margin: 1vh 0; }
+.plan svg { display: block; width: 100%; height: 100%; }
+.plan .mark { position: absolute; top: -0.4vh; bottom: -0.4vh; width: 0.4vh; margin-left: -0.2vh; border-radius: 1vh; background: #fff; box-shadow: 0 0 1vh rgb(0 0 0 / 80%); }
+.program-buttons { display: grid; grid-template-columns: auto auto auto 1fr; align-items: center; gap: 1vh; }
+.program-buttons button { min-height: 5vh; padding: 0 1.6vh; font-size: 2vh; }
+.intensity { min-width: 6vh; text-align: center; font-size: 2.1vh; font-weight: 600; }
+
 /* The road ahead, at the bottom */
 .route { left: 50%; bottom: var(--gap); transform: translateX(-50%); width: min(62vw, 120vh); padding: 0.9vh 2vh; }
 .title { display: flex; justify-content: center; gap: 1.2vh; margin-bottom: 0.5vh; font-size: 2vh; line-height: 1.3; white-space: nowrap; }
@@ -97,17 +113,17 @@ button:disabled { opacity: 0.45; cursor: default; }
 .big button { min-height: 3.4rem; padding: 0.3rem; font-size: 1.15rem; border-radius: 0.9rem; }
 .big button { box-shadow: var(--raised); }
 .big button:not(.primary) { background: var(--card); }
-#settings, #devices, #routes, #credits, #message { position: static; margin-top: 0.6rem; padding: 0.8rem; }
-#settings, #devices, #routes, #credits { max-height: 70vh; overflow-y: auto; }
+#settings, #devices, #routes, #workouts, #credits, #message { position: static; margin-top: 0.6rem; padding: 0.8rem; }
+#settings, #devices, #routes, #workouts, #credits { max-height: 70vh; overflow-y: auto; }
 #settings > :first-child { margin-top: 0; }
 .choice { display: grid; gap: 0.15rem; text-align: left; }
 div.choice { margin-top: 0.8rem; }
 .choice b { overflow: hidden; text-overflow: ellipsis; }
 .choice span { color: var(--soft); font-size: 0.85rem; font-weight: 400; }
 .choice svg { display: block; width: 100%; height: 1.8rem; }
-.choice polygon { fill: rgb(223 232 245 / 45%); }
+.choice svg:not(.steps) polygon { fill: rgb(223 232 245 / 45%); }
 .choice[aria-current="true"] { border-color: var(--accent); }
-#routes p, #credits p { line-height: 1.4; }
+#routes p, #workouts p, #credits p { line-height: 1.4; }
 #credits { font-size: 0.8rem; }
 #credits a { color: inherit; }
 #credits ul { padding-left: 1.1rem; }
@@ -116,9 +132,9 @@ div.choice { margin-top: 0.8rem; }
 .upload { display: grid; margin-top: 0.8rem; padding: 0.7rem; border: 1px solid var(--line); border-radius: 0.8rem; background: rgb(255 255 255 / 6%); font-size: 0.85rem; }
 .upload .primary { font-size: 0.95rem; }
 .upload details { margin-top: 0.5rem; }
-#routes .privacy { font-size: 0.85rem; color: var(--soft); }
-#routes .message { color: var(--power); }
-#routes .message:empty { display: none; }
+#routes .privacy, #workouts .privacy { font-size: 0.85rem; color: var(--soft); }
+#routes .message, #workouts .message { color: var(--power); }
+#routes .message:empty, #workouts .message:empty { display: none; }
 .country > summary { font-weight: 600; }
 .country p { margin: 0; font-size: 0.85rem; }
 .name { display: grid; gap: 0.3rem; margin-top: 0.7rem; }
