@@ -27,6 +27,8 @@ interface Actions {
   release(): void;
   resume(): void;
   setHillFeel(feel: number): void;
+  /** From 0 to 1. */
+  setVolume(volume: number): void;
   setSteadyPower(watts: number): void;
   saveLog(): void;
   /** Called each time the rider opens the menu with routes. */
@@ -54,7 +56,7 @@ export interface ControlsState {
 
 /** The buttons of a ride. Returns functions that update them and show a message. */
 export function showRideControls(
-  root: HTMLElement, start: { rider: () => RiderProfile; hillFeel: number; steadyPowerW: number; steadyPower: { min: number; max: number } }, actions: Actions,
+  root: HTMLElement, start: { rider: () => RiderProfile; hillFeel: number; volume: number; steadyPowerW: number; steadyPower: { min: number; max: number } }, actions: Actions,
 ) {
   const panel = document.createElement("div");
   panel.className = "controls";
@@ -107,6 +109,7 @@ export function showRideControls(
         <button id="open-workouts">Training programs</button>
       </div>
       <p id="feel-part"><label class="slider">Hill feel <input id="feel" type="range" min="0" max="100" step="10" /> <span id="feel-value"></span></label></p>
+      <p><label class="slider">Sound <input id="volume" type="range" min="0" max="100" step="10" /> <span id="volume-value"></span></label></p>
       <p id="steady-part"><label class="slider"><span>Your power at <span id="steady-at"></span></span> <input id="steady" type="range" min="${start.steadyPower.min}" max="${start.steadyPower.max}" step="10" /> <span id="steady-value"></span></label></p>
       <div class="stack">
         <button id="open-rides">My rides</button>
@@ -179,6 +182,7 @@ export function showRideControls(
     });
   };
   slider("#feel", Math.round(start.hillFeel * 100), "%", (percent) => actions.setHillFeel(percent / 100));
+  slider("#volume", Math.round(start.volume * 100), "%", (percent) => actions.setVolume(percent / 100));
   slider("#steady", start.steadyPowerW, "W", actions.setSteadyPower);
 
   pause.addEventListener("click", () => actions.setPaused(!isPaused));

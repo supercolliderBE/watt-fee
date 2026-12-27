@@ -43,6 +43,17 @@ export class BrowserStorage implements ProfileStore {
     this.saveIn("settings", { hillFeel: feel });
   }
 
+  /** How loud the game is, from 0 to 1. */
+  loadVolume(): number | undefined {
+    const settings = this.read().settings as { volume?: unknown } | null | undefined;
+    const volume = settings?.volume;
+    return typeof volume === "number" && volume >= 0 && volume <= 1 ? volume : undefined;
+  }
+
+  saveVolume(volume: number): void {
+    this.saveIn("settings", { volume });
+  }
+
   /** What riding steadily takes this rider in watts, to estimate power that is not measured. */
   loadSteadyPower(): number | undefined {
     const settings = this.read().settings as { steadyPowerW?: unknown } | null | undefined;

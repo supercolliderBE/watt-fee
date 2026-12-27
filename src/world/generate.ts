@@ -63,6 +63,8 @@ const TUNNEL_CLEAR_M = 7.5;
 const HOUSE_CLEAR_M = 13; // from the middle of a house
 const TREAT_CLEAR_M = 5;
 const TREES_AWAY_M = 600;
+const USUAL_BIRDS = 0.6;
+const BIRDS_M = 80; // how far away the land is looked at for them
 
 /**
  * The world around a road, made piece by piece where the rider is. The same road and seed always give the
@@ -96,6 +98,20 @@ export class World {
       road.drawn[Math.min(road.drawn.length - 1, Math.floor((i + 0.5) * STRETCH_SAMPLES))]!);
     this.village = ground?.buildings && new Village(ground.buildings, road, STRETCH_SAMPLES, archesOf(road).map(({ distanceM }) => road.at(distanceM)), this.ways);
     this.roadsides = new RoadsideBuilder(road, seed, this.land, this.finder, (index) => this.range(index), country, this.village, this.ways, this.spans);
+  }
+
+  /** How many birds sing beside the road, from 0 to 1: most near woods, few in a town or high up, and none in a tunnel. */
+  birdsAt(distanceM: number): number {
+    const { drawn } = this.road;
+    const [first, second] = drawn;
+    const { east, north, height } = this.road.at(distanceM);
+    if (this.spans?.at(Math.round((distanceM - first!.distanceM) / (second!.distanceM - first!.distanceM)))?.kind === "tunnel") return 0;
+    const { ground } = this.land;
+    if (!ground) return USUAL_BIRDS;
+    const around = Array.from({ length: 8 }, (_, i) => ground.coverAt(east + BIRDS_M * Math.cos((i * Math.PI) / 4), north + BIRDS_M * Math.sin((i * Math.PI) / 4)));
+    const part = (cover: Cover) => around.filter((there) => there === cover).length / around.length;
+    const cold = Math.min(1, Math.max(0, (height - ground.treeLineM) / (ground.snowLineM - ground.treeLineM)));
+    return Math.max(0.1, USUAL_BIRDS + 0.4 * part("trees") - 0.5 * part("buildings") - 0.3 * part("water")) * (1 - 0.95 * cold);
   }
 
   stretch(index: number): Stretch {

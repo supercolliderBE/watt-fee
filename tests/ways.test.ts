@@ -43,6 +43,10 @@ test("knows where the road is on a bridge or in a tunnel", () => {
   expect(spans).toEqual([["tunnel", 1000, 1100], ["bridge", 400, 450]]);
 });
 
+test("no bird sings in a tunnel", () => {
+  expect([500, 1050, 1500].map((distanceM) => world.birdsAt(distanceM) > 0)).toEqual([true, false, true]);
+});
+
 test("land goes down below a bridge and over a tunnel, but never over the open road", () => {
   expect(world.land.heightAt(425, 0)).toBeLessThan(96);
   expect(world.land.heightAt(1050, 0)).toBeGreaterThan(108);

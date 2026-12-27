@@ -13,7 +13,7 @@ export type Place = [latitude: number, longitude: number];
 export type RoadLine = { place: Place; isBuilt: boolean }[];
 export interface Way { tags: Record<string, string>; geometry: { lat: number; lon: number }[] }
 
-const MAP = "https://overpass-api.de/api/interpreter";
+const MAP = "https://overpass.private.coffee/api/interpreter";
 export const STEP_M = 10;
 const SMOOTH_M = 300; // the map measures the hillside, not the road, so single heights are rough
 const TOP_M = 1500; // the last part of the road, over which a wrong height of the top is put right; longer for a large error

@@ -2,7 +2,7 @@
 
 A free, original indoor cycling game: ride through a 3D world, where your power moves the rider and the hills change the resistance of a smart trainer.
 
-Early development. There is a first 3D loop to ride with a trainer, or with a pretend rider, and you can turn your own rides (GPX files) into routes. Imported routes stay in your browser. With “Profiles” in the menu you can take them, your settings and your training programs to another computer in one file. More riders can share a browser, each with their own data. They get the real hills and mountains of the place where you rode. More than fifty famous roads from fifteen countries come with the game. The plan is in [SPEC.md](SPEC.md).
+Early development. There is a first 3D loop to ride with a trainer, or with a pretend rider, and you can turn your own rides (GPX files) into routes. Imported routes stay in your browser. With “Profiles” in the menu you can take them, your settings and your training programs to another computer in one file. More riders can share a browser, each with their own data. They get the real hills and mountains of the place where you rode. Seventy famous roads from fifteen countries come with the game. The plan is in [SPEC.md](SPEC.md).
 
 ## Why
 
@@ -44,6 +44,10 @@ Trainers that use the standard FTMS protocol should also work, but **none has be
 ## Your rides
 
 Every ride is recorded once per second, the same as the most detailed setting of Garmin devices, and kept in your browser. Menu, My rides saves it as a FIT file for Garmin Connect, Strava and other training websites. Estimated power is left out.
+
+## Sound
+
+You hear the tyres, the wind, the gears, the freewheel and the birds. “Sound” in the menu makes it louder, softer or silent.
 
 ## Libraries
 

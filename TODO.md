@@ -23,16 +23,12 @@ The game needs the browser to pass on Bluetooth. Chrome, Edge and Opera do; Fire
 
 ## 3. Finish the famous roads
 
-52 of 75 are made. Make the others one at a time, because the free map service refuses too many questions.
+70 of 75 are made. The free map service was too busy for the last five.
 
-- [ ] Australia: Falls Creek
-- [ ] Belgium: Signal de Botrange
-- [ ] Colombia: Alto de La Línea
-- [ ] South Africa: Suikerbossie, Franschhoek Pass, Bainskloof Pass, Du Toitskloof Pass
-- [ ] Spain: Alto de l'Angliru, Lagos de Covadonga, Sierra Nevada, Mount Teide
-- [ ] Switzerland: Furka Pass, Grimsel Pass, Susten Pass, Klausen Pass
-- [ ] United Kingdom: Great Dun Fell, Holme Moss, Box Hill, Cheddar Gorge
-- [ ] United States: Pikes Peak, Mount Blue Sky, Mount Washington, Mount Lemmon
+- [ ] South Africa: Bainskloof Pass
+- [ ] Spain: Lagos de Covadonga, Mount Teide
+- [ ] Switzerland: Klausen Pass
+- [ ] United States: Mount Lemmon
 
 ## 4. Ten collections
 
@@ -54,6 +50,8 @@ Ideas 3 to 10 are suggestions. Names of races are often protected, so collection
 
 ## 5. Better rides
 
+- [x] Sound: tyres, gear changes, freewheel, wind and birds, with a slider in the menu
+- [ ] Listen to the sound on a real ride, and tune it
 - [ ] Put recorded rides in the file with a rider's profile
 - [ ] History: weekly totals and personal bests
 - [ ] A test to find your FTP

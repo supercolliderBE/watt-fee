@@ -7,6 +7,7 @@ import { LARGEST_FILE_BYTES, readGpx } from "../adapters/files/gpx.ts";
 import { LARGEST_WORKOUT_BYTES, readWorkoutFile } from "../adapters/files/workout-file.ts";
 import { countryAt, flagAt } from "../adapters/places/country.ts";
 import { writeFitRide } from "../adapters/files/fit-ride.ts";
+import { SoundPlayer } from "../adapters/sound/sound-player.ts";
 import { writeBackup } from "../adapters/storage/backup.ts";
 import { Riders } from "../adapters/storage/riders.ts";
 import { streetMapAround } from "../adapters/terrain/street-map.ts";
@@ -19,6 +20,7 @@ import { RecentAverage } from "../core/recent-average.ts";
 import { DEFAULT_HILL_FEEL, HillControl } from "../core/ride/hill-control.ts";
 import { sprintPower } from "../core/ride/posture.ts";
 import { RideRecorder, summaryOf } from "../core/ride/ride-recorder.ts";
+import { DEFAULT_VOLUME, RideSoundChoice } from "../core/ride/ride-sounds.ts";
 import { Ride } from "../core/ride/ride.ts";
 import { TargetControl } from "../core/ride/target-control.ts";
 import { toDegrees } from "../core/route/location.ts";
@@ -116,7 +118,8 @@ if (route.location) {
   }
   loading.remove();
 }
-const view = new RideView(document.body, ride, new World(ride.road, route.seed, ground, countryOf(route)), route.name, sprintPower(profile.riderKg, store.loadFtp()), profile.look ?? "neutral");
+const world = new World(ride.road, route.seed, ground, countryOf(route));
+const view = new RideView(document.body, ride, world, route.name, sprintPower(profile.riderKg, store.loadFtp()), profile.look ?? "neutral");
 const updateScreen = showRideScreen(document.body, ride, { name: route.name, country: countryOf(route), flag: route.location && flagAt(route.location.latitude, route.location.longitude) }, profile.name);
 const power = new LatestValue();
 const shownPower = new RecentAverage();
@@ -232,9 +235,13 @@ const setHillFeel = (feel: number) => {
 const hillFeel = store.loadHillFeel() ?? DEFAULT_HILL_FEEL;
 setHillFeel(hillFeel);
 
+const volume = store.loadVolume() ?? DEFAULT_VOLUME;
+const sounds = new RideSoundChoice();
+const player = new SoundPlayer(volume, (error) => log.add(`No sound: ${error}`));
+
 let steadyPowerW = store.loadSteadyPower() ?? STEADY_POWER.usual;
 
-const controls = showRideControls(document.body, { rider: riderNow, hillFeel, steadyPowerW, steadyPower: STEADY_POWER }, {
+const controls = showRideControls(document.body, { rider: riderNow, hillFeel, volume, steadyPowerW, steadyPower: STEADY_POWER }, {
   connect: bluetoothSetup && sensors && ((kind) => {
     if (kind !== "main") return sensors[kind].connect();
     current = bluetoothSetup;
@@ -281,6 +288,10 @@ const controls = showRideControls(document.body, { rider: riderNow, hillFeel, st
   setHillFeel: (feel) => {
     setHillFeel(feel);
     trySaving(() => store.saveHillFeel(feel));
+  },
+  setVolume: (value) => {
+    player.setVolume(value);
+    trySaving(() => store.saveVolume(value));
   },
   setSteadyPower: (watts) => {
     steadyPowerW = watts;
@@ -471,6 +482,8 @@ const frame = (now: number) => {
     log.add(`Ride: ${rider.riddenM.toFixed(0)} m, ${(rider.speedMps * 3.6).toFixed(1)} km/h, road ${gradientPercent.toFixed(1)} %, trainer ${targetW === undefined ? `${hills.trainerPercent} %` : `target ${targetW} W`}, power ${rider.powerW?.toFixed(0) ?? "-"} W${estimatedW === undefined ? "" : " (estimated)"}`);
   }
   view.draw(ride.isPaused ? 0 : elapsedS);
+  const moves = !ride.isPaused && !ride.isFinished;
+  player.update(sounds.next({ speedMps: moves ? rider.speedMps : 0, powerW: rider.powerW, cadenceRpm: rider.cadenceRpm, birds: world.birdsAt(rider.position.distanceM) }, elapsedS), elapsedS);
   updateScreen({ powerW: estimatedW ?? shownPower.get(time), heartRateBpm, isEstimated: estimatedW !== undefined });
   program?.panel.update({ powerW: estimatedW ?? shownPower.get(time), isPaused: ride.isPaused });
   const load = targetW !== undefined ? `holds ${targetW} W for your training program` : !hasHills ? "measures your power. You see the hills, but cannot feel them." : hills.isReleased ? "released, easy pedalling" : `hill on the trainer ${hills.trainerPercent.toFixed(1)} %`;

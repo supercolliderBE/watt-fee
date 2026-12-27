@@ -97,3 +97,13 @@ test("remembers the rider's name, which can be removed again and never blocks a 
     expect(new BrowserStorage(fakeStorage(saved)).load(), bad).toEqual({ riderKg: 70, bikeKg: 8 });
   }
 });
+
+test("remembers how loud the game is, also when it is silent", () => {
+  const store = new BrowserStorage(fakeStorage());
+  expect(store.loadVolume()).toBeUndefined();
+  store.saveVolume(0);
+  expect(store.loadVolume()).toBe(0);
+  for (const bad of ["5", "-1", '"1"', "null"]) {
+    expect(new BrowserStorage(fakeStorage(`{"settings":{"volume":${bad}}}`)).loadVolume(), bad).toBeUndefined();
+  }
+});
