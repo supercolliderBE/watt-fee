@@ -29,9 +29,12 @@ export function readBackup(text: string): RiderData {
   const { data, routes } = file;
   if (typeof data !== "object" || data === null || Array.isArray(data) || !Array.isArray(routes)) throw new BackupProblem("This file is damaged.");
   // A part of the routes would look like all of them.
-  if (!routes.every((route) => isRoute(route) && lengthOf(route) <= 1.1 * LONGEST_M)) throw new BackupProblem("A route in this file is damaged, so nothing was loaded.");
-  return { data: data as RiderData["data"], routes: routes.map((route: Route) => ({ ...route, name: cleanRouteName(route.name) })) };
+  if (!routes.every(isOwnRoute)) throw new BackupProblem("A route in this file is damaged, so nothing was loaded.");
+  return { data: data as RiderData["data"], routes: routes.map((route) => ({ ...route, name: cleanRouteName(route.name) })) };
 }
+
+/** Whether something from a file is a route that a rider can have made. */
+export const isOwnRoute = (route: unknown): route is Route => isRoute(route) && lengthOf(route) <= 1.1 * LONGEST_M;
 
 const lengthOf = ({ segments }: Route) => segments[0]!.points.reduce((sum, [east, north], i, all) => {
   const before = all[Math.max(0, i - 1)]!;

@@ -9,6 +9,8 @@ const PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKi
 test("each browser without Bluetooth gets the advice that helps there", () => {
   expect(withoutBluetooth({ userAgent: MAC, maxTouchPoints: 0 })).toContain("You are using Safari");
   expect(withoutBluetooth({ userAgent: FIREFOX, maxTouchPoints: 0 })).toContain("You are using Firefox");
+  expect(withoutBluetooth({ userAgent: MAC, maxTouchPoints: 0 })).toContain("#mac");
+  expect(withoutBluetooth({ userAgent: FIREFOX, maxTouchPoints: 0 })).not.toContain("#mac"); // there is no app for Windows yet
   for (const [userAgent, maxTouchPoints] of [[MAC, 5], [PHONE, 5]] as const) expect(withoutBluetooth({ userAgent, maxTouchPoints })).toContain("You need a computer");
   expect(withoutBluetooth({ userAgent: "Something else", maxTouchPoints: 0 })).toContain("This browser does not");
 });

@@ -28,7 +28,7 @@ export function showProfileForm(parent: HTMLElement, current: Partial<RiderProfi
       <label>Your FTP, if you know it <span class="with-unit"><input name="ftpW" type="number" step="1" min="${FTP_W.min}" max="${FTP_W.max}" /> watts</span></label>
       <p class="hint">FTP is the power you can hold for about an hour. Training programs use it to set the right power for you, so take the same number as on your training website.</p>
       <button class="primary">Save</button>
-      <p class="hint">Everything stays in this browser, on this computer. There is no account. Only the weights are sent anywhere: to your trainer.</p>
+      <p class="hint">Everything stays on this computer. There is no account. Only the weights are sent anywhere: to your trainer.</p>
     </form>`;
   const form = parent.querySelector("form")!;
   const input = (name: keyof RiderProfile) => form.elements.namedItem(name) as HTMLInputElement;

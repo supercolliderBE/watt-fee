@@ -9,6 +9,8 @@ interface Actions {
   list(): Promise<SavedRide[]>;
   /** The ride that is going on, which cannot be deleted. */
   currentId: string;
+  /** Whether they are also in the folder that the app and browsers share. */
+  isShared: boolean;
   save(ride: SavedRide): void;
   remove(ride: SavedRide): Promise<void>;
 }
@@ -35,7 +37,7 @@ export function showRideList(parent: HTMLElement, actions: Actions): (id?: strin
       add(item, "span", [when(ride), kilometres(ride), clock(ride.summary.movingS), ride.isPretend ? "test ride" : ""].filter(Boolean).join(" · "));
       item.addEventListener("click", () => showRide(ride, rides));
     }
-    add(body, "p", "Your rides are kept in this browser only. Save a ride as a file if you want to be sure to keep it.", "privacy");
+    add(body, "p", actions.isShared ? "Your rides are also in your shared folder, as FIT files." : "Your rides are kept in this browser only. Save a ride as a file if you want to be sure to keep it.", "privacy");
   };
 
   const showRide = (ride: SavedRide, rides: SavedRide[]) => {

@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Shows the list of Bluetooth devices, which a browser would show by itself.
-const { ipcRenderer } = require("electron");
+// Gives the game the folder with the rider's data, and shows the list of Bluetooth devices, which a browser would show by itself.
+const { contextBridge, ipcRenderer } = require("electron");
+
+contextBridge.exposeInMainWorld("wattFeeFolder", {
+  place: "watt-fee in your Documents",
+  list: (path) => ipcRenderer.invoke("folder-list", path),
+  read: (path) => ipcRenderer.invoke("folder-read", path),
+  write: (path, content) => ipcRenderer.invoke("folder-write", path, content),
+  remove: (path) => ipcRenderer.invoke("folder-remove", path),
+  open: () => ipcRenderer.invoke("folder-open"),
+});
 
 const STYLE = `
   :host { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: rgb(5 12 16 / 60%); font: 16px/1.4 system-ui, sans-serif; color: #f4f8fa; }

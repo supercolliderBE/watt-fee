@@ -30,7 +30,7 @@ const [folder] = await packager({
   // Without the question mark, which Windows does not allow in the name of a file.
   name: DISPLAY_NAME.replace("?", ""), appBundleId: "io.github.supercolliderbe.watt-fee", appCategoryType: "public.app-category.sports",
   ...(process.platform === "darwin" && { icon: join(root, "desktop/icon.icns") }),
-  extendInfo: { NSBluetoothAlwaysUsageDescription: "To connect to your trainer and sensors.", CFBundleDisplayName: DISPLAY_NAME },
+  extendInfo: { NSDocumentsFolderUsageDescription: "To keep your riders and rides in the folder watt-fee, which your browser can use too.", NSBluetoothAlwaysUsageDescription: "To connect to your trainer and sensors.", CFBundleDisplayName: DISPLAY_NAME },
 });
 // Macs with an Apple chip only start signed apps. This is a signature without a name, so other Macs will warn about it.
 if (process.platform === "darwin") execFileSync("codesign", ["--force", "--deep", "--sign", "-", join(folder!, `${DISPLAY_NAME.replace("?", "")}.app`)], { stdio: "inherit" });

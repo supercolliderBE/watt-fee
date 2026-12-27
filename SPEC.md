@@ -387,6 +387,25 @@ watt-fee/
 
 It is not a ZIP, because there are no FIT files yet. When rides are recorded, the ZIP takes over, and this format must still be read.
 
+**The shared folder, built in December 2026 on the owner's request** (`src/adapters/storage/folder-sync.ts`). The desktop app always uses `watt-fee` in the rider's Documents. In Chrome and Edge the rider can choose the same folder under Profiles. It differs from the plan above:
+
+```
+watt-fee/
+  watt-fee.json          Format and version of the folder
+  README.txt
+  riders/<riderId>/
+    data.json            Profile, settings and training programs
+    routes/<id>.json
+    rides/<date>-<id>.fit, and .json with the facts of the ride
+  safety-copies/         Profiles, programs and routes from before the first time
+```
+
+- Each app or browser keeps a complete copy of its own and combines it with the folder: when it opens, after a change, when the window gets the focus, and every 30 seconds for the ride that is going on. So riding never needs the folder.
+- `changed` in the data has the time of the last change of each setting: the newest counts, and the folder if nobody knows. Routes, programs and rides are added together. `removed` remembers what was deleted. Of two copies of a ride, the longer one stays.
+- A rider who is removed goes from all places, but their files stay in the folder. Two riders with the same name can be made one, at "Who is riding?".
+- A browser can ask for permission again. After that click everything is shared first, and then the page is loaded again.
+- Safari and Firefox cannot use a folder. For them the profile file stays, and it must still get the rides.
+
 Build ZIP export and import with ride recording in Milestone 4, and the folder in the same milestone if browser testing goes well.
 
 ### Architecture
@@ -823,7 +842,7 @@ The route menu groups routes by the country they start in, found with borders th
 
 1. The app on the owner's own Mac. Built with Electron (`desktop/`, `npm run app`), and waits for a check with the real trainer. Electron shows no list of Bluetooth devices, so `desktop/preload.cjs` does. The app keeps its own data, apart from the browser's: a profile moves with "Save my profile to a file".
 2. The maps of the routes that come with the game are inside the app, so that these start without internet, in 1 to 2 seconds for a short road and 2 to 7 for a long stage, which is mostly the placing of side roads and houses. Built in December 2026. `node tools/get-maps.ts` fetches what is missing for new routes, and leaves out what the game does not use (heights are kept in steps of 25 cm, or 1 m far away). All 130 routes take about 350 MB, which makes the app about 610 MB. The maps are not in git. Other rides still load their maps from the internet.
-3. A download for others, from GitHub Releases. Without a paid Apple developer account, a Mac warns that the maker is unknown.
+3. A download for others, from GitHub Releases: built in December 2026 for Macs with an Apple chip, and explained on the start page. It has no signature of a paid Apple developer account, so a Mac warns the first time. To make a new one: `npm run app`, `ditto -c -k --sequesterRsrc "app/Watt Fee-darwin-arm64" watt-fee-mac.zip`, and `gh release create` with that file. The name of the file must stay the same, because the start page links to it.
 4. Windows.
 
 **Milestone 6: community library.** Anonymous profiles, reserved usernames, age confirmation, publishing and browsing routes and plans, reporting and moderation. Direct Strava upload (1.5). This is the first milestone with a server.

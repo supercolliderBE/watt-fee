@@ -43,7 +43,7 @@ export function showDataMenu(parent: HTMLElement, { save, read, isBusy }: Action
 
   const showStart = (message = "") => {
     body.replaceChildren();
-    if (save) add(body, "p", "Riding on another computer or in another browser? Take your profile, routes and training programs with you in a file.");
+    if (save) add(body, "p", "Riding on another computer, or in Safari or Firefox? Take your profile, routes and training programs with you in a file.");
     const text = add(body, "p", message, "message");
     text.setAttribute("role", "status");
     const buttons = add(body, "div", "", "stack");

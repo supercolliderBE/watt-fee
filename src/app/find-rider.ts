@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { BackupProblem, LARGEST_BACKUP_BYTES, readBackup } from "../adapters/storage/backup.ts";
 import { workoutsIn } from "../adapters/storage/browser-storage.ts";
+import type { FolderSync } from "../adapters/storage/folder-sync.ts";
 import type { Riders } from "../adapters/storage/riders.ts";
 import { TerrainTiles } from "../adapters/terrain/terrain-tiles.ts";
 import { cleanName, isProfile, type RiderProfile } from "../core/profile.ts";
 import { DEFAULT_WEIGHT } from "../core/trainer.ts";
+import { showFolder, type FolderView } from "../ui/folder-menu.ts";
 import { showDataMenu, type FoundData } from "../ui/data-menu.ts";
 import { askProfile } from "../ui/profile-form.ts";
 import { addPart } from "../ui/ride-screen.ts";
 import { askRider, nameOf } from "../ui/rider-list.ts";
 
 /** Finds out who is riding, and asks only if that is needed. `problem` tells why a new rider could not be saved. */
-export async function findRider(riders: Riders): Promise<{ slot: string; profile: RiderProfile; problem?: unknown }> {
+export async function findRider(riders: Riders, { sync, view }: { sync?: FolderSync; view?: FolderView } = {}): Promise<{ slot: string; profile: RiderProfile; problem?: unknown }> {
   const addLoading = (page: HTMLElement) => {
+    if (view && view.kind !== "app") showFolder(addPart(page, "apart"), view);
     addPart(page, "apart", "p").textContent = "Do you have your data in a file, from another computer or browser?";
     showDataMenu(page, { read: dataReader(riders), isBusy: () => false });
   };
@@ -28,9 +31,18 @@ export async function findRider(riders: Riders): Promise<{ slot: string; profile
   const all = riders.list();
   let slot = riders.chosen();
   if (slot === undefined && all.length > 0) {
-    slot = await askRider(document.body, all, async (removed) => {
-      await riders.remove(removed);
+    const isShared = sync !== undefined;
+    slot = await askRider(document.body, all, isShared, async (removed) => {
+      await (sync ? sync.removeRider(removed) : riders.remove(removed));
       await TerrainTiles.forgetSaved().catch(() => {}); // the maps show where their routes are; without a place to save them there are none
+    }, async (into, from) => {
+      if (sync) await sync.combine(into, from);
+      else {
+        await riders.combine(into, from);
+        await riders.remove(from);
+      }
+      keep(() => riders.choose(into));
+      location.reload();
     }, addLoading);
   }
   const known = slot === undefined ? undefined : riders.store(slot).load();

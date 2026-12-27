@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The desktop app: the same game as online, in a window of its own, with Bluetooth in every case.
-import { readFile } from "node:fs/promises";
-import { extname, join, normalize, sep } from "node:path";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, extname, join, normalize, sep } from "node:path";
 import { app, BrowserWindow, ipcMain, Menu, protocol, session, shell } from "electron";
 import { DISPLAY_NAME } from "../src/core/name.ts";
 
@@ -25,6 +25,36 @@ async function fileOfGame(request: Request): Promise<Response> {
   } catch {
     return new Response("Not found", { status: 404 });
   }
+}
+
+/** The rider's data, in a folder that a browser can use too. The game gets no other folder of this computer. */
+const folder = () => join(app.getPath("documents"), "watt-fee");
+const PATH = /^[\w-][\w.-]*(\/[\w-][\w.-]*){0,5}$/; // no "..", and nothing that starts with a point
+
+function listenForFolder(): void {
+  const inFolder = (path: unknown) => {
+    if (typeof path !== "string" || !PATH.test(path)) throw new Error("This is not a place in the folder");
+    return join(folder(), path);
+  };
+  const unlessMissing = <T>(result: T) => (error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return result;
+    throw error;
+  };
+  const answer = (name: string, act: (path: unknown, content: unknown) => unknown) => ipcMain.handle(`folder-${name}`, (event, path, content) => {
+    if (!event.senderFrame?.url.startsWith(HOME)) throw new Error("Only for the game");
+    return act(path, content);
+  });
+  answer("list", (path) => readdir(inFolder(path)).catch(unlessMissing([])));
+  answer("read", (path) => readFile(inFolder(path)).catch(unlessMissing(undefined)));
+  answer("write", async (path, content) => {
+    const file = inFolder(path);
+    if (!(content instanceof Uint8Array)) throw new Error("Nothing to write");
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(`${file}.part`, content);
+    await rename(`${file}.part`, file); // so that a file is never half written
+  });
+  answer("remove", (path) => rm(inFolder(path), { force: true }));
+  answer("open", () => shell.openPath(folder()));
 }
 
 const isOutside = (address: string) => !address.startsWith(HOME) && !address.startsWith("blob:watt-fee:");
@@ -70,6 +100,7 @@ function openWindow(): void {
 
 void app.whenReady().then(() => {
   protocol.handle("watt-fee", fileOfGame);
+  listenForFolder();
   session.defaultSession.setPermissionRequestHandler((_, permission, answer) => answer(ALLOWED.includes(permission)));
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),

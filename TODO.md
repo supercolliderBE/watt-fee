@@ -25,7 +25,11 @@ The game needs the browser to pass on Bluetooth. Chrome, Edge and Opera do; Fire
   - [x] Put the maps of all routes in the app, so that they start without internet
   - [x] Long stages took long to start: placing the side roads and houses along the whole stage now takes less than half the time
   - [ ] If long stages still feel slow: work out the side roads and houses only for the first part, and the rest during the ride
-  - [ ] A download for friends, and then Windows
+  - [x] A download for Macs with an Apple chip, with an explanation on the start page
+  - [x] A folder that the app and Chrome or Edge share, so that both show the same
+  - [ ] Check the shared folder in the real Chrome, with the window to choose a folder
+  - [ ] The app for Windows and for Intel Macs
+  - [ ] Decide on a paid Apple developer account (about $99 a year), so that Macs do not warn
 - [ ] An app for iPad and iPhone, after the desktop app. It needs a paid Apple developer account
 
 ## 3. Finish the famous roads
@@ -57,7 +61,7 @@ The others are suggestions. Names of races are often protected, so collections g
 
 - [ ] Faster first visit to a route: one slow picture of the land cover (Microsoft) can hold up the start for 10 seconds or more. Perhaps start without it, or ask again sooner
 - [x] Sound: tyres, freewheel, wind and birds, with a slider in the menu
-- [ ] Put recorded rides in the file with a rider's profile
+- [ ] Put recorded rides in the file with a rider's profile (step 2 of the shared folder, for Safari and Firefox)
 - [ ] History: weekly totals and personal bests
 - [ ] A test to find your FTP
 - [ ] Import FIT and TCX rides as routes, not only GPX

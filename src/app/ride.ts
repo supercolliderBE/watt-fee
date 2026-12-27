@@ -40,12 +40,14 @@ import { DEVICES, showRideControls, type DeviceKind } from "../ui/ride-controls.
 import { showRouteMenu } from "../ui/route-menu.ts";
 import { rideFileName, showRideList } from "../ui/ride-list.ts";
 import { addPart, showRideScreen } from "../ui/ride-screen.ts";
+import { showFolder } from "../ui/folder-menu.ts";
 import { fileNameOf, saveFile } from "../ui/save-file.ts";
 import { SessionLog } from "../ui/session-log.ts";
 import { cleanWorkoutName, showWorkoutMenu } from "../ui/workout-menu.ts";
 import { showWorkoutPanel } from "../ui/workout-panel.ts";
 import { COLLECTIONS, loadStage } from "./collections.ts";
 import { DEFAULT_ROUTE_ID, FAMOUS_ROUTES, loadFamous } from "./famous-routes.ts";
+import { openFolder } from "./folder.ts";
 import { dataReader, findRider } from "./find-rider.ts";
 import { World } from "../world/generate.ts";
 import { Ground } from "../world/ground.ts";
@@ -53,6 +55,8 @@ import { Ground } from "../world/ground.ts";
 const LONGEST_FRAME_S = 1; // while the page is hidden nothing is drawn, and the ride waits
 const LOG_RIDE_EVERY_MS = 5000;
 const SAVE_RIDE_EVERY_MS = 10_000; // a crash loses no more than this
+const SHARE_RIDE_EVERY_MS = 30_000;
+const SHARE_AFTER_MS = 1000; // so that moving a slider is one change
 const SHORTEST_RIDE_S = 10;
 
 const riders = new Riders(localStorage, sessionStorage);
@@ -63,11 +67,24 @@ const trySaving = (save: () => void) => {
   } catch (error) {
     log.add(`Not saved in this browser: ${error}`);
   }
+  share();
 };
 const log = new SessionLog();
-const { slot, profile, problem } = await findRider(riders);
+const { sync, view: folderView } = await openFolder(riders, (line) => log.add(line));
+const { slot, profile, problem } = await findRider(riders, { ...(sync && { sync }), ...(folderView && { view: folderView }) });
 if (problem) log.add(`Not saved in this browser: ${problem}`);
 const store = riders.store(slot);
+const notShared = (error: unknown) => log.add(`The shared folder could not be used: ${error}`);
+let shareTimer: ReturnType<typeof setTimeout> | undefined;
+/** Puts what was changed in the shared folder. If that does not work, it is done the next time that the page is opened. */
+function share(afterMs = SHARE_AFTER_MS): void {
+  clearTimeout(shareTimer);
+  shareTimer = setTimeout(() => void sync?.data(slot).catch(notShared), afterMs);
+}
+trySaving(() => {
+  if (sync && !store.loadRiderId()) store.saveRiderId(crypto.randomUUID());
+});
+void sync?.rides(slot).catch(notShared);
 const routeStore = riders.routes(slot);
 const rideStore = riders.rides(slot);
 /** The FTP can change during a ride, when a training program starts. */
@@ -177,12 +194,19 @@ let isPretendRide = false;
 let savedAt = -Infinity;
 let savedSamples = 0;
 let couldNotSave = false;
+let sharedAt = -Infinity;
+let sharedSamples = 0;
 /** The ride of this moment, also if the browser does not keep it. */
 const rideNow = () => recorder.samples.length < SHORTEST_RIDE_S ? undefined
   : { id: recordedId, routeName: route.name, workoutName: recordedWorkout, isPretend: isPretendRide, summary: summaryOf(recorder.samples), fit: writeFitRide(recorder.samples) };
 /** Keeps the ride so far, in place of what was kept of it before. */
-const keepRide = async () => {
+const keepRide = async (isEnd = false) => {
   const { samples } = recorder;
+  if (sync && samples.length >= SHORTEST_RIDE_S && samples.length !== sharedSamples && (isEnd || performance.now() - sharedAt >= SHARE_RIDE_EVERY_MS)) {
+    sharedAt = performance.now();
+    sharedSamples = samples.length;
+    void sync.ride(slot, rideNow()!).catch(notShared);
+  }
   if (samples.length < SHORTEST_RIDE_S || samples.length === savedSamples) return;
   savedSamples = samples.length;
   try {
@@ -284,7 +308,7 @@ const controls = showRideControls(document.body, { rider: riderNow, hillFeel, ro
     location.reload();
   },
   setPaused: (isPaused) => {
-    void keepRide();
+    void keepRide(true);
     ride.isPaused = isPaused;
     program?.run.wait();
     log.add(isPaused ? "Paused" : "Continued");
@@ -350,9 +374,13 @@ const showWorkouts = showWorkoutMenu(controls.workoutMenu, workouts, route.name,
     const { name, steps, cues } = readWorkoutFile(new Uint8Array(await file.arrayBuffer()));
     return { id: crypto.randomUUID(), name: cleanWorkoutName(name ?? file.name.replace(/\.\w+$/, "")), steps, cues };
   },
-  save: (workout) => store.saveWorkout(workout),
+  save: (workout) => {
+    store.saveWorkout(workout);
+    share();
+  },
   remove: (workout) => {
     store.removeWorkout(workout.id);
+    share();
     if (program?.run.workout === workout) stopProgram();
   },
   ftpW: () => store.loadFtp(),
@@ -372,9 +400,13 @@ const showAllRoutes = showRouteMenu(controls.routeMenu, FAMOUS_ROUTES, FAMOUS_RO
     const seed = crypto.getRandomValues(new Uint16Array(1))[0]!;
     return routeFromTrack(points, name ?? file.name.replace(/\.\w+$/, ""), crypto.randomUUID(), seed);
   },
-  save: (made) => routeStore.save(made),
+  save: async (made) => {
+    await routeStore.save(made);
+    share();
+  },
   remove: async ({ id }) => {
     await routeStore.remove(id);
+    share();
     await TerrainTiles.forgetSaved().catch((error: unknown) => log.add(`Saved land was not deleted: ${error}`));
   },
   countryOf,
@@ -395,17 +427,25 @@ const showRides = showRideList(controls.rideMenu, {
     return [...(now ? [now] : []), ...kept.filter(({ id }) => id !== recordedId)];
   },
   currentId: recordedId,
+  isShared: sync !== undefined,
   save: (saved) => saveFile(rideFileName(saved), saved.fit, "application/vnd.ant.fit"),
-  remove: ({ id }) => rideStore.remove(id),
+  remove: async ({ id }) => {
+    await rideStore.remove(id);
+    share();
+    void sync?.rides(slot).catch(notShared);
+  },
 });
 /** Tells the rider that it is done, and shows the ride with the button for its file. */
 const celebrate = async (message: string) => {
-  await keepRide();
+  await keepRide(true);
   controls.setMessage(couldNotSave ? `${message} Your ride cannot be kept in this browser, so save its file now.` : `${message} Your ride is saved.`);
   if (recorder.samples.length < SHORTEST_RIDE_S) return;
   void showRides(recordedId);
   controls.show("rides");
 };
+if (folderView) showFolder(controls.dataMenu, folderView);
+if (folderView?.kind === "waiting") controls.setMessage("Your shared folder has to be allowed again: open Profiles and click Allow the shared folder. You can also just ride, and do it later.");
+if (folderView && "problem" in folderView && folderView.problem) controls.setMessage(`${folderView.problem} You can ride as usual.`);
 const showData = showDataMenu(controls.dataMenu, {
   // Asks for the routes again, so that a problem is told to the rider and no routes are missing without a word.
   save: async () => {
@@ -420,7 +460,15 @@ const updateScreenLock = keepScreenOn(() => [current.trainer, ...Object.values(s
 // May not complete while the page closes, so nothing relies on it.
 window.addEventListener("pagehide", () => {
   current.load.release();
-  void keepRide();
+  void keepRide(true);
+});
+
+// Something can be changed in the app while this page is open, or the other way round.
+window.addEventListener("focus", () => {
+  sync?.data(slot).then((hasChanged) => {
+    if (hasChanged && !isBusy()) controls.setMessage("Something was changed in another place. Reload the page to see it (Cmd+R on a Mac, Ctrl+R on Windows).");
+    return sync.rides(slot);
+  }).catch(notShared);
 });
 
 // While the page is hidden the ride waits, and nothing would stop the shaking.

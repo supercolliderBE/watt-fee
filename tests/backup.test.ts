@@ -19,7 +19,7 @@ test("everything comes along to an empty browser", () => {
   const { data, routes } = readBackup(writeBackup({ data: browser(old).loadAll(), routes: [route] }));
   const store = browser();
   store.addAll(data);
-  expect(store.loadAll()).toEqual(old);
+  expect(store.loadAll()).toEqual(expect.objectContaining(old));
   expect(routes).toEqual([route]);
 });
 

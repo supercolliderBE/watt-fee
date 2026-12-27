@@ -23,7 +23,7 @@ test("version 1 of the format can always be read", () => {
 test("saving keeps the version and everything it does not know", () => {
   const storage = fakeStorage('{"version":2,"theme":"dark","profile":{"riderKg":70,"bikeKg":8,"ftpW":210}}');
   new BrowserStorage(storage).save({ riderKg: 71, bikeKg: 8 });
-  expect(JSON.parse(storage.items.get(KEY)!)).toEqual({ version: 2, theme: "dark", profile: { riderKg: 71, bikeKg: 8, ftpW: 210 } });
+  expect(JSON.parse(storage.items.get(KEY)!)).toEqual({ version: 2, theme: "dark", profile: { riderKg: 71, bikeKg: 8, ftpW: 210 }, changed: { "profile.riderKg": expect.any(Number) } });
 });
 
 test("the FTP is a part of the profile, and can be changed and taken away", () => {

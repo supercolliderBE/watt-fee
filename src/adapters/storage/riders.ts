@@ -2,6 +2,7 @@
 import { isSavedRide, type SavedRide } from "../../core/ride/ride-recorder.ts";
 import { isRoute, type Route } from "../../core/route/route.ts";
 import { BrowserStorage } from "./browser-storage.ts";
+import { isObject, merged } from "./merge.ts";
 import { BrowserTable } from "./browser-table.ts";
 
 const DATA = "watt-fee.data";
@@ -68,11 +69,29 @@ export class Riders {
   }
 
   routes(slot: string): BrowserTable<Route> {
-    return new BrowserTable(slot ? `${DATABASE}-${slot}` : DATABASE, "routes", isRoute);
+    return new BrowserTable(slot ? `${DATABASE}-${slot}` : DATABASE, "routes", isRoute, this.marker(slot));
   }
 
   rides(slot: string): BrowserTable<SavedRide> {
-    return new BrowserTable(slot ? `${RIDES}.${slot}` : RIDES, "rides", isSavedRide);
+    return new BrowserTable(slot ? `${RIDES}.${slot}` : RIDES, "rides", isSavedRide, this.marker(slot));
+  }
+
+  private marker(slot: string) {
+    return (id: string, isRemoved: boolean) => this.store(slot).markRemoved(id, isRemoved);
+  }
+
+  /** Makes one rider of two: everything of `from` goes to `into`, and for each setting the newest counts. */
+  async combine(into: string, from: string): Promise<void> {
+    const [target, source] = [this.store(into), this.store(from)];
+    for (const route of await this.routes(from).list()) await this.routes(into).save(route);
+    for (const ride of await this.rides(from).list()) await this.rides(into).save(ride);
+    const riderId = target.loadRiderId();
+    const data = source.loadAll();
+    // That one of them stops is not true for the other.
+    for (const [part, name] of [["removed", "rider"], ["changed", "removed.rider"]] as const) {
+      if (isObject(data[part])) data[part] = Object.fromEntries(Object.entries(data[part]).filter(([key]) => key !== name));
+    }
+    target.replaceAll({ ...merged(data, target.loadAll()), riderId });
   }
 
   /** Deletes everything of one rider. */

@@ -7,7 +7,11 @@ export class BrowserTable<T extends { id: string }> {
   private table: string;
   private isGood: (value: unknown) => value is T;
 
-  constructor(name: string, table: string, isGood: (value: unknown) => value is T) {
+  private onChange: (id: string, isRemoved: boolean) => void;
+
+  /** `onChange` hears what is deleted, and what is saved. */
+  constructor(name: string, table: string, isGood: (value: unknown) => value is T, onChange: (id: string, isRemoved: boolean) => void = () => {}) {
+    this.onChange = onChange;
     this.name = name;
     this.table = table;
     this.isGood = isGood;
@@ -20,10 +24,12 @@ export class BrowserTable<T extends { id: string }> {
 
   async save(item: T): Promise<void> {
     await this.run("readwrite", (table) => table.put(item));
+    this.onChange(item.id, false);
   }
 
   async remove(id: string): Promise<void> {
     await this.run("readwrite", (table) => table.delete(id));
+    this.onChange(id, true);
   }
 
   async removeAll(): Promise<void> {

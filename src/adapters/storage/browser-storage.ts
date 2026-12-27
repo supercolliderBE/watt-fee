@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { STEADY_POWER } from "../../core/estimated-power.ts";
 import { FTP_W, isWorkout, type Workout } from "../../core/workout/workout.ts";
+import { isObject, isRemoved, withTimes } from "./merge.ts";
 import { cleanName, isProfile, LOOKS, type ProfileStore, type RiderProfile } from "../../core/profile.ts";
 
 const KEY = "watt-fee.data";
 const FORMAT_VERSION = 1;
-
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The training programs in saved data. A newer version of the app may have saved something else as well. */
 export const workoutsIn = ({ workouts }: Record<string, unknown>): Workout[] => (Array.isArray(workouts) ? workouts.filter(isWorkout) : []);
@@ -106,6 +105,13 @@ export class BrowserStorage implements ProfileStore {
 
   removeWorkout(id: string): void {
     this.write({ workouts: this.savedWorkouts().filter((saved) => (saved as Workout | null)?.id !== id) });
+    this.markRemoved(id, true);
+  }
+
+  /** Remembers that a route, ride or program was deleted, or came back. `by` can be the rider who has it now. */
+  markRemoved(id: string, by: boolean | string): void {
+    if (by === false && !isRemoved(this.read(), id)) return;
+    this.saveIn("removed", { [id]: by });
   }
 
   /** The training program that the rider is doing. */
@@ -133,18 +139,31 @@ export class BrowserStorage implements ProfileStore {
     return this.read();
   }
 
+  /** Replaces everything by what `merged` made. */
+  replaceAll(data: Record<string, unknown>): void {
+    this.storage.setItem(this.key, JSON.stringify(data));
+  }
+
   /** Adds what was saved in another browser. Its profile and settings win. No training program is lost, and none is added twice. */
   addAll(other: Record<string, unknown>): void {
     const here = this.read();
+    if (!here.profile) {
+      const removed = { ...(isObject(other.removed) ? other.removed : {}) };
+      delete removed.rider;
+      this.replaceAll({ version: FORMAT_VERSION, ...other, removed }); // with the times of its changes
+      return this.saveIn("removed", { rider: false }); // also if they were removed from the shared folder before
+    }
     const known = this.savedWorkouts();
     const isNew = ({ id }: Workout) => !known.some((saved) => (saved as Workout | null)?.id === id);
     const both = (part: unknown, otherPart: unknown) => ({ ...(isObject(part) ? part : {}), ...(isObject(otherPart) ? otherPart : {}) });
+    const { changed: _, removed: __, ...rest } = other;
     this.write({
-      ...other,
+      ...rest,
       profile: both(here.profile, isProfile(other.profile) ? other.profile : undefined),
       settings: both(here.settings, other.settings),
       workouts: [...known, ...workoutsIn(other).filter(isNew)],
     });
+    for (const { id } of workoutsIn(other)) this.markRemoved(id, false);
   }
 
   private savedWorkouts(): unknown[] {
@@ -152,13 +171,14 @@ export class BrowserStorage implements ProfileStore {
     return Array.isArray(workouts) ? workouts : [];
   }
 
-  private saveIn(part: "profile" | "settings", values: Record<string, unknown>): void {
+  private saveIn(part: "profile" | "settings" | "removed", values: Record<string, unknown>): void {
     const known = this.read()[part];
     this.write({ [part]: { ...(typeof known === "object" ? known : {}), ...values } });
   }
 
   private write(parts: Record<string, unknown>): void {
-    this.storage.setItem(this.key, JSON.stringify({ version: FORMAT_VERSION, ...this.read(), ...parts }));
+    const before = this.read();
+    this.storage.setItem(this.key, JSON.stringify(withTimes(before, { version: FORMAT_VERSION, ...before, ...parts }, Date.now())));
   }
 
   private read(): Record<string, unknown> {
