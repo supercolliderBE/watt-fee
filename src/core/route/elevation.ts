@@ -13,9 +13,11 @@ export class Elevation {
   readonly climbs: { startM: number; lengthM: number }[] = [];
   private road: Road;
 
-  constructor(road: Road) {
+  /** `isBack` is for riding the road from its end to its start. Then all distances are from the end. */
+  constructor(road: Road, isBack = false) {
     this.road = road;
     const heights = road.samples.map((sample) => sample.height);
+    if (isBack) heights.reverse();
     const count = heights.length;
     const steps = road.isLoop ? count : count - 1;
     for (let i = 0; i < steps; i++) this.gained.push(this.gained[i]! + Math.max(0, heights[(i + 1) % count]! - heights[i]!));

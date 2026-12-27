@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Motion } from "../physics/motion.ts";
 import { Road, type RoadPoint, type Route } from "../route/route.ts";
+import { reversed, type TurningPlace } from "../route/turning-place.ts";
 import { ROLLING_RESISTANCE, surfaceAt, type Surface, type SurfaceList } from "../route/surface.ts";
 
 const STEP_S = 0.01;
+const ROUNDABOUT_MPS = 6.5;
+const BRAKES_MPS2 = 1.6; // gently
 
 export interface RoutePosition {
   segmentId: string;
   /** From the start of the segment. */
   distanceM: number;
-  /** To the right of the middle of the road. */
+  /** Whether the rider goes from the end to the start. */
+  isBack: boolean;
+  /** To the right of the middle of the road, as the rider sees it. */
   offsetM: number;
 }
 
@@ -20,7 +25,7 @@ export interface Rider {
   cadenceRpm?: number;
   readonly position: RoutePosition;
   readonly speedMps: number;
-  /** Since the start of the ride, over all laps. */
+  /** Since the start of the ride, over all laps, and with the way over roundabouts. */
   readonly riddenM: number;
 }
 
@@ -31,14 +36,14 @@ export class Ride {
   elapsedS = 0;
   /** While paused, time and riders stand still. Everyone goes on at the speed they had. */
   isPaused = false;
-  /** Whether a road that is not a loop starts again at its end, for a training program that is longer than the road. */
+  /** Whether riders turn round at the end of a road that is not a loop, and ride back, for a training program that is longer than the road. */
   isEndless = false;
   /** Can become known after the ride was made, when the map is there. */
   surfaces: SurfaceList;
   private motions: Motion[];
   private leftOverS = 0;
-  /** How often each rider was sent back to the start. Always 0 on a loop. */
-  private timesAgain: number[];
+  /** What each rider is doing now: the way there or the way back, which started after `fromM`. On a loop, this never changes. */
+  private legs: { count: number; fromM: number; isTurning: boolean }[];
 
   constructor(route: Route, riders: { id: string; massKg: number }[]) {
     const segment = route.segments[0]!;
@@ -46,14 +51,18 @@ export class Ride {
     this.road = road;
     this.surfaces = segment.surfaces ?? [];
     this.motions = riders.map(({ massKg }) => new Motion(massKg));
-    this.timesAgain = riders.map(() => 0);
-    const onRoadM = (i: number) => this.onRoadM(i);
+    this.legs = riders.map(() => ({ count: 0, fromM: 0, isTurning: false }));
+    const onRoad = (i: number) => {
+      const legM = Math.min(road.lengthM, this.onLegM(i));
+      const isBack = this.isBack(i);
+      return { distanceM: isBack ? road.lengthM - legM : legM, isBack };
+    };
     this.riders = riders.map(({ id }, i) => {
       const motion = this.motions[i]!;
       return {
         id,
         get position() {
-          return { segmentId: segment.id, distanceM: road.isLoop ? motion.distanceM % road.lengthM : onRoadM(i), offsetM: 1.5 };
+          return { segmentId: segment.id, ...(road.isLoop ? { distanceM: motion.distanceM % road.lengthM, isBack: false } : onRoad(i)), offsetM: 1.5 };
         },
         get speedMps() { return motion.speedMps; },
         get riddenM() { return motion.distanceM; },
@@ -61,14 +70,19 @@ export class Ride {
     });
   }
 
-  /** A loop never ends. Other rides end when the first rider in the list is at the end of the road. */
+  /** A loop never ends. Other rides end when the first rider in the list is at the end of the road, or at its start after riding back. */
   get isFinished(): boolean {
-    return !this.road.isLoop && !this.isEndless && this.onRoadM(0) >= this.road.lengthM;
+    return !this.road.isLoop && !this.isEndless && !this.isTurning && this.onLegM(0) >= this.road.lengthM;
   }
 
-  /** The number of the lap, or of the time that the first rider does this road. */
+  /** Whether the first rider is past the end of the road, to turn round. */
+  get isTurning(): boolean {
+    return this.legs[0]!.isTurning;
+  }
+
+  /** The number of the lap, or of the time that the first rider does this road, there or back. */
   get lap(): number {
-    return this.road.isLoop ? Math.floor(this.riders[0]!.riddenM / this.road.lengthM) + 1 : this.timesAgain[0]! + 1;
+    return this.road.isLoop ? Math.floor(this.riders[0]!.riddenM / this.road.lengthM) + 1 : this.legs[0]!.count + 1;
   }
 
   /** Moves on by the time that really passed, in equal small steps. */
@@ -81,29 +95,76 @@ export class Ride {
       this.riders.forEach((rider, i) => {
         const motion = this.motions[i]!;
         motion.advance(STEP_S, rider.powerW ?? 0, this.roadAt(rider).gradientPercent, ROLLING_RESISTANCE[this.surfaceAt(rider)]);
-        if (this.road.isLoop || this.onRoadM(i) < this.road.lengthM) return;
-        if (this.isEndless) return void this.timesAgain[i]!++;
-        motion.distanceM = (this.timesAgain[i]! + 1) * this.road.lengthM;
-        motion.speedMps = 0;
+        if (!this.road.isLoop) this.guide(i);
       });
     }
   }
 
-  roadAt(rider: Rider): RoadPoint {
-    return this.road.at(this.onRoadM(this.riders.indexOf(rider)));
+  /** Lets a rider brake before a roundabout, turn round, or stop at the end of the road. */
+  private guide(i: number): void {
+    const [motion, leg, { lengthM }] = [this.motions[i]!, this.legs[i]!, this.road];
+    const turn = this.turnAfter(leg.count);
+    const pastM = this.onLegM(i) - lengthM;
+    if (pastM >= 0 && !leg.isTurning) {
+      if (this.isEndless) leg.isTurning = true;
+      else {
+        motion.distanceM = leg.fromM + lengthM;
+        motion.speedMps = 0;
+        return;
+      }
+    }
+    if (pastM >= turn.lengthM) {
+      this.legs[i] = { count: leg.count + 1, fromM: leg.fromM + lengthM + turn.lengthM, isTurning: false };
+      return;
+    }
+    if (!this.isEndless && !leg.isTurning) return;
+    if (turn.isBend(pastM)) motion.speedMps = Math.min(motion.speedMps, ROUNDABOUT_MPS);
+    else if (pastM < turn.bendFromM) motion.speedMps = Math.min(motion.speedMps, Math.sqrt(ROUNDABOUT_MPS ** 2 + 2 * BRAKES_MPS2 * (turn.bendFromM - pastM)));
+  }
+
+  /** The road where the rider is, as the rider sees it: on the way back, a descent is a climb. `aheadM` is for looking ahead, or back if it is less than 0. */
+  roadAt(rider: Rider, aheadM = 0): RoadPoint {
+    const i = this.riders.indexOf(rider);
+    const legM = this.onLegM(i) + aheadM;
+    if (this.road.isLoop) return this.road.at(legM);
+    const { lengthM } = this.road;
+    const { count } = this.legs[i]!;
+    const turn = this.turnAfter(count);
+    if (legM < 0 && count > 0) {
+      const before = this.turnAfter(count - 1);
+      return before.at(before.lengthM + legM);
+    }
+    if (legM > lengthM + turn.lengthM) return this.onWay(count + 1, legM - lengthM - turn.lengthM);
+    return legM > lengthM ? turn.at(legM - lengthM) : this.onWay(count, legM);
+  }
+
+  /** The same, but it also counts time that is too short for a step, so that movement is smooth. */
+  shownAt(rider: Rider, aheadM = 0): RoadPoint {
+    return this.roadAt(rider, aheadM + rider.speedMps * this.leftOverS);
+  }
+
+  /** How far the rider rode, as `shownAt` shows it. */
+  shownDistanceM(rider: Rider): number {
+    return rider.riddenM + rider.speedMps * this.leftOverS;
   }
 
   surfaceAt(rider: Rider): Surface {
     return surfaceAt(this.surfaces, rider.position.distanceM);
   }
 
-  /** From the start of the road, or over all laps on a loop. */
-  private onRoadM(i: number): number {
-    return this.motions[i]!.distanceM - this.timesAgain[i]! * this.road.lengthM;
+  /** Every second time, the road goes back. */
+  private onWay(count: number, distanceM: number): RoadPoint {
+    return count % 2 ? reversed(this.road.at(this.road.lengthM - distanceM)) : this.road.at(distanceM);
   }
 
-  /** Where to draw the rider: also counts time that is too short for a step, so movement is smooth. */
-  shownDistanceM(rider: Rider): number {
-    return this.onRoadM(this.riders.indexOf(rider)) + rider.speedMps * this.leftOverS;
+  private turnAfter(count: number): TurningPlace {
+    return this.road.turns![count % 2 ? 0 : 1];
+  }
+
+  private isBack = (i: number): boolean => this.legs[i]!.count % 2 === 1;
+
+  /** Since the rider started on the way there or the way back. On a loop, over all laps. */
+  private onLegM(i: number): number {
+    return this.motions[i]!.distanceM - this.legs[i]!.fromM;
   }
 }

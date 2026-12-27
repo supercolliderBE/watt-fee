@@ -117,7 +117,7 @@ test("trees stand only in real woods, nothing stands in water, and the sea is le
   const stretches = world.stretches.map((_, i) => world.stretch(i));
   expect(stretches.flatMap(({ trees }) => trees).length).toBeGreaterThan(1000);
   for (const { trees, bushes, rocks, roadside } of stretches) {
-    for (const { north } of [...trees, ...bushes, ...rocks, ...roadside.houses, ...roadside.treats]) expect(north).toBeGreaterThan(-15);
+    for (const { north } of [...trees, ...bushes, ...rocks, ...roadside.houses, ...roadside.treats]) expect(north).toBeGreaterThan(-27); // the roundabouts at both ends need land too
   }
   expect(world.land.coverAt(100, -5)).toBe("grass"); // not on the road
 });

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { RoadFinder } from "../core/route/road-finder.ts";
 import type { Road } from "../core/route/route.ts";
+import { RING_M } from "../core/route/turning-place.ts";
 import type { Way } from "../core/route/way.ts";
 import type { Land } from "./land.ts";
 import type { Flat } from "./shapes.ts";
@@ -48,6 +49,7 @@ export class Ways {
       way.line.slice(1).forEach((b, i) => this.pieces.push({ a: way.line[i]!, b, halfM: way.widthM / 2 }));
     };
     const nearestOf = ({ east, north }: Flat) => this.roadFinder.nearest(east, north, SEEN_M, (i) => !drawn[i]!.isRepeat);
+    const isOnIsland = ({ east, north }: Flat) => road.turns?.some((turn) => Math.hypot(turn.east - east, turn.north - north) < RING_M) ?? false;
     const runs: Run[] = [];
     for (const { kind, widthM, line, on } of ways) {
       const isWater = kind === "water";
@@ -85,7 +87,7 @@ export class Ways {
       places.forEach(({ place, near }, i) => {
         const span = near && near.awayM < SAME_ROAD_M ? spans.at(near.index) : undefined;
         const isApart = span !== undefined && (span.kind === "tunnel" || gullyM(span, near!.index) > 1.5); // it goes below our bridge, or over our tunnel
-        const isOnRoad = near !== undefined && near.awayM < (isWater ? BANK_M : EDGE_M) && !isApart;
+        const isOnRoad = (near !== undefined && near.awayM < (isWater ? BANK_M : EDGE_M) && !isApart) || isOnIsland(place);
         if (near && !isOurs[i] && !isOnRoad) run.push({ ...place, index: near.index });
         else finish(isOurs[i] === true);
       });

@@ -47,14 +47,19 @@ export function showRideScreen(root: HTMLElement, ride: Ride, route: { name: str
   const toTop = addNumber(climb, "km", { label: "To the top" });
 
   const { road } = ride;
-  const elevation = new Elevation(road);
+  const [there, back] = [new Elevation(road), new Elevation(road, true)];
   const showPosition = drawProfile(profile, road);
   const rider = ride.riders[0]!;
 
   return ({ powerW, heartRateBpm, isEstimated }) => {
-    const lapM = rider.position.distanceM;
-    const gainedM = elevation.gainedM(rider.riddenM);
+    const { distanceM, isBack } = rider.position;
+    const elevation = isBack ? back : there;
+    const lapM = isBack ? road.lengthM - distanceM : distanceM;
+    const gainedM = elevation.gainedM(lapM);
     const { lap } = ride;
+    // On a road that is not a loop, every second time goes back.
+    const timesBack = road.isLoop ? 0 : Math.floor((lap - 1) / 2);
+    const beforeM = (lap - 1 - timesBack) * there.climbPerLapM + timesBack * back.climbPerLapM;
     power(whole(powerW));
     const unit = isEstimated ? "W est." : "W";
     if (powerUnit.textContent !== unit) powerUnit.textContent = unit;
@@ -65,16 +70,16 @@ export function showRideScreen(root: HTMLElement, ride: Ride, route: { name: str
     time(clock(ride.elapsedS));
     ridden((rider.riddenM / 1000).toFixed(2));
     left(((road.lengthM - lapM) / 1000).toFixed(2));
-    climbed(whole(gainedM));
-    climbLeft(whole(lap * elevation.climbPerLapM - gainedM));
+    climbed(whole(beforeM + gainedM));
+    climbLeft(whole(elevation.climbPerLapM - gainedM));
     const toTopM = elevation.toTopM(lapM);
     climb.style.visibility = toTopM === undefined ? "hidden" : ""; // keeps its place, so the graph does not jump
     if (toTopM !== undefined) toTop((toTopM / 1000).toFixed(2));
     details.hidden = !ride.isPaused;
-    showPosition(lapM / road.lengthM);
+    showPosition(distanceM / road.lengthM, isBack);
     showLap(road.isLoop ? String(lap) : `${(road.lengthM / 1000).toFixed(1)} km`);
-    note.hidden = !ride.isPaused && !ride.isFinished;
-    note.textContent = ride.isFinished ? "Finished! Choose another route in the menu" : "Paused";
+    note.hidden = !ride.isPaused && !ride.isFinished && !ride.isTurning;
+    note.textContent = ride.isFinished ? "Finished! Choose another route in the menu" : ride.isPaused ? "Paused" : "Round the roundabout, and back you go";
   };
 }
 
@@ -138,8 +143,8 @@ export function profileLine(heights: number[]): string {
   return `0,100 ${line.join(" ")} 100,100`;
 }
 
-/** Draws the heights of the road, with distances below. Returns a function that moves the rider's mark, from 0 to 1. */
-function drawProfile(parent: HTMLElement, road: Road): (part: number) => void {
+/** Draws the heights of the road, with distances below. Returns a function that moves the rider's mark, from 0 to 1. On the way back, it is the part behind the rider that is ridden. */
+function drawProfile(parent: HTMLElement, road: Road): (part: number, isBack: boolean) => void {
   const { lengthM } = road;
   const points = profileLine(heightsAlong(road));
   parent.innerHTML = `
@@ -154,8 +159,9 @@ function drawProfile(parent: HTMLElement, road: Road): (part: number) => void {
     <div class="mark"></div>`;
   const ridden = parent.querySelector("rect")!;
   const mark = parent.querySelector<HTMLElement>(".mark")!;
-  return (part) => {
-    ridden.setAttribute("width", String(part * 100));
+  return (part, isBack) => {
+    ridden.setAttribute("x", String(isBack ? part * 100 : 0));
+    ridden.setAttribute("width", String((isBack ? 1 - part : part) * 100));
     mark.style.left = `${part * 100}%`;
   };
 }

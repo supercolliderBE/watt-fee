@@ -5,11 +5,13 @@ import {
 } from "three";
 import { GRASS_FIELDS, ROAD_WIDTH_M, type Place, type World } from "../world/generate.ts";
 import { CELL_M, TILE_CELLS, TILE_M, TILE_ROW, type Land, type LandTile } from "../world/land.ts";
+import { surfaceAt } from "../core/route/surface.ts";
 import { positivePart, without, type Flat } from "../world/shapes.ts";
 import { Crowd, makeSpots, type Spots, type View } from "./crowd.ts";
 import { isWater, landColor } from "./land-color.ts";
 import { bushShape, flowerShape, rockShape, treeShape, tuftShape, twigTexture } from "./plants.ts";
 import { roadMeshes, roadsideMaterial } from "./road-mesh.ts";
+import { MOUTH_M, roundaboutMeshes } from "./roundabout.ts";
 import { RoadsideModels } from "./roadside.ts";
 import { extend, SPOTS } from "./shading.ts";
 import { tarmacMaterial } from "./tarmac.ts";
@@ -203,6 +205,15 @@ export class Landscape {
     const origin = world.stretches[index]!;
     for (const mesh of wayMeshes(world, index, origin, this.wayMaterial, this.riverMaterial)) group.add(mesh);
     for (const mesh of stoneworks(world, index, stretch.from, stretch.to, origin, this.painted)) group.add(mesh);
+    world.road.turns?.forEach((turn, i) => {
+      const { drawn, lengthM } = world.road;
+      const isHere = i === 0 ? index === 0 : index === world.stretches.length - 1;
+      if (!isHere) return;
+      // The painted edges of the road stop at one of its samples.
+      const beyond = drawn.map(({ distanceM }) => (i === 0 ? -distanceM : distanceM - lengthM)).filter((awayM) => awayM < turn.linkM - MOUTH_M);
+      const edgesToM = beyond.reduce((a, b) => Math.max(a, b));
+      for (const mesh of roundaboutMeshes(turn, turn.linkM - edgesToM, surfaceAt(world.surfaces, i === 0 ? 0 : lengthM), this.tarmac, this.painted)) group.add(mesh);
+    });
     this.roadside.addTo(group, stretch.roadside, index);
     this.group.add(group);
 

@@ -2,6 +2,7 @@
 import { Elevation } from "../core/route/elevation.ts";
 import type { RoadFinder } from "../core/route/road-finder.ts";
 import type { Road } from "../core/route/route.ts";
+import type { TurningPlace } from "../core/route/turning-place.ts";
 import type { Place } from "./generate.ts";
 import type { Land } from "./land.ts";
 import { noise, randomNumbers } from "./random.ts";
@@ -74,6 +75,9 @@ const TREAT_EVERY = 3; // stretches
 const TREAT_TRIES = 40;
 const TREAT_AWAY_M = 11.5;
 const TREAT_FROM_HOUSE_M = 16;
+const ISLAND_TREAT_M = 5;
+const ISLAND_SIGN_M = 7.2; // from the middle
+const ISLAND_SIGN_TURN = 0.45; // to the side where riders go, so that it does not hide what stands behind it
 const GARDEN_M = 27; // no fence this close to a house
 const MOST_SLOPE_M = 1.8; // between the highest and the lowest corner of a house
 const SHARP_BEND_M = 130; // radius
@@ -120,7 +124,15 @@ export class RoadsideBuilder {
     const isHere = ({ distanceM }: { distanceM: number }) => distanceM >= fromM && distanceM < toM;
     return {
       arches: archesOf(road).filter(isHere).map(({ distanceM, text }) => ({ ...this.beside(distanceM, 0), height: road.at(distanceM).height, text })),
-      signs: this.signs.filter(isHere).map(({ distanceM, side, sign }) => ({ ...this.beside(distanceM, side * SIGN_AWAY_M), sign })),
+      signs: [
+        ...this.signs.filter(isHere).map(({ distanceM, side, sign }) => ({ ...this.beside(distanceM, side * SIGN_AWAY_M), sign })),
+        // An arrow on the island: keep right.
+        ...this.islands(index).map(({ turn }) => {
+          const angle = turn.heading + Math.PI + ISLAND_SIGN_TURN;
+          const place = { east: turn.east + ISLAND_SIGN_M * Math.cos(angle), north: turn.north + ISLAND_SIGN_M * Math.sin(angle) };
+          return { ...place, height: this.land.heightAt(place.east, place.north), sizeM: 1, turn: turn.heading, sign: { kind: "bend" as const, isLeft: false } };
+        }),
+      ],
       fences: isOldRoad ? [] : this.fences(index),
       houses: isOldRoad ? [] : this.houses(index),
       buildings: isOldRoad ? [] : (this.village?.buildings(index) ?? []).map((building) => {
@@ -131,6 +143,18 @@ export class RoadsideBuilder {
       }),
       treats: isOldRoad ? [] : this.treats(index),
     };
+  }
+
+  /** The roundabouts in a stretch, each with something else on its island than what stands beside the road there. */
+  private islands(index: number): { turn: TurningPlace; kind: TreatKind }[] {
+    const { road, treatKinds } = this;
+    if (!road.turns) return [];
+    const [start, end] = road.turns;
+    const isLast = this.rangeOf(index + 1).from >= road.drawn.length;
+    return [
+      ...(index === 0 ? [{ turn: start, kind: treatKinds.at(-1)! }] : []),
+      ...(isLast ? [{ turn: end, kind: treatKinds[(Math.floor(index / TREAT_EVERY) + 1) % treatKinds.length]! }] : []),
+    ];
   }
 
   /** Some stretches have a farm: a house, and often a barn. */
@@ -176,7 +200,7 @@ export class RoadsideBuilder {
   treats(index: number): Treat[] {
     const known = this.builtTreats.get(index);
     if (known) return known;
-    const treats: Treat[] = [];
+    const treats: Treat[] = this.islands(index).map(({ turn, kind }) => ({ east: turn.east, north: turn.north, height: this.land.heightAt(turn.east, turn.north), kind, sizeM: ISLAND_TREAT_M, turn: turn.heading }));
     this.builtTreats.set(index, treats);
     if (index % TREAT_EVERY !== 0) return treats;
     const random = randomNumbers(this.seed * 4177 + index * 9973);

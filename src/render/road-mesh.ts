@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshLambertMaterial } from "three";
+import { MOUTH_M } from "./roundabout.ts";
 import { builtMaterial, STONES } from "./roadside.ts";
 import { surfaceAt } from "../core/route/surface.ts";
 import { ROAD_WIDTH_M, type Stretch, type World } from "../world/generate.ts";
@@ -74,6 +75,7 @@ export function roadMeshes({ road, land, spans, surfaces: kinds }: World, { from
       }
       if (i === to || !isShown(i)) continue;
       // Where the ride comes back over a road, the road is there already.
+      if (sample.isTurn || drawn[(i + 1) % drawn.length]!.isTurn) continue;
       if (sample.isRepeat && drawn[(i + 1) % drawn.length]!.isRepeat) continue;
       const a = first + (i - from) * 2;
       into.indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
@@ -81,13 +83,15 @@ export function roadMeshes({ road, land, spans, surfaces: kinds }: World, { from
   };
   const [surface, rest] = [shape(), shape()];
   strip(surface, -HALF_M, 0, HALF_M, 0);
-  const surfaceOf = Array.from({ length: to - from + 2 }, (_, i) => surfaceAt(kinds, drawn[(from + i) % drawn.length]!.distanceM));
+  const surfaceOf = Array.from({ length: to - from + 2 }, (_, i) => surfaceAt(kinds, Math.max(0, Math.min(road.lengthM, drawn[(from + i) % drawn.length]!.distanceM)))); // to a roundabout it goes on as it was
   const nearM = Math.floor(origin.distanceM / NEAR_M) * NEAR_M;
   for (let i = 0; i < surface.places.length; i += 2) {
     const kind = surfaceOf[i / 4 | 0];
     surface.surfaces.splice((i / 2) * 3, 3, Number(kind === "gravel"), Number(kind === "cobbles"), surface.places[i + 1]! - nearM);
   }
-  const isPainted = (i: number) => surfaceOf[i - from] === "tarmac" && surfaceOf[i - from + 1] === "tarmac";
+  const { turns, lengthM } = road;
+  const [firstM, lastM] = turns ? [MOUTH_M - turns[0].linkM, lengthM + turns[1].linkM - MOUTH_M] : [-Infinity, Infinity];
+  const isPainted = (i: number) => drawn[i % drawn.length]!.distanceM > firstM && (!turns || drawn[i + 1]!.distanceM < lastM) && surfaceOf[i - from] === "tarmac" && surfaceOf[i - from + 1] === "tarmac";
   const isOn = (kind: Span["kind"]) => (i: number) => spans?.between(i, kind) ?? false;
   const has = (kind: Span["kind"]) => Array.from({ length: to - from }, (_, i) => from + i).some(isOn(kind));
   if (has("bridge")) bridge((...part) => strip(rest, ...part), isOn("bridge"));

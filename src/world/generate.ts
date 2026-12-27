@@ -99,7 +99,7 @@ export class World {
     this.finder = new RoadFinder(road.drawn, 25);
     this.stretches = Array.from({ length: Math.ceil(road.drawn.length / STRETCH_SAMPLES) }, (_, i) =>
       road.drawn[Math.min(road.drawn.length - 1, Math.floor((i + 0.5) * STRETCH_SAMPLES))]!);
-    this.village = ground?.buildings && new Village(ground.buildings, road, STRETCH_SAMPLES, archesOf(road).map(({ distanceM }) => road.at(distanceM)), this.ways);
+    this.village = ground?.buildings && new Village(ground.buildings, road, STRETCH_SAMPLES, [...archesOf(road).map(({ distanceM }) => road.at(distanceM)), ...(road.turns ?? [])], this.ways);
     this.roadsides = new RoadsideBuilder(road, seed, this.land, this.finder, (index) => this.range(index), country, this.village, this.ways, this.spans);
   }
 

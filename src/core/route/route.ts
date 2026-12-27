@@ -2,6 +2,7 @@
 import type { RouteLocation } from "./location.ts";
 import { RoadFinder } from "./road-finder.ts";
 import { isSurfaceList, type SurfaceList } from "./surface.ts";
+import { reversed, RING_M, turningPlace, type TurningPlace } from "./turning-place.ts";
 
 /** The route file format. Positions are in metres: east, north and height. */
 export interface Route {
@@ -52,20 +53,21 @@ const SPACING_M = 5;
 const REPEAT_M = 3.2; // the road comes back over itself if it is this close; samples are at most half of 5 m apart
 const PIECES = 40; // between two points of the route, to measure its length
 const SMOOTH_SAMPLES = 6; // on each side: 30 m
-// A road that is not a loop is drawn a little further than it is ridden.
-const BEFORE_START_M = 40;
-const AFTER_END_M = 60;
 
-/** A smooth road through the points of a segment, which can be looked up by distance. Without a loop, it goes straight on at both ends. */
+/** A smooth road through the points of a segment, which can be looked up by distance. Without a loop, it goes on to a roundabout at both ends. */
 export class Road {
   readonly lengthM: number;
   readonly samples: readonly RoadPoint[];
   readonly isLoop: boolean;
-  /** Everything there is to see: the samples, and what lies before and behind them. */
+  /** Where riders can turn round: past the start, and past the end. Not on a loop. */
+  readonly turns: readonly [start: TurningPlace, end: TurningPlace] | undefined;
+  /** Everything there is to see: the samples, and the roads to the roundabouts before and behind them. */
   readonly drawn: readonly (RoadPoint & {
     distanceM: number;
     /** An earlier part of the road already lies here. */
     isRepeat: boolean;
+    /** Part of the ring of a roundabout, which is drawn in its own way. */
+    isTurn: boolean;
   })[];
 
   constructor(points: Route["segments"][number]["points"], isLoop = true) {
@@ -114,29 +116,35 @@ export class Road {
       };
     });
     const spacingM = lengthM / steps;
-    const [before, after] = isLoop ? [0, 0] : [BEFORE_START_M / SPACING_M, AFTER_END_M / SPACING_M];
-    const drawn = Array.from({ length: before + count + after }, (_, i) => ({ ...this.at((i - before) * spacingM), distanceM: (i - before) * spacingM, isRepeat: isRepeat[i - before] ?? false }));
-    if (!isLoop) {
-      // The extra parts may also lie on the road: a ride there and back ends where it started. The road itself goes first.
-      const order = [...drawn.slice(before, before + count), ...drawn.slice(0, before).toReversed(), ...drawn.slice(before + count)];
-      const orderHeights = order.map(({ height }) => height);
-      const lies = shareHeights(order.map(({ east, north }) => [east, north]), order.map(({ heading }) => heading), orderHeights);
-      order.forEach((sample, i) => {
-        if (i >= count) Object.assign(sample, { height: orderHeights[i], isRepeat: lies[i] });
-      });
+    const ridden = this.samples.map((sample, i) => ({ ...sample, isRepeat: isRepeat[i]!, isTurn: false }));
+    if (isLoop) {
+      this.drawn = ridden.map((sample, i) => ({ ...sample, distanceM: i * spacingM }));
+      return;
     }
-    this.drawn = drawn;
+    const finder = new RoadFinder(this.samples, 50);
+    const startTurn = turningPlace(reversed(this.samples[0]!), 0, finder);
+    const turns = [startTurn, turningPlace(this.samples[count - 1]!, count - 1, finder, startTurn)] as const;
+    this.turns = turns;
+    const links = turns.map((turn) => Array.from({ length: Math.floor((turn.linkM - RING_M) / spacingM) + 1 }, (_, i) => ({ ...turn.link((i + 1) * spacingM), isRepeat: false, isTurn: false })));
+    // The roads to the roundabouts may also lie on the road: a ride there and back ends where it started. The road itself goes first.
+    const order = [...ridden, ...links.flat()];
+    const orderHeights = order.map(({ height }) => height);
+    const lies = shareHeights(order.map(({ east, north }) => [east, north]), order.map(({ heading }) => heading), orderHeights);
+    order.forEach((sample, i) => {
+      if (i >= count) Object.assign(sample, { height: orderHeights[i], isRepeat: lies[i] });
+    });
+    turns.forEach((turn, i) => turn.linkHeights.push(...links[i]!.map(({ height }) => height)));
+    const [before, after] = turns.map((turn, i) => [...links[i]!, ...turn.ring().map((sample) => ({ ...sample, isRepeat: false, isTurn: true }))]) as [typeof ridden, typeof ridden];
+    this.drawn = [...before.toReversed().map(reversed), ...ridden, ...after].map((sample, i) => ({ ...sample, distanceM: (i - before.length) * spacingM }));
   }
 
   /** The road at a distance from the start. On a loop, that may be more than one lap. */
   at(distanceM: number): RoadPoint {
     const count = this.samples.length;
     if (!this.isLoop) {
-      const end = distanceM <= 0 ? this.samples[0]! : distanceM >= this.lengthM ? this.samples[count - 1]! : undefined;
-      if (end) {
-        const onM = distanceM - (distanceM <= 0 ? 0 : this.lengthM);
-        return { ...end, east: end.east + Math.cos(end.heading) * onM, north: end.north + Math.sin(end.heading) * onM, gradientPercent: onM === 0 ? end.gradientPercent : 0 };
-      }
+      if (distanceM < 0) return reversed(this.turns![0].link(-distanceM));
+      if (distanceM === this.lengthM) return this.samples[count - 1]!;
+      if (distanceM > this.lengthM) return this.turns![1].link(distanceM - this.lengthM);
     }
     const lap = ((distanceM % this.lengthM) + this.lengthM) % this.lengthM;
     const exact = (lap / this.lengthM) * (this.isLoop ? count : count - 1);

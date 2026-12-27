@@ -38,6 +38,7 @@ export class Spans {
         if (length < 0.1) continue;
         const near = finder.within(Math.min(a.east, b.east) - BESIDE_M, Math.min(a.north, b.north) - BESIDE_M, Math.max(a.east, b.east) + BESIDE_M, Math.max(a.north, b.north) + BESIDE_M);
         for (const j of near) {
+          if (drawn[j]!.isTurn) continue;
           const { east, north, heading } = drawn[j]!;
           const along = ((east - a.east) * dx + (north - a.north) * dy) / length;
           const aside = Math.abs((east - a.east) * dy - (north - a.north) * dx) / length;
@@ -46,12 +47,13 @@ export class Spans {
       }
     }
     const all: Span[] = [];
+    const [first, last] = [drawn.findIndex(({ isTurn }) => !isTurn), drawn.findLastIndex(({ isTurn }) => !isTurn)];
     for (const kind of ["tunnel", "bridge"] as const) {
       let [from, to] = [-1, -1];
       const finish = () => {
         if (from < 0 || to - from < SHORTEST[kind]) return;
         const more = kind === "tunnel" ? Math.max(0, Math.ceil((TUNNEL_SAMPLES - to + from) / 2)) : 0;
-        const span = { kind, from: Math.max(0, from - more), to: Math.min(drawn.length - 1, to + more), lengthM: 0 };
+        const span = { kind, from: Math.max(first, from - more), to: Math.min(last, to + more), lengthM: 0 };
         span.lengthM = (span.to - span.from) * SAMPLE_M;
         for (let i = span.from; i <= span.to; i++) if (this.bySample.has(i)) return;
         for (let i = span.from; i <= span.to; i++) this.bySample.set(i, span);

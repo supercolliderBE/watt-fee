@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
+import { Elevation } from "../src/core/route/elevation.ts";
 import { readWorkoutFile } from "../src/adapters/files/workout-file.ts";
 import { BrowserStorage } from "../src/adapters/storage/browser-storage.ts";
 import { Ride } from "../src/core/ride/ride.ts";
@@ -154,23 +155,76 @@ test("the trainer gets a target once, and is made easy before the hills return",
   expect(done).toEqual([150, "release", "easy", 150, 150]);
 });
 
-test("a short road starts again during a long program, and can still end", () => {
-  const points = Array.from({ length: 11 }, (_, i) => [i * 20, 0, 0]);
-  const ride = new Ride({ id: "r", name: "Short", seed: 1, segments: [{ id: "s", points, isLoop: false }] } as unknown as Route, [{ id: "me", massKg: 80 }]);
-  const rider = ride.riders[0]!;
-  rider.powerW = 250;
-  ride.isEndless = true;
-  while (rider.riddenM < 500) ride.advance(1);
-  expect([ride.lap, ride.isFinished]).toEqual([3, false]);
-  expect(rider.position.distanceM).toBeCloseTo(rider.riddenM - 2 * ride.road.lengthM);
-  expect(ride.roadAt(rider).east).toBeCloseTo(rider.position.distanceM, 0);
-  ride.isEndless = false;
-  for (let i = 0; i < 100; i++) ride.advance(1);
-  expect(ride.isFinished).toBe(true);
-  expect(rider.riddenM).toBeCloseTo(3 * ride.road.lengthM);
-  ride.isEndless = true; // a program that starts after the finish
-  ride.advance(5);
-  expect(rider.riddenM).toBeGreaterThan(3 * ride.road.lengthM);
+describe("a road that is shorter than the program", () => {
+  // 600 m, with a climb of 5 % in the last part.
+  const points = Array.from({ length: 31 }, (_, i) => [i * 20, 0, Math.max(0, i - 15)]);
+  const start = (isEndless: boolean) => {
+    const ride = new Ride({ id: "r", name: "Short", seed: 1, segments: [{ id: "s", points, isLoop: false }] } as unknown as Route, [{ id: "me", massKg: 80 }]);
+    const rider = ride.riders[0]!;
+    rider.powerW = 300;
+    ride.isEndless = isEndless;
+    return { ride, rider };
+  };
+
+  test("is ridden there and back, without a jump", () => {
+    const { ride, rider } = start(true);
+    const drawnAt = () => {
+      const { east, north, height, heading } = ride.shownAt(rider);
+      return { height, heading, east: east + Math.sin(heading) * rider.position.offsetM, north: north - Math.cos(heading) * rider.position.offsetM };
+    };
+    let previous = drawnAt();
+    let [fastest, fastestInTurn, turned] = [0, 0, 0];
+    const seen = new Set<string>();
+    while (ride.lap < 4) {
+      ride.advance(0.05);
+      const now = drawnAt();
+      expect(Math.hypot(now.east - previous.east, now.north - previous.north)).toBeLessThan(rider.speedMps * 0.05 * 1.3 + 0.05);
+      expect(Math.abs(now.height - previous.height)).toBeLessThan(0.1);
+      const turn = Math.atan2(Math.sin(now.heading - previous.heading), Math.cos(now.heading - previous.heading));
+      expect(Math.abs(turn)).toBeLessThan(0.1);
+      if (ride.isTurning) [fastestInTurn, turned] = [Math.max(fastestInTurn, Math.hypot(now.east - previous.east, now.north - previous.north) / 0.05), turned + turn];
+      fastest = Math.max(fastest, rider.speedMps);
+      if (!ride.isTurning && rider.position.distanceM > 200 && rider.position.distanceM < 220) seen.add(`${Math.sign(Math.cos(now.heading))} ${Math.sign(now.north)}`);
+      previous = now;
+    }
+    expect(turned).toBeCloseTo(3 * Math.PI, 1); // three half turns, all to the left
+    expect(fastestInTurn).toBeLessThan(11);
+    expect(fastest).toBeGreaterThan(9);
+    expect([...seen].sort()).toEqual(["-1 1", "1 -1"]); // always on the right
+  });
+
+  test("goes down on the way back where it went up", () => {
+    const { ride, rider } = start(true);
+    while (rider.position.distanceM < 500) ride.advance(0.1);
+    expect(ride.roadAt(rider).gradientPercent).toBeCloseTo(5, 0);
+    while (!rider.position.isBack || rider.position.distanceM > 500) ride.advance(0.1);
+    expect(ride.roadAt(rider).gradientPercent).toBeCloseTo(-5, 0);
+    expect(ride.roadAt(rider, 50).height).toBeLessThan(ride.roadAt(rider).height);
+    const [there, back] = [new Elevation(ride.road), new Elevation(ride.road, true)];
+    expect([there.climbPerLapM, back.climbPerLapM].map(Math.round)).toEqual([15, 0]);
+  });
+
+  test("can still end, on the way back too", () => {
+    const { ride, rider } = start(true);
+    while (!rider.position.isBack) ride.advance(1);
+    ride.isEndless = false;
+    for (let i = 0; i < 300; i++) ride.advance(1);
+    expect([ride.isFinished, rider.position.distanceM, rider.speedMps]).toEqual([true, 0, 0]);
+    ride.isEndless = true; // a program that starts after the finish
+    ride.advance(5);
+    expect([ride.isFinished, ride.isTurning]).toEqual([false, true]);
+  });
+
+  test("ends at the finish without a program, and does not brake before it", () => {
+    const { ride, rider } = start(false);
+    let fastest = 0;
+    while (!ride.isFinished) {
+      fastest = rider.speedMps;
+      ride.advance(0.1);
+    }
+    expect(fastest).toBeGreaterThan(5.5);
+    expect([rider.riddenM, ride.isTurning]).toEqual([ride.road.lengthM, false]);
+  });
 });
 
 test("programs and FTP are kept beside everything else", () => {

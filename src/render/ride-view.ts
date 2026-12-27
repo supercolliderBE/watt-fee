@@ -90,31 +90,30 @@ export class RideView {
 
   /** `elapsedS` is the time since the last drawing, for the turning legs. */
   draw(elapsedS: number): void {
-    const { road } = this.ride;
+    const { ride } = this;
     for (const shown of this.riders) {
       const { rider, model } = shown;
       const distanceM = this.ride.shownDistanceM(rider);
-      const here = road.at(distanceM);
+      const here = ride.shownAt(rider);
       shown.heading = turnTowards(shown.heading, here.heading, elapsedS * 8);
       const { east, north } = beside({ ...here, heading: shown.heading }, rider.position.offsetM);
       const shakeM = SHAKE_M[this.ride.surfaceAt(rider)] * Math.min(1, rider.speedMps / 6);
       model.group.position.set(east, here.height + shakeM * (Math.sin(distanceM * 23) + Math.sin(distanceM * 41 + 1)), -north);
       model.group.rotation.y = shown.heading;
       model.group.rotation.z = Math.atan(here.gradientPercent / 100);
-      const [before, after] = [road.at(distanceM - BEND_M), road.at(distanceM + BEND_M)];
+      const [before, after] = [ride.shownAt(rider, -BEND_M), ride.shownAt(rider, BEND_M)];
       const turn = after.heading - before.heading;
       model.move({
         turnedM: distanceM, speedMps: rider.speedMps, powerW: rider.powerW ?? 0, cadenceRpm: rider.cadenceRpm ?? 0,
         gradientPercent: here.gradientPercent, bend: Math.atan2(Math.sin(turn), Math.cos(turn)) / (2 * BEND_M),
       }, elapsedS);
     }
-    const followedM = this.ride.shownDistanceM(this.ride.riders[0]!);
-    const here = road.at(followedM);
-    const ahead = road.at(followedM + 8);
+    const followed = ride.riders[0]!;
+    const here = ride.shownAt(followed);
+    const ahead = ride.shownAt(followed, 8);
     // It looks a little into a bend.
-    this.cameraHeading = turnTowards(this.cameraHeading, road.at(followedM + 3).heading, elapsedS * 5);
+    this.cameraHeading = turnTowards(this.cameraHeading, ride.shownAt(followed, 3).heading, elapsedS * 5);
     const [lookEast, lookNorth] = [Math.cos(this.cameraHeading), Math.sin(this.cameraHeading)];
-    const followed = this.ride.riders[0]!;
     const rush = Math.min(1, Math.max(0, (followed.speedMps - CALM_MPS) / (FAST_MPS - CALM_MPS)));
     this.rush += (rush - this.rush) * (1 - Math.exp(-elapsedS * 1.2));
     this.camera.fov = WIDE + WIDER * this.rush;
@@ -125,7 +124,7 @@ export class RideView {
     this.camera.lookAt(east + 8 * lookEast, here.height + 0.75 + (ahead.height - here.height) * 0.3, -(north + 8 * lookNorth));
     this.camera.updateMatrixWorld();
     this.landscape.update(this.camera, elapsedS);
-    this.lightAround(road.at(followedM + SHADOW_M * 0.6));
+    this.lightAround({ east: here.east + SHADOW_M * 0.6 * lookEast, north: here.north + SHADOW_M * 0.6 * lookNorth, height: here.height });
     this.renderer.clear();
     this.sky.draw(this.renderer, this.camera, elapsedS);
     this.renderer.clearDepth();
@@ -138,7 +137,7 @@ export class RideView {
   }
 
   /** Moves the sun along with the rider. It moves in whole shadow pixels, or the shadows' edges would shimmer. */
-  private lightAround({ east, north, height }: RoadPoint): void {
+  private lightAround({ east, north, height }: Omit<RoadPoint, "heading" | "gradientPercent">): void {
     const pixelM = (2 * SHADOW_M) / SHADOW_PIXELS;
     const place = new Vector3(east, height, -north).applyQuaternion(TO_SUN_VIEW);
     place.set(Math.round(place.x / pixelM) * pixelM, Math.round(place.y / pixelM) * pixelM, place.z).applyQuaternion(FROM_SUN_VIEW);

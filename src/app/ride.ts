@@ -518,9 +518,9 @@ const frame = (now: number) => {
     }
   }
   if (ride.isFinished && !wasFinished) {
-    wasFinished = true;
-    void celebrate("You made it to the finish. Well done!");
+    void celebrate(rider.position.isBack ? "You are back at the start. Well done!" : "You made it to the finish. Well done!");
   }
+  wasFinished = ride.isFinished; // a program that starts after the finish goes on from there
   if (program && !ride.isPaused && !hills.isReleased) {
     const { run } = program;
     // The trainer's own cadence, because that is what decides when it lets go.
