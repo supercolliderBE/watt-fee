@@ -22,7 +22,8 @@ export class WorkoutRun {
   /** How long the rider has been doing the opposite: pedalling while it waits, or standing still while it runs. */
   private changedS = 0;
 
-  constructor(workout: Workout, ftpW: number) {
+  /** `ftpW` is only used by steps that are a part of it. */
+  constructor(workout: Workout, ftpW = 0) {
     this.workout = workout;
     this.ftpW = ftpW;
     this.durationS = durationOf(workout);
@@ -58,16 +59,19 @@ export class WorkoutRun {
   get targetW(): number | undefined {
     if (this.isDone) return undefined;
     const { step: { power, durationS }, leftS } = this.step;
-    return power && this.watts(power.from + (power.to - power.from) * (1 - leftS / durationS));
+    if (!power) return undefined;
+    const { from, to } = this.watts(power);
+    return Math.round(from + (to - from) * (1 - leftS / durationS));
   }
 
   get cue(): string | undefined {
     return this.workout.cues.findLast(({ atS }) => atS <= this.elapsedS && this.elapsedS < atS + CUE_S)?.text;
   }
 
-  /** Watts for a part of FTP, within the safety limits. */
-  watts(part: number): number {
-    return Math.round(clamp(part * this.ftpW * this.part, LIMITS.powerW));
+  /** The power of a step in watts, within the safety limits. */
+  watts({ from, to, isWatts }: NonNullable<WorkoutStep["power"]>): { from: number; to: number } {
+    const inWatts = (power: number) => Math.round(clamp(power * (isWatts ? 1 : this.ftpW) * this.part, LIMITS.powerW));
+    return { from: inWatts(from), to: inWatts(to) };
   }
 
   advance(elapsedS: number, { powerW = 0, cadenceRpm }: Pedalling): void {

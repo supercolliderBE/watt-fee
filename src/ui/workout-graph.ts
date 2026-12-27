@@ -2,17 +2,19 @@
 import { durationOf, type Workout } from "../core/workout/workout.ts";
 
 let graphs = 0; // each graph has its own stripes: those of a hidden one cannot be used
+const USUAL_FTP_W = 200; // to draw steps in watts for a rider whose FTP is not known
 const HIGHEST = 1.5; // times FTP: a short sprint would make all other steps look flat
 
 /** Draws the steps of a program: longer is wider, harder is higher and redder. Free parts are striped. */
-export function workoutGraph(workout: Workout): string {
+export function workoutGraph(workout: Workout, ftpW = USUAL_FTP_W): string {
   const totalS = durationOf(workout);
   let startS = 0;
   const stripes = `free-part-${++graphs}`;
   const shapes = workout.steps.map(({ durationS, power }) => {
     const [left, right] = [startS, startS += durationS].map((s) => ((s / totalS) * 100).toFixed(3));
     const top = (part: number) => (100 - (Math.min(HIGHEST, Math.max(0.1, part)) / HIGHEST) * 100).toFixed(1);
-    const { from, to } = power ?? { from: 0.4, to: 0.4 };
+    const unit = power?.isWatts ? ftpW : 1;
+    const [from, to] = power ? [power.from / unit, power.to / unit] : [0.4, 0.4];
     return `<polygon points="${left},100 ${left},${top(from)} ${right},${top(to)} ${right},100" fill="${power ? colorOf(Math.max(from, to)) : `url(#${stripes})`}" />`;
   });
   return `<svg class="steps" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">

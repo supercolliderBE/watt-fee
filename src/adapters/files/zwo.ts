@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { isWorkout, WorkoutProblem, type Workout, type WorkoutStep } from "../../core/workout/workout.ts";
+import { WorkoutProblem, type Workout, type WorkoutStep } from "../../core/workout/workout.ts";
 import { plain } from "./gpx.ts";
+import type { ReadWorkout } from "./workout-file.ts";
 
-export const LARGEST_WORKOUT_BYTES = 2_000_000;
 const MOST_REPEATS = 200;
 
 /** Reads a training program in the ZWO format, which most training websites can export. Sizes and names in it are not always written the same way. */
-export function readZwo(text: string): Omit<Workout, "id" | "name"> & { name: string | undefined } {
+export function readZwo(text: string): ReadWorkout {
   const clean = text.replace(/<!--[\s\S]*?-->/g, "");
-  if (!/<workout_file[\s>]/i.test(clean)) throw new WorkoutProblem("This is not a ZWO file. Download the training program again, and choose ZWO (Zwift) as the format.");
   const inside = (tag: string) => new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, "i").exec(clean)?.[1];
   if (/run/i.test(inside("sportType") ?? "") || /distance/i.test(inside("durationType") ?? "")) throw new WorkoutProblem("This program is for running. Only cycling programs work here.");
 
@@ -52,10 +51,7 @@ export function readZwo(text: string): Omit<Workout, "id" | "name"> & { name: st
     }
   }
   const name = inside("name");
-  const made = { name: name && (plain(name) || undefined), steps, cues: cues.sort((a, b) => a.atS - b.atS) };
-  if (steps.length === 0) throw new WorkoutProblem("There are no steps in this training program.");
-  if (!isWorkout({ ...made, id: "", name: "" })) throw new WorkoutProblem("This training program is too long, or has impossible values in it.");
-  return made;
+  return { name: name && (plain(name) || undefined), steps, cues: cues.sort((a, b) => a.atS - b.atS) };
 }
 
 const middle = (low: number | undefined, high: number | undefined) => (low === undefined || high === undefined ? low ?? high : (low + high) / 2);

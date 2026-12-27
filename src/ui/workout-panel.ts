@@ -5,7 +5,7 @@ import { addNumber, addPart, clock } from "./ride-screen.ts";
 import { workoutGraph } from "./workout-graph.ts";
 
 /** Shows a training program during a ride. Returns functions that update it and take it away. */
-export function showWorkoutPanel(root: HTMLElement, run: WorkoutRun) {
+export function showWorkoutPanel(root: HTMLElement, run: WorkoutRun, ftpW: number | undefined) {
   const panel = addPart(root, "card program");
   addPart(panel, "program-name").textContent = run.workout.name;
   const now = addPart(panel, "now");
@@ -13,7 +13,7 @@ export function showWorkoutPanel(root: HTMLElement, run: WorkoutRun) {
   const left = addNumber(now, "", { label: "Time left" });
   const lines = [addPart(panel, "line"), addPart(panel, "line soft")];
   const graph = addPart(panel, "plan");
-  graph.innerHTML = `${workoutGraph(run.workout)}<div class="mark"></div>`;
+  graph.innerHTML = `${workoutGraph(run.workout, ftpW)}<div class="mark"></div>`;
   const mark = graph.querySelector<HTMLElement>(".mark")!;
   const buttons = addPart(panel, "program-buttons");
   const add = (text: string, label: string, act: () => void) => {
@@ -30,7 +30,7 @@ export function showWorkoutPanel(root: HTMLElement, run: WorkoutRun) {
 
   const describe = ({ durationS, power }: WorkoutStep) => {
     if (!power) return `${clock(durationS)} free, on the hills`;
-    const [from, to] = [run.watts(power.from), run.watts(power.to)];
+    const { from, to } = run.watts(power);
     return `${clock(durationS)} at ${from === to ? from : `${from} to ${to}`} W`;
   };
 

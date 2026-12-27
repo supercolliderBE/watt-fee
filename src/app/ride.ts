@@ -4,7 +4,7 @@ import { HeartRateMonitor } from "../adapters/devices/heart-rate-monitor.ts";
 import { SimulatedTrainer } from "../adapters/devices/simulated-trainer.ts";
 import { SpeedCadenceSensor } from "../adapters/devices/speed-cadence-sensor.ts";
 import { LARGEST_FILE_BYTES, readGpx } from "../adapters/files/gpx.ts";
-import { LARGEST_WORKOUT_BYTES, readZwo } from "../adapters/files/zwo.ts";
+import { LARGEST_WORKOUT_BYTES, readWorkoutFile } from "../adapters/files/workout-file.ts";
 import { countryAt, flagAt } from "../adapters/places/country.ts";
 import { BrowserStorage } from "../adapters/storage/browser-storage.ts";
 import { RouteStorage } from "../adapters/storage/route-storage.ts";
@@ -22,7 +22,7 @@ import type { Route } from "../core/route/route.ts";
 import { RouteProblem, routeFromTrack } from "../core/route/track.ts";
 import { DEFAULT_WEIGHT, type Sensor, type Trainer } from "../core/trainer.ts";
 import { WorkoutRun } from "../core/workout/workout-run.ts";
-import { WorkoutProblem, type Workout } from "../core/workout/workout.ts";
+import { needsFtp, WorkoutProblem, type Workout } from "../core/workout/workout.ts";
 import { RideView } from "../render/ride-view.ts";
 import { reasonOf } from "../ui/connect-error.ts";
 import { keepScreenOn } from "../ui/keep-screen-on.ts";
@@ -251,26 +251,26 @@ const stopProgram = () => {
   ride.isEndless = false;
   trySaving(() => store.saveWorkoutId(undefined));
 };
-const startProgram = (workout: Workout, ftpW: number) => {
+const startProgram = (workout: Workout, ftpW: number | undefined) => {
   stopProgram();
   const run = new WorkoutRun(workout, ftpW);
-  program = { run, panel: showWorkoutPanel(document.body, run) };
+  program = { run, panel: showWorkoutPanel(document.body, run, ftpW ?? store.loadFtp()) };
   ride.isEndless = true;
-  log.add(`Training program: ${workout.steps.length} steps, ${run.durationS} s, FTP ${ftpW} W`);
+  log.add(`Training program: ${workout.steps.length} steps, ${run.durationS} s, FTP ${ftpW ?? "not needed, in"} W`);
   // Choosing a route starts the page again.
   trySaving(() => {
-    store.saveFtp(ftpW);
+    if (ftpW) store.saveFtp(ftpW);
     store.saveWorkoutId(workout.id);
   });
 };
 const workouts = store.loadWorkouts();
 const chosenBefore = workouts.find(({ id }) => id === store.loadWorkoutId());
 const ftpBefore = store.loadFtp();
-if (chosenBefore && ftpBefore) startProgram(chosenBefore, ftpBefore);
+if (chosenBefore && (ftpBefore || !needsFtp(chosenBefore))) startProgram(chosenBefore, ftpBefore);
 const showWorkouts = showWorkoutMenu(controls.workoutMenu, workouts, route.name, {
   read: async (file) => {
     if (file.size > LARGEST_WORKOUT_BYTES) throw new WorkoutProblem("This file is too large to be a training program.");
-    const { name, steps, cues } = readZwo(await file.text());
+    const { name, steps, cues } = readWorkoutFile(new Uint8Array(await file.arrayBuffer()));
     return { id: crypto.randomUUID(), name: cleanWorkoutName(name ?? file.name.replace(/\.\w+$/, "")), steps, cues };
   },
   save: (workout) => store.saveWorkout(workout),
