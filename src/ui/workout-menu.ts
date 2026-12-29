@@ -2,6 +2,7 @@
 import { LIMITS } from "../core/trainer.ts";
 import { durationOf, FTP_W, LONGEST_WORKOUT_NAME, needsFtp, WorkoutProblem, type Workout } from "../core/workout/workout.ts";
 import { reasonOf } from "./connect-error.ts";
+import { showFtpResult, showFtpTest, type FtpResult } from "./ftp-test.ts";
 import { addPart, clock } from "./ride-screen.ts";
 import { workoutGraph } from "./workout-graph.ts";
 
@@ -11,6 +12,8 @@ interface Actions {
   save(workout: Workout): void;
   remove(workout: Workout): void;
   ftpW(): number | undefined;
+  saveFtp(ftpW: number): void;
+  riderKg: number;
   /** The program that the rider is doing. */
   current(): Workout | undefined;
   /** `ftpW` is absent if the program does not need it. */
@@ -19,8 +22,8 @@ interface Actions {
   chooseRoute(): void;
 }
 
-/** Lets the rider add, choose and stop training programs. Returns a function that goes back to the list. */
-export function showWorkoutMenu(panel: HTMLElement, own: Workout[], routeName: string, actions: Actions): () => void {
+/** Lets the rider add, choose and stop training programs. Returns functions that open it, and show the result of an FTP test. */
+export function showWorkoutMenu(panel: HTMLElement, own: Workout[], routeName: string, actions: Actions): { open(): void; showResult(result: FtpResult): void } {
   const body = addPart(panel, "");
   const add = (parent: HTMLElement, tag: string, text = "", className = "") => {
     const part = addPart(parent, className, tag);
@@ -39,6 +42,10 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], routeName: s
   const showList = (message = "") => {
     body.replaceChildren();
     const text = add(body, "p", message, "message");
+    const test = add(body, "button", "", "choice");
+    add(test, "b", "Find your FTP");
+    add(test, "span", `A test of about 20 minutes. Your FTP is ${actions.ftpW() ? `${actions.ftpW()} W` : "not set yet"}`);
+    test.addEventListener("click", () => showFtpTest(body, { riderKg: actions.riderKg, ftpW: actions.ftpW() }, (chosen) => showWorkout(chosen), () => showList()));
     const upload = add(body, "section", "", "upload");
     add(upload, "button", "Add a training program", "primary").addEventListener("click", () => picker.click());
     picker.onchange = () => {
@@ -100,7 +107,7 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], routeName: s
       add(buttons, "button", "Choose another route for it").addEventListener("click", () => start(actions.chooseRoute));
     }
     body.append(buttons);
-    add(buttons, "button", "Delete this program").addEventListener("click", () => showDelete(workout));
+    if (own.includes(workout)) add(buttons, "button", "Delete this program").addEventListener("click", () => showDelete(workout));
     add(buttons, "button", "All programs").addEventListener("click", () => showList());
   };
 
@@ -120,10 +127,20 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], routeName: s
     add(buttons, "button", "No, keep it").addEventListener("click", () => showWorkout(workout));
   };
 
-  return () => {
-    const current = actions.current();
-    if (current) showWorkout(current);
-    else showList();
+  return {
+    open: () => {
+      const current = actions.current();
+      if (current) showWorkout(current);
+      else showList();
+    },
+    showResult: (result) => showFtpResult(body, result, actions.ftpW(), () => {
+      try {
+        actions.saveFtp(result.ftpW);
+        showList(`Your FTP is now ${result.ftpW} W.`);
+      } catch (error) {
+        showList(`Your FTP could not be saved: ${reasonOf(error)}`);
+      }
+    }, () => showList()),
   };
 }
 

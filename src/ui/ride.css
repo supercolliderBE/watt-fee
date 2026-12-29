@@ -84,6 +84,7 @@ body {
 .upcoming { overflow: hidden; text-overflow: ellipsis; font-size: calc(1.9 * var(--u)); }
 .program-buttons { display: grid; grid-template-columns: 1.35fr 1fr; gap: calc(1 * var(--u)); }
 .program-buttons button { min-height: calc(4.6 * var(--u)); padding: 0; font-size: calc(1.9 * var(--u)); border-radius: calc(1.1 * var(--u)); }
+.program-buttons.single { grid-template-columns: 1fr; }
 .harder { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; border: 1px solid var(--line); border-radius: calc(1.1 * var(--u)); background: rgb(255 255 255 / 6%); }
 .harder button { border: 0; background: none; box-shadow: none; font-size: calc(2.6 * var(--u)); }
 .harder button:hover { background: rgb(255 255 255 / 12%); }
@@ -217,9 +218,10 @@ details { margin-top: 0.8rem; line-height: 1.4; }
 summary { color: var(--soft); cursor: pointer; }
 details ul { margin: 0.5rem 0 0; padding-left: 1.1rem; }
 details li + li { margin-top: 0.4rem; }
-#message { color: var(--power); }
+#message, .warning { color: var(--power); }
+#workouts .result { margin: 0.2rem 0; color: var(--accent); font-size: 3rem; font-weight: 700; line-height: 1.1; }
 #message:empty { display: none; }
-.slider, .choice { display: flex; align-items: center; gap: 0.6rem; }
+.slider, label.choice { display: flex; align-items: center; gap: 0.6rem; }
 .choice select { flex: 1; min-width: 0; padding: 0.4rem 0.5rem; font: inherit; color: #fff; color-scheme: dark; background: #44546f; border: 1px solid rgb(255 255 255 / 0.2); border-radius: 0.5rem; }
 #steady-part .slider { flex-wrap: wrap; }
 #steady-part .slider > :first-child { flex: 1 0 100%; margin-bottom: -0.4rem; }

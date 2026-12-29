@@ -42,6 +42,10 @@ Riding without a smart trainer is also possible, with a Bluetooth power meter, s
 
 Trainers that use the standard FTMS protocol should also work, but **none has been tested yet**. Still to check on a real one: how it reads resistance levels, which trainers do differently.
 
+## Find your FTP
+
+Menu, Training programs, Find your FTP is a ramp test of about 20 minutes. It gets harder every minute until you cannot go on. Then you see your result, and choose whether to use it. It is a maximal effort: read the warning first.
+
 ## Training programs longer than the road
 
 If a training program is longer than the road, you turn round on a roundabout at the end and ride back, until the program is done.

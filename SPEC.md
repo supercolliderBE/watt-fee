@@ -839,7 +839,27 @@ The route menu groups routes by the country they start in, found with borders th
 - Without a trainer that can hold power, the panel shows the target and the rider follows it.
 - Programs and FTP are kept in this browser only.
 - Files are recognised by what is in them. Steps in percent follow the rider's FTP; steps in watts are used as they are, unless an ERG file says for which FTP it was made. A range of power becomes its middle, and a zone the middle of the usual zone. FIT steps without a fixed time are refused, with an explanation.
-- Not built yet: connecting to an Intervals.icu account, making programs in the game, an FTP test, and sharing.
+- Not built yet: connecting to an Intervals.icu account, making programs in the game, and sharing.
+
+**FTP test and training collections** were asked for by the owner in December 2026. They are built in four steps, each after the owner's go-ahead: 1, a ramp test (built), 2, the menu with collections, and Raise the Roof as the first, 3, a 20-minute test, and 4, the other collections, a few at a time.
+
+*Nothing is copied* (owner's rule). Other games and trainers are only looked at for ideas about what kinds of plans riders like. Every ride, its steps, names and texts are made by us from general training knowledge, never taken from another plan, and a collection never gets a name that another product uses.
+
+*Ramp test* (`src/core/workout/ramp-test.ts`): 5 minutes of warm-up, then harder every minute, from 100 W by 20 W, or in the light test from 50 W by 10 W. FTP is 75 % of the best whole minute after the warm-up. The steps are in watts, because the FTP is what we look for. After the warm-up the first stop, pause or release ends the test, because a rest would spoil it, and the trainer becomes easy. Estimated power gives no result, and neither does a lost connection. The rider sees the result and chooses whether to use it: nothing changes by itself. Before the test there is a warning that it is a maximal effort. The limit of 400 W (3.6) stays, so the highest FTP it can find is 300 W, and it says so if a rider gets there. Stronger riders need the 20-minute test, where they set the power themselves.
+
+*Collections*, with all steps in percent of FTP. The level is always written as a word and also has a colour: Easy is green, Medium is yellow, and Advanced is red. FTP already makes the watts right for each rider, so the level is about the rest: how long and how often you sit on the bike, how many hard efforts there are and how hard they are, and how much experience is needed.
+
+| Collection | Level | Weeks | Rides a week | Minutes a ride | Goal |
+|---|---|---|---|---|---|
+| First Weeks | Easy | 4 | 3 | 30 to 40 | Getting started |
+| Easy Does It | Easy | 6 | 3 | 30 to 45 | Fitter without very hard efforts |
+| Short on Time | Medium | 6 | 2 | 30 to 40 | Fit with little time |
+| Raise the Roof | Medium | 6 | 4 | 45 to 75 | A higher FTP |
+| Mountain Legs | Medium | 6 | 3 | 45 to 75 | Long climbs |
+| Winter Miles | Medium | 8 | 3 | 60 to 90 | A calm base |
+| The Long Build | Advanced | 12 | 4 | 45 to 90 | A much higher FTP |
+| The Big Day | Advanced | 8 | 3 | 45 to 120 | One long event |
+| Punch | Advanced | 4 | 3 | 40 to 60 | Sprints and short hills |
 
 **Milestone 5: desktop app.** Package the same code for macOS and Windows. Started on the owner's request in December 2026, before Milestone 4 was finished, because Safari and Firefox cannot use Bluetooth.
 

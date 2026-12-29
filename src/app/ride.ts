@@ -30,6 +30,7 @@ import { toDegrees } from "../core/route/location.ts";
 import type { Route } from "../core/route/route.ts";
 import { RouteProblem, routeFromTrack } from "../core/route/track.ts";
 import type { Sensor, Trainer } from "../core/trainer.ts";
+import { highestFtp, RAMP_TESTS, RampTestResult, WARM_UP_S } from "../core/workout/ramp-test.ts";
 import { WorkoutRun } from "../core/workout/workout-run.ts";
 import { needsFtp, WorkoutProblem, type Workout } from "../core/workout/workout.ts";
 import { RideView } from "../render/ride-view.ts";
@@ -224,7 +225,7 @@ const keepRide = async (isEnd = false) => {
 };
 
 /** The training program that the rider is doing. */
-let program: { run: WorkoutRun; panel: ReturnType<typeof showWorkoutPanel> } | undefined;
+let program: { run: WorkoutRun; panel: ReturnType<typeof showWorkoutPanel>; test?: RampTestResult } | undefined;
 
 const pretend = new SimulatedTrainer();
 const pretendSetup = prepare(pretend);
@@ -347,7 +348,7 @@ const controls = showRideControls(document.body, { rider: riderNow, hillFeel, ro
   },
   saveLog: () => log.save(),
   openRoutes: () => showAllRoutes(),
-  openWorkouts: () => showWorkouts(),
+  openWorkouts: () => workoutMenu.open(),
   openRides: () => void showRides(),
   openData: () => showData(),
 });
@@ -366,7 +367,10 @@ const startProgram = (workout: Workout, ftpW: number | undefined) => {
   stopProgram();
   const run = new WorkoutRun(workout, ftpW);
   recordedWorkout = workout.name;
-  program = { run, panel: showWorkoutPanel(document.querySelector<HTMLElement>(".effort")!, run, ftpW ?? store.loadFtp()) };
+  const isTest = RAMP_TESTS.includes(workout);
+  // The graph of a test is drawn for the highest FTP it can find, or its last steps would look the same.
+  const panel = showWorkoutPanel(document.querySelector<HTMLElement>(".effort")!, run, isTest ? highestFtp(workout) : ftpW ?? store.loadFtp(), isTest ? () => endTest() : undefined);
+  program = { run, panel, ...(isTest && { test: new RampTestResult(run) }) };
   ride.isEndless = true;
   log.add(`Training program: ${workout.steps.length} steps, ${run.durationS} s, FTP ${ftpW ?? "not needed, in"} W`);
   // Choosing a route starts the page again.
@@ -375,11 +379,30 @@ const startProgram = (workout: Workout, ftpW: number | undefined) => {
     store.saveWorkoutId(workout.id);
   });
 };
+/** Makes the trainer easy, and shows what the test found. */
+const endTest = () => {
+  if (!program?.test) return;
+  const { run, test: { ftpW, bestMinuteW } } = program;
+  const isLost = current.trainer.state !== "connected";
+  stopProgram();
+  if (!isLost) current.hills.release();
+  void keepRide(true);
+  log.add(`FTP test ended after ${run.elapsedS.toFixed(0)} s: best minute ${bestMinuteW ?? "-"} W, FTP ${ftpW ?? "-"} W`);
+  if (isLost) return controls.setMessage("The connection was lost, so the test has no result. Your FTP is not changed.");
+  const easy = "The trainer is easy now. Pedal gently for a few minutes. Click Hills on when you want the hills back.";
+  if (ftpW === undefined || bestMinuteW === undefined) {
+    const why = run.elapsedS <= WARM_UP_S ? "The test stopped in the warm-up" : "There was no whole minute with measured power";
+    return controls.setMessage(`${why}, so there is no result. Your FTP is not changed. ${easy}`);
+  }
+  controls.setMessage(easy);
+  workoutMenu.showResult({ ftpW, bestMinuteW, isAtLeast: run.isDone, isPretend: pretend.state === "connected" });
+  controls.show("workouts");
+};
 const workouts = store.loadWorkouts();
-const chosenBefore = workouts.find(({ id }) => id === store.loadWorkoutId());
+const chosenBefore = [...workouts, ...RAMP_TESTS].find(({ id }) => id === store.loadWorkoutId());
 const ftpBefore = store.loadFtp();
 if (chosenBefore && (ftpBefore || !needsFtp(chosenBefore))) startProgram(chosenBefore, ftpBefore);
-const showWorkouts = showWorkoutMenu(controls.workoutMenu, workouts, route.name, {
+const workoutMenu = showWorkoutMenu(controls.workoutMenu, workouts, route.name, {
   read: async (file) => {
     if (file.size > LARGEST_WORKOUT_BYTES) throw new WorkoutProblem("This file is too large to be a training program.");
     const { name, steps, cues } = readWorkoutFile(new Uint8Array(await file.arrayBuffer()));
@@ -395,6 +418,11 @@ const showWorkouts = showWorkoutMenu(controls.workoutMenu, workouts, route.name,
     if (program?.run.workout === workout) stopProgram();
   },
   ftpW: () => store.loadFtp(),
+  saveFtp: (ftpW) => {
+    store.saveFtp(ftpW);
+    share();
+  },
+  riderKg: profile.riderKg,
   current: () => program?.run.workout,
   start: (workout, ftpW) => {
     startProgram(workout, ftpW);
@@ -536,11 +564,13 @@ const frame = (now: number) => {
     const { run } = program;
     // The trainer's own cadence, because that is what decides when it lets go.
     run.advance(elapsedS, { powerW: rider.powerW, cadenceRpm: cadence.get(time) ?? rider.cadenceRpm });
-    if (run.isDone) {
+    program.test?.add(elapsedS, estimatedW === undefined ? rider.powerW : undefined);
+    if (run.isDone && !program.test) {
       stopProgram();
       void celebrate("Training program finished. Well done! The hills are back, and if you ride on, that is added to your ride.");
     }
   }
+  if (program?.test?.isOver) endTest();
   const { gradientPercent } = ride.roadAt(rider);
   const hasHills = trainer.capabilities.simulation;
   const canHold = trainer.capabilities.targetPower;

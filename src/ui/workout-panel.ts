@@ -6,8 +6,8 @@ import { workoutGraph } from "./workout-graph.ts";
 
 const CLOSE_W = 10; // near enough to the target
 
-/** Shows a training program during a ride, below the numbers in `parent`. Returns functions that update it and take it away. */
-export function showWorkoutPanel(parent: HTMLElement, run: WorkoutRun, ftpW: number | undefined) {
+/** Shows a training program during a ride, below the numbers in `parent`. `stopTest` is for an FTP test, which cannot be made easier. Returns functions that update it and take it away. */
+export function showWorkoutPanel(parent: HTMLElement, run: WorkoutRun, ftpW: number | undefined, stopTest?: () => void) {
   const panel = addPart(parent, "program");
   const heading = addPart(panel, "program-heading");
   addPart(heading, "program-name", "b").textContent = run.workout.name;
@@ -29,11 +29,17 @@ export function showWorkoutPanel(parent: HTMLElement, run: WorkoutRun, ftpW: num
     button.addEventListener("click", act);
     parentOf.append(button);
   };
-  const harder = addPart(buttons, "harder");
-  add(harder, "−", "Easier", () => (run.intensity -= INTENSITY.step));
-  const intensity = addPart(harder, "intensity", "span");
-  add(harder, "+", "Harder", () => (run.intensity += INTENSITY.step));
-  add(buttons, "Skip step", "Skip this step", () => run.skipStep());
+  let intensity: HTMLElement | undefined;
+  if (stopTest) {
+    buttons.classList.add("single");
+    add(buttons, "Stop the test", "Stop the test", stopTest);
+  } else {
+    const harder = addPart(buttons, "harder");
+    add(harder, "−", "Easier", () => (run.intensity -= INTENSITY.step));
+    intensity = addPart(harder, "intensity", "span");
+    add(harder, "+", "Harder", () => (run.intensity += INTENSITY.step));
+    add(buttons, "Skip step", "Skip this step", () => run.skipStep());
+  }
 
   const describe = ({ durationS, power }: WorkoutStep) => {
     if (!power) return `${clock(durationS)} free, on the hills`;
@@ -67,7 +73,7 @@ export function showWorkoutPanel(parent: HTMLElement, run: WorkoutRun, ftpW: num
         steps.forEach((shape, i) => shape.setAttribute("class", i < index ? "done" : i === index ? "current" : ""));
       }
       mark.style.left = `${(run.elapsedS / run.durationS) * 100}%`;
-      show(intensity, `${Math.round(run.intensity * 100)} %`);
+      if (intensity) show(intensity, `${Math.round(run.intensity * 100)} %`);
     },
     remove: () => panel.remove(),
   };
