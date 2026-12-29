@@ -152,6 +152,12 @@ export class RideView {
     this.resize();
   }
 
+  /** Only as sharp as at this level, which hardly shows. The rest stays, so that nothing jumps beside a rider. */
+  setSharpness(graphics: Graphics): void {
+    this.detail = { ...this.detail, mostPixels: DETAIL[graphics].mostPixels };
+    this.resize();
+  }
+
   /** The light glides to another time, also during a pause. */
   setTimeOfDay(time: TimeOfDay): void {
     this.timeOfDay = time;

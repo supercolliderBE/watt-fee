@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { RiderProfile } from "../core/profile.ts";
-import { GRAPHICS, type Graphics } from "../core/graphics.ts";
+import { GRAPHICS_CHOICES, type Graphics, type GraphicsChoice } from "../core/graphics.ts";
 import { WEATHERS, type WeatherChoice } from "../core/ride/weather.ts";
 import { TIMES_OF_DAY, type TimeOfDay } from "../core/ride/day.ts";
 import { describeConnectError, NOTHING_CHOSEN } from "./connect-error.ts";
@@ -17,7 +17,7 @@ export const DEVICES = {
 };
 export type DeviceKind = keyof typeof DEVICES;
 const WEATHER_NAMES: Record<WeatherChoice, string> = { changes: "Changes while you ride", dry: "Always dry", rain: "Always rain", snow: "Always snow" };
-const GRAPHICS_NAMES: Record<Graphics, string> = { simple: "Simple, for older computers", normal: "Normal", beautiful: "Beautiful, for fast computers" };
+const GRAPHICS_NAMES: Record<GraphicsChoice, string> = { automatic: "Automatic", simple: "Simple, for older computers", normal: "Normal", beautiful: "Beautiful, for fast computers" };
 const TIME_NAMES: Record<TimeOfDay, string> = { changes: "Changes while you ride", day: "Always day", sunset: "Always sunset", night: "Always night" };
 const KINDS = Object.keys(DEVICES) as DeviceKind[];
 
@@ -39,7 +39,7 @@ interface Actions {
   setVolume(volume: number): void;
   setTimeOfDay(time: TimeOfDay): void;
   setWeather(weather: WeatherChoice): void;
-  setGraphics(graphics: Graphics): void;
+  setGraphics(graphics: GraphicsChoice): void;
   setSteadyPower(watts: number): void;
   saveLog(): void;
   /** Called each time the rider opens the menu with routes. */
@@ -73,7 +73,7 @@ type Section = keyof typeof SECTIONS;
 
 /** The buttons of a ride. Returns functions that update them and show a message. */
 export function showRideControls(
-  root: HTMLElement, start: { rider: () => RiderProfile; hillFeel: number; roadFeel: number; volume: number; timeOfDay: TimeOfDay; weather: WeatherChoice; graphics: Graphics; steadyPowerW: number; steadyPower: { min: number; max: number } }, actions: Actions,
+  root: HTMLElement, start: { rider: () => RiderProfile; hillFeel: number; roadFeel: number; volume: number; timeOfDay: TimeOfDay; weather: WeatherChoice; graphics: GraphicsChoice; steadyPowerW: number; steadyPower: { min: number; max: number } }, actions: Actions,
 ) {
   const panel = document.createElement("div");
   panel.className = "controls";
@@ -108,7 +108,7 @@ export function showRideControls(
       <p><label class="slider"><span>Sound</span> <input id="volume" type="range" min="0" max="100" step="10" /> <span id="volume-value"></span></label></p>
       <p><label class="choice">Time of day <select id="time-of-day">${TIMES_OF_DAY.map((time) => `<option value="${time}">${TIME_NAMES[time]}</option>`).join("")}</select></label></p>
       <p><label class="choice">Weather <select id="weather">${WEATHERS.map((weather) => `<option value="${weather}">${WEATHER_NAMES[weather]}</option>`).join("")}</select></label></p>
-      <p><label class="choice">Graphics <select id="graphics">${GRAPHICS.map((graphics) => `<option value="${graphics}">${GRAPHICS_NAMES[graphics]}</option>`).join("")}</select></label></p>
+      <p><label class="choice">Graphics <select id="graphics">${GRAPHICS_CHOICES.map((graphics) => `<option value="${graphics}">${GRAPHICS_NAMES[graphics]}</option>`).join("")}</select></label></p>
       <p id="steady-part"><label class="slider"><span>Your power at <span id="steady-at"></span></span> <input id="steady" type="range" min="${start.steadyPower.min}" max="${start.steadyPower.max}" step="10" /> <span id="steady-value"></span></label></p>
     </div>
     <div id="menus" class="card" role="dialog" aria-label="Menu" hidden>
@@ -229,7 +229,7 @@ export function showRideControls(
   weather.addEventListener("change", () => actions.setWeather(weather.value as WeatherChoice));
   const graphics = find<HTMLSelectElement>("#graphics");
   graphics.value = start.graphics;
-  graphics.addEventListener("change", () => actions.setGraphics(graphics.value as Graphics));
+  graphics.addEventListener("change", () => actions.setGraphics(graphics.value as GraphicsChoice));
   const timeOfDay = find<HTMLSelectElement>("#time-of-day");
   timeOfDay.value = start.timeOfDay;
   timeOfDay.addEventListener("change", () => actions.setTimeOfDay(timeOfDay.value as TimeOfDay));
@@ -277,6 +277,8 @@ export function showRideControls(
     /** Where everything is saved and loaded. */
     dataMenu: find("#data"),
     show,
+    /** Which level is drawn, when the game chooses it. */
+    setFoundGraphics: (level: Graphics) => (graphics.options[0]!.text = `Automatic (now ${level[0]!.toUpperCase()}${level.slice(1)})`),
     /** Whether the menu lies over the ride. */
     isMenuOpen: () => !menus.hidden,
     update(state: ControlsState): void {

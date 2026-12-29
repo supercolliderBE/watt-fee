@@ -10,13 +10,14 @@ import { countryAt, flagAt } from "../adapters/places/country.ts";
 import { writeFitRide } from "../adapters/files/fit-ride.ts";
 import { SoundPlayer } from "../adapters/sound/sound-player.ts";
 import { writeBackup } from "../adapters/storage/backup.ts";
-import { loadGraphics, saveGraphics } from "../adapters/storage/graphics-choice.ts";
+import { loadFoundGraphics, loadGraphics, saveFoundGraphics, saveGraphics } from "../adapters/storage/graphics-choice.ts";
 import { Riders } from "../adapters/storage/riders.ts";
 import { useMapsFrom } from "../adapters/terrain/map-pictures.ts";
 import { streetMapAround } from "../adapters/terrain/street-map.ts";
 import { CoverTiles } from "../adapters/terrain/cover-tiles.ts";
 import { TerrainTiles } from "../adapters/terrain/terrain-tiles.ts";
 import { estimatePower, STEADY, STEADY_POWER } from "../core/estimated-power.ts";
+import { type Graphics, GraphicsGuide } from "../core/graphics.ts";
 import { LatestValue } from "../core/latest-value.ts";
 import { LoadControl } from "../core/load-control.ts";
 import { RecentAverage } from "../core/recent-average.ts";
@@ -155,8 +156,11 @@ const world = new World(ride.road, route.seed, ground, countryOf(route), route.s
 ride.surfaces = world.surfaces;
 const timeOfDay = store.loadTimeOfDay() ?? "changes";
 const weather = store.loadWeather() ?? "changes";
-const graphics = loadGraphics(localStorage) ?? "beautiful";
-const view = new RideView(document.body, ride, world, route.name, sprintPower(profile.riderKg, store.loadFtp()), profile.look ?? "neutral", timeOfDay, weather, Math.floor(Math.random() * 1000), graphics);
+const graphics = loadGraphics(localStorage);
+/** Finds the best level for this computer, unless the rider chose one. */
+let guide = graphics === "automatic" ? new GraphicsGuide(loadFoundGraphics(localStorage)) : undefined;
+let drawnGraphics: Graphics = graphics === "automatic" ? guide!.level : graphics;
+const view = new RideView(document.body, ride, world, route.name, sprintPower(profile.riderKg, store.loadFtp()), profile.look ?? "neutral", timeOfDay, weather, Math.floor(Math.random() * 1000), drawnGraphics);
 const updateScreen = showRideScreen(document.body, ride, { name: route.name, country: countryOf(route), flag: route.location && flagAt(route.location.latitude, route.location.longitude) }, profile.name);
 const power = new LatestValue();
 const shownPower = new RecentAverage();
@@ -351,7 +355,9 @@ const controls = showRideControls(document.body, { rider: riderNow, hillFeel, ro
     trySaving(() => store.saveWeather(choice));
   },
   setGraphics: (choice) => {
-    view.setGraphics(choice);
+    guide = choice === "automatic" ? new GraphicsGuide(drawnGraphics) : undefined;
+    if (choice === "automatic") controls.setFoundGraphics(drawnGraphics);
+    else view.setGraphics((drawnGraphics = choice));
     trySaving(() => saveGraphics(localStorage, choice));
   },
   setVolume: (value) => {
@@ -617,7 +623,22 @@ let previous = performance.now();
 let loggedAt = -Infinity;
 let hasStarted = false;
 let wasFinished = false;
+if (guide) controls.setFoundGraphics(guide.level);
+/** Goes down as soon as the picture is not smooth. While somebody rides, only the sharpness changes, and the rest waits for a pause. */
+const adjustGraphics = (pictureMs: number) => {
+  if (!guide) return;
+  const standsStill = !hasStarted || ride.isPaused;
+  if (guide.add(pictureMs, standsStill)) {
+    const { level } = guide;
+    if (!standsStill) view.setSharpness(level);
+    controls.setFoundGraphics(level);
+    log.add(`Graphics: ${level}`);
+    trySaving(() => saveFoundGraphics(localStorage, level));
+  }
+  if (standsStill && drawnGraphics !== guide.level) view.setGraphics((drawnGraphics = guide.level));
+};
 const frame = (now: number) => {
+  adjustGraphics(now - previous);
   const elapsedS = Math.min(LONGEST_FRAME_S, Math.max(0, (now - previous) / 1000));
   previous = now;
   const { trainer, hills, target } = current;

@@ -13,8 +13,8 @@ What is left, in the order that seems best. Details and decisions are in [SPEC.m
 - [ ] Training programs downloaded from real websites: ZWO, ERG, MRC and FIT
 - [ ] Friends: other trainers, power meters, speed and cadence sensors, Windows, Edge, Android
 
-- [ ] Graphics: look at Simple and Normal on an old or slow computer
-- [ ] Graphics that adjust themselves (step 2, after the owner's go-ahead)
+- [ ] Graphics: look at Automatic and Simple on an old or slow computer
+- [x] Graphics that adjust themselves
 
 ## 2. More browsers
 

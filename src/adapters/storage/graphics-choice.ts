@@ -1,14 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { isGraphics, type Graphics } from "../../core/graphics.ts";
+import { GRAPHICS_CHOICES, isGraphics, type Graphics, type GraphicsChoice } from "../../core/graphics.ts";
 
-const KEY = "watt-fee.graphics";
+// Kept apart from the riders: it belongs to this computer, and must not travel to another one with a profile.
+const CHOICE = "watt-fee.graphics";
+const FOUND = "watt-fee.graphics-found";
 
-/** Kept apart from the riders: it belongs to this computer, and must not travel to another one with a profile. */
-export function loadGraphics(storage: Pick<Storage, "getItem">): Graphics | undefined {
-  const saved = storage.getItem(KEY);
+export function loadGraphics(storage: Pick<Storage, "getItem">): GraphicsChoice {
+  const saved = storage.getItem(CHOICE);
+  return GRAPHICS_CHOICES.find((choice) => choice === saved) ?? "automatic";
+}
+
+export function saveGraphics(storage: Pick<Storage, "setItem">, choice: GraphicsChoice): void {
+  storage.setItem(CHOICE, choice);
+}
+
+/** The level that was found automatically, to start with the next time. */
+export function loadFoundGraphics(storage: Pick<Storage, "getItem">): Graphics | undefined {
+  const saved = storage.getItem(FOUND);
   return isGraphics(saved) ? saved : undefined;
 }
 
-export function saveGraphics(storage: Pick<Storage, "setItem">, graphics: Graphics): void {
-  storage.setItem(KEY, graphics);
+export function saveFoundGraphics(storage: Pick<Storage, "setItem">, level: Graphics): void {
+  storage.setItem(FOUND, level);
 }
