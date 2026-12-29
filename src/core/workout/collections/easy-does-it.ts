@@ -7,6 +7,7 @@ export const EASY_DOES_IT = collection({
   id: "easy-does-it",
   name: "Easy Does It",
   level: "easy",
+  trophy: { name: "the Golden Slipper", shape: "slipper" },
   about: "Get fitter without ever going very hard. No sprints, no gasping, and never longer than three quarters of an hour. Good after First Weeks, if you are coming back after some time, or if you simply do not like to suffer.",
 }, [
   { name: "Slippers on", rides: [

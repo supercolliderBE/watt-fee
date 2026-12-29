@@ -130,7 +130,7 @@ export class SoundMix {
   }
 }
 
-async function load(context: BaseAudioContext, address: URL): Promise<AudioBuffer> {
+export async function load(context: BaseAudioContext, address: URL): Promise<AudioBuffer> {
   const answer = await fetch(address);
   if (!answer.ok) throw new Error(`The sound ${address.pathname} could not be loaded (${answer.status})`);
   return context.decodeAudioData(await answer.arrayBuffer());

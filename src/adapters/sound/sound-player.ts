@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { RideSounds } from "../../core/ride/ride-sounds.ts";
-import { SoundMix } from "./sound-mix.ts";
+import { playCheering } from "./cheering.ts";
+import { load, SoundMix } from "./sound-mix.ts";
 
 /** Plays the sounds of a ride. A browser only allows sound after the rider clicks or presses a key, so it waits for that. */
 export class SoundPlayer {
   private volume: number;
-  private playing: { context: AudioContext; loud: GainNode; mix: SoundMix } | undefined;
+  private playing: { context: AudioContext; loud: GainNode; mix: SoundMix; cheering: AudioBuffer | undefined } | undefined;
+  private stopCheers: (() => void) | undefined;
 
   constructor(volume: number, onProblem: (error: unknown) => void) {
     this.volume = volume;
@@ -17,7 +19,9 @@ export class SoundPlayer {
         const loud = context.createGain();
         loud.gain.value = loudness(this.volume);
         loud.connect(context.createDynamicsCompressor()).connect(context.destination); // keeps the loudest moments clean
-        this.playing = { context, loud, mix: new SoundMix(context, loud, onProblem) };
+        const playing: typeof this.playing = { context, loud, mix: new SoundMix(context, loud, onProblem), cheering: undefined };
+        this.playing = playing;
+        load(context, new URL("./recordings/cheering.mp3", import.meta.url)).then((recording) => (playing.cheering = recording), onProblem);
         this.playOrWait();
       } catch (error) {
         onProblem(error);
@@ -37,6 +41,18 @@ export class SoundPlayer {
   /** Call it for each picture of the ride. */
   update(sounds: RideSounds, elapsedS: number): void {
     if (this.playing?.context.state === "running") this.playing.mix.update(sounds, elapsedS);
+  }
+
+  /** People cheer for so many seconds. */
+  cheer(lastsS: number): void {
+    this.stopCheering();
+    const { playing } = this;
+    if (playing?.cheering && playing.context.state === "running") this.stopCheers = playCheering(playing.context, playing.loud, playing.cheering, lastsS);
+  }
+
+  stopCheering(): void {
+    this.stopCheers?.();
+    this.stopCheers = undefined;
   }
 
   /** While the page is hidden the ride waits, so its sounds wait too. */

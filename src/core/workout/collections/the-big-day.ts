@@ -10,6 +10,7 @@ export const THE_BIG_DAY = collection({
   id: "the-big-day",
   name: "The Big Day",
   level: "advanced",
+  trophy: { name: "the Golden Banana of the Big Day", shape: "banana" },
   about: "For one long event: a tour with friends, a ride of 100 miles or a day in the mountains. Each week has a ride with efforts, an easy one and a long one, up to two hours. It is advanced because of the time in the saddle. Use the long rides to try out what you want to eat and drink on the day itself. Start eight weeks before it.",
 }, [
   { name: "Send in the form", rides: [

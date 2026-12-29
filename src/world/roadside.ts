@@ -51,6 +51,7 @@ const TREATS: Record<string, TreatKind[]> = {
   "South Africa": ["boerewors", "potjie"],
 };
 const OTHER_TREATS: TreatKind[] = ["duck", "banana"];
+export const treatsOf = (country: string | undefined): readonly TreatKind[] => TREATS[country ?? ""] ?? OTHER_TREATS;
 
 /** The long side with the door looks to the right of the turn. `lowestM` is the lowest land below it. */
 export type House = Place & { kind: "house" | "barn"; lowestM: number };
@@ -100,7 +101,7 @@ export class RoadsideBuilder {
   private signs: { distanceM: number; side: number; sign: Sign }[];
   private village: Village | undefined;
   private ways: Ways | undefined;
-  private treatKinds: TreatKind[];
+  private treatKinds: readonly TreatKind[];
   private spanned: (readonly [fromM: number, toM: number])[];
   private builtTreats = new Map<number, Treat[]>();
   private builtHouses = new Map<number, House[]>();
@@ -108,7 +109,7 @@ export class RoadsideBuilder {
   constructor(road: Road, seed: number, land: Land, finder: RoadFinder, rangeOf: (index: number) => { from: number; to: number }, country?: string, village?: Village, ways?: Ways, spans?: Spans) {
     this.village = village;
     this.ways = ways;
-    this.treatKinds = TREATS[country ?? ""] ?? OTHER_TREATS;
+    this.treatKinds = treatsOf(country);
     this.road = road;
     this.seed = seed;
     this.land = land;

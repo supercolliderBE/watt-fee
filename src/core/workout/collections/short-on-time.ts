@@ -7,6 +7,7 @@ export const SHORT_ON_TIME = collection({
   id: "short-on-time",
   name: "Short on Time",
   level: "medium",
+  trophy: { name: "the Golden Alarm Clock", shape: "clock" },
   about: "Two rides a week of 30 to 40 minutes. Because they are short, most of them are hard. Leave at least two days between them, and if you have time for a third ride, make that an easy one.",
 }, [
   { name: "Before breakfast", rides: [

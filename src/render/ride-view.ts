@@ -11,6 +11,7 @@ import type { World } from "../world/generate.ts";
 import { daylightAt, overcast, type Daylight } from "./daylight.ts";
 import { FarLand } from "./far-land.ts";
 import { FAR_M, landMaterial, Landscape } from "./landscape.ts";
+import { Party, type PartyPlan } from "./party.ts";
 import { Precipitation } from "./precipitation.ts";
 import { RiderModel } from "./rider-model.ts";
 import { shineStreetLamps } from "./lamps.ts";
@@ -75,6 +76,7 @@ export class RideView {
   /** Headings are smoothed, for roads that turn back sharply. */
   private riders: { rider: Rider; model: RiderModel; heading: number }[];
   private cameraHeading: number;
+  private party = new Party();
   private blur = new SpeedBlur();
   /** From 0 to 1. It follows the speed slowly, so that the view never jumps. */
   private rush = 0;
@@ -106,7 +108,7 @@ export class RideView {
     } else this.fog = new Fog(0, 250, VIEW_M); // hides where the made-up land ends
     this.scene.fog = this.fog;
     this.landscape = new Landscape(world, grain, routeName);
-    this.scene.add(this.landscape.group, this.precipitation.group);
+    this.scene.add(this.landscape.group, this.precipitation.group, this.party.group);
     this.riders = ride.riders.map((rider) => ({ rider, model: new RiderModel(sprintW, look), heading: ride.roadAt(rider).heading }));
     this.cameraHeading = this.riders[0]!.heading;
     for (const { model } of this.riders) {
@@ -132,6 +134,15 @@ export class RideView {
   /** The sky and the road change slowly, as with a real shower. */
   setWeather(weather: WeatherChoice): void {
     this.weatherChoice = weather;
+  }
+
+  /** Snacks fall from the sky. */
+  celebrate(plan: PartyPlan): void {
+    this.party.start(plan);
+  }
+
+  stopParty(): void {
+    this.party.stop();
   }
 
   /** How hard it rains or snows now, from 0 to 1. */
@@ -181,6 +192,10 @@ export class RideView {
         gradientPercent: here.gradientPercent, bend: Math.atan2(Math.sin(turn), Math.cos(turn)) / (2 * BEND_M),
       }, elapsedS);
     }
+    const { model, heading } = this.riders[0]!;
+    this.party.group.position.copy(model.group.position);
+    this.party.group.rotation.set(0, heading, model.group.rotation.z, "YZX");
+    this.party.update(passedS);
     const followed = ride.riders[0]!;
     const here = ride.shownAt(followed);
     const ahead = ride.shownAt(followed, 8);

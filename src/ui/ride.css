@@ -252,3 +252,22 @@ label.choice { gap: 0.3rem; }
   .title { max-width: 80vw; }
   .details { gap: calc(3 * var(--u)); }
 }
+
+/* A daft prize, beside the rider and never over the buttons */
+.prize { left: var(--gap); bottom: calc(21 * var(--u)); z-index: 2; display: grid; gap: calc(0.9 * var(--u)); width: calc(44 * var(--u)); padding: calc(2 * var(--u)) calc(2.2 * var(--u)); border: calc(0.35 * var(--u)) solid var(--power); color: var(--text); font: inherit; font-size: calc(1.9 * var(--u)); line-height: 1.35; text-align: left; cursor: pointer; animation: prize-in 0.6s cubic-bezier(0.3, 1.7, 0.5, 1); }
+.prize-heading { padding-right: calc(8 * var(--u)); font-size: calc(2.5 * var(--u)); line-height: 1.2; overflow-wrap: anywhere; }
+.prize-soft { margin-bottom: calc(-0.9 * var(--u)); color: var(--soft); font-size: calc(1.7 * var(--u)); }
+.prize-title { color: var(--power); font-size: calc(3 * var(--u)); font-weight: 800; line-height: 1.15; }
+.prize-check, .prize-stamp { position: absolute; top: calc(-2.4 * var(--u)); right: calc(-1.6 * var(--u)); display: grid; place-items: center; width: calc(10 * var(--u)); height: calc(10 * var(--u)); }
+.prize-check { border: calc(0.6 * var(--u)) solid #0b1a14; border-radius: 50%; background: var(--green); color: #0b1a14; font-size: calc(6 * var(--u)); font-weight: 900; transform: rotate(-14deg); animation: prize-check 1.15s; }
+.prize-stamp { font-size: calc(9 * var(--u)); opacity: 0; animation: prize-stamp 2.2s; }
+@keyframes prize-in { from { transform: translateX(-110%) rotate(-12deg); } }
+@keyframes prize-check { 0%, 97% { opacity: 0; } }
+@keyframes prize-stamp {
+  0%, 25% { opacity: 1; transform: translateY(-70vh) rotate(-200deg); }
+  50% { transform: translateY(0) scale(1.35, 0.6); }
+  60% { transform: translateY(0) scale(1); }
+  75% { opacity: 1; transform: translateY(calc(-9 * var(--u))) rotate(20deg); }
+  100% { opacity: 0; transform: translate(calc(30 * var(--u)), 60vh) rotate(260deg); }
+}
+@media (prefers-reduced-motion: reduce) { .prize, .prize-check, .prize-stamp { animation: none; } }

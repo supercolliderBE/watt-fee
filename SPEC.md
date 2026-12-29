@@ -867,6 +867,17 @@ The rides are in `src/core/workout/collections/`, one file for each collection. 
 
 What the levels promise is checked by `tests/training.test.ts`: easy never goes above 85 % of FTP, Slow Cooker never above 80 %, and in collections of six weeks or more, week 4 is lighter.
 
+**Celebrations** were asked for by the owner in December 2026, "fun and silly and a bit daft", and are built. The bigger the achievement, the sillier it gets:
+
+| Finished | What happens |
+|---|---|
+| A route, or a training ride | Snacks of the country fall from the sky and bounce, a giant one dances beside the road, and people beside the road cheer and clap |
+| An FTP test | The same, and the dancing snack is a jury with a score. Only after the rider answered the question about the new FTP |
+| A week of a collection | Snacks on both sides of the road do a wave |
+| A whole collection | Everything at once, with a line of dancing snacks, fireworks, and a golden trophy of its own for each collection |
+
+Each has a card with a daft title and at most three facts, stamped by a snack. The numbers are real, and nothing is said about what was not measured: `src/core/ride/prize.ts`. The 3D party is in `src/render/party.ts`, and the cheering in `src/adapters/sound/cheering.ts`: a recording of a small crowd at a marathon (Freesound 198942, CC0). A made-up brass band and a rider with both arms in the air were tried and taken out, because the owner did not like them. Rules: it lasts 10 to 18 seconds, a click on the card ends it, it never covers Pause and Release, and it changes nothing on the trainer. If the computer is set to show less movement, there is only the card and the sound. A week or collection counts only the first time that it is complete, and only when its last ride was ridden, not ticked by hand. With `npm run dev`, `/ride.html?party=collection` (or `route`, `ride`, `test`, `week`) shows a party after 10 seconds of riding; the published game leaves that out.
+
 **Milestone 5: desktop app.** Package the same code for macOS and Windows. Started on the owner's request in December 2026, before Milestone 4 was finished, because Safari and Firefox cannot use Bluetooth.
 
 1. The app on the owner's own Mac. Built with Electron (`desktop/`, `npm run app`), and waits for a check with the real trainer. Electron shows no list of Bluetooth devices, so `desktop/preload.cjs` does. The app keeps its own data, apart from the browser's: a profile moves with "Save my profile to a file".

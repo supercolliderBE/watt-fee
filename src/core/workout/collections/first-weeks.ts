@@ -7,6 +7,7 @@ export const FIRST_WEEKS = collection({
   id: "first-weeks",
   name: "First Weeks",
   level: "easy",
+  trophy: { name: "the Golden Rubber Duck", shape: "duck" },
   about: "For your first weeks on an indoor bike, or after a long break. Short rides, and nothing that leaves you gasping. You do not need to test your FTP first: for a careful start, fill in one and a half times your weight in kilos, so 105 W if you weigh 70 kg. Too easy or too hard? Use the + and − buttons.",
 }, [
   { name: "Hello, bike", rides: [

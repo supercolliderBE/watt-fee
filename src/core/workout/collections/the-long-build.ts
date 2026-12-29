@@ -12,6 +12,7 @@ export const THE_LONG_BUILD = collection({
   id: "the-long-build",
   name: "The Long Build",
   level: "advanced",
+  trophy: { name: "the Golden Boat That Probably Floats", shape: "ship" },
   about: "Twelve weeks for a much stronger engine. First you build the hull with long, firm efforts, then you go to sea at your FTP, and in the last month you ride through the storm above it. Every fourth week is light. Two hard rides, an easy one and a long one a week: this asks a lot, so sleep and eat well, and skip a ride when you are ill or very tired. Did Raise the Roof feel good? Then you are ready.",
 }, [
   { name: "Lay the keel", rides: [

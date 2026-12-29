@@ -30,7 +30,7 @@ interface Actions {
 type Tab = "Collections" | "My programs";
 
 /** Lets the rider choose training from a collection, or add, choose and stop their own programs. Returns functions that open it, and show the result of an FTP test. */
-export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections: TrainingCollection[], routeName: string, actions: Actions): { open(): void; showResult(test: Workout, result: FtpResult): void } {
+export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections: TrainingCollection[], routeName: string, actions: Actions): { open(): void; showResult(test: Workout, result: FtpResult, chosen: () => void): void } {
   const body = addPart(panel, "");
   const add = (parent: HTMLElement, tag: string, text = "", className = "") => {
     const part = addPart(parent, className, tag);
@@ -252,9 +252,13 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections:
       else if (current) showWorkout(current);
       else showCollections();
     },
-    showResult: (test, result) => {
+    showResult: (test, result, chosen) => {
       const found = findRide(collections, test.id);
-      const goOn = (message = "") => (found ? showCollection(found.collection, message) : showCollections(message));
+      const goOn = (message = "") => {
+        if (found) showCollection(found.collection, message);
+        else showCollections(message);
+        chosen();
+      };
       showFtpResult(body, result, actions.ftpW(), () => {
         try {
           actions.saveFtp(result.ftpW);

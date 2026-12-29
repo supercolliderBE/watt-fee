@@ -7,6 +7,7 @@ export const POP_THE_CORK = collection({
   id: "pop-the-cork",
   name: "Pop the Cork",
   level: "advanced",
+  trophy: { name: "the Golden Bottle, Slightly Shaken", shape: "bottle" },
   about: "For sprints, short steep hills and riding away from your friends. Four weeks of very short and very hard efforts. The rides are not long, but you need a good base and fresh legs. The trainer needs a few seconds to get heavy, so start to push when the time of the rest is almost over. The game never goes above 400 W, so if your FTP is higher than about 265 W, the hardest parts are lighter for you than planned.",
 }, [
   { name: "Shake the bottle", rides: [

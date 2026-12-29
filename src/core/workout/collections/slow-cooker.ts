@@ -12,6 +12,7 @@ export const SLOW_COOKER = collection({
   id: "slow-cooker",
   name: "Slow Cooker",
   level: "medium",
+  trophy: { name: "the Golden Slow Cooker", shape: "pot" },
   about: "A calm base, for the winter or before harder training. Long rides at a low heat, and never above 80 % of your FTP. It is medium because of the time, not because of the effort: 60 to 90 minutes a ride. Put on some music or a film.",
 }, [
   { name: "Chop the vegetables", rides: [

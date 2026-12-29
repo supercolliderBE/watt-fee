@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+/// <reference types="vite/client" />
 import { BluetoothTrainer } from "../adapters/devices/bluetooth-trainer.ts";
 import { HeartRateMonitor } from "../adapters/devices/heart-rate-monitor.ts";
 import { SimulatedTrainer } from "../adapters/devices/simulated-trainer.ts";
@@ -21,6 +22,7 @@ import { RecentAverage } from "../core/recent-average.ts";
 import { DEFAULT_HILL_FEEL, HillControl } from "../core/ride/hill-control.ts";
 import { DEFAULT_ROAD_FEEL, RoadFeel } from "../core/ride/road-feel.ts";
 import { sprintPower } from "../core/ride/posture.ts";
+import { juryScore, type Occasion, prizeFor, type Trophy } from "../core/ride/prize.ts";
 import { RideRecorder, summaryOf } from "../core/ride/ride-recorder.ts";
 import { birdsAwake } from "../core/ride/day.ts";
 import { DEFAULT_VOLUME, rideSounds } from "../core/ride/ride-sounds.ts";
@@ -28,9 +30,10 @@ import { Ride } from "../core/ride/ride.ts";
 import { TargetControl } from "../core/ride/target-control.ts";
 import { toDegrees } from "../core/route/location.ts";
 import type { Route } from "../core/route/route.ts";
+import { shareOf } from "../core/route/surface.ts";
 import { RouteProblem, routeFromTrack } from "../core/route/track.ts";
 import type { Sensor, Trainer } from "../core/trainer.ts";
-import { findRide, findWorkout, ridesOf } from "../core/workout/collection.ts";
+import { completes, findRide, findWorkout, ridesOf } from "../core/workout/collection.ts";
 import { TRAINING } from "../core/workout/collections/all.ts";
 import { type FtpTestResult, highestFtp, isFtpTest, watchTest } from "../core/workout/ftp-test.ts";
 import { WorkoutRun } from "../core/workout/workout-run.ts";
@@ -41,6 +44,7 @@ import { showDataMenu } from "../ui/data-menu.ts";
 import { keepScreenOn } from "../ui/keep-screen-on.ts";
 import { askProfile } from "../ui/profile-form.ts";
 import { DEVICES, showRideControls, type DeviceKind } from "../ui/ride-controls.ts";
+import { showPrize } from "../ui/prize-card.ts";
 import { showRouteMenu } from "../ui/route-menu.ts";
 import { rideFileName, showRideList } from "../ui/ride-list.ts";
 import { addPart, showRideScreen } from "../ui/ride-screen.ts";
@@ -55,6 +59,7 @@ import { openFolder } from "./folder.ts";
 import { dataReader, findRider } from "./find-rider.ts";
 import { World } from "../world/generate.ts";
 import { Ground } from "../world/ground.ts";
+import { treatsOf } from "../world/roadside.ts";
 
 const STEADY_PERCENT = 1; // like an almost flat road, so that gears can set any power
 const LONGEST_FRAME_S = 1; // while the page is hidden nothing is drawn, and the ride waits
@@ -63,6 +68,8 @@ const SAVE_RIDE_EVERY_MS = 10_000; // a crash loses no more than this
 const SHARE_RIDE_EVERY_MS = 30_000;
 const SHARE_AFTER_MS = 1000; // so that moving a slider is one change
 const SHORTEST_RIDE_S = 10;
+const PRIZE_MS: Record<Occasion, number> = { route: 12_000, ride: 12_000, test: 12_000, week: 14_000, collection: 18_000 };
+const SPECIAL_SURFACE = 0.15; // so much of a road has to be cobbles or gravel to be known for it
 
 const riders = new Riders(localStorage, sessionStorage);
 /** Riding also works if the browser does not allow saving. */
@@ -382,15 +389,43 @@ const startProgram = (workout: Workout, ftpW: number | undefined) => {
     store.saveWorkoutId(workout.id);
   });
 };
-/** Marks the program as done if it is a ride of a collection. Returns something to tell the rider about it. */
-const tick = ({ id }: Workout): string => {
-  const found = findRide(TRAINING, id);
-  if (!found) return "";
+let partyToTry = (["route", "ride", "test", "week", "collection"] as const).find((kind) => kind === new URLSearchParams(location.search).get("party"));
+interface Feat {
+  occasion: Occasion;
+  name: string;
+  trophy?: Trophy | undefined;
+  /** Whether it was an FTP test, which has a jury. */
+  isTest?: boolean;
+}
+/** Snacks fall from the sky, and there is a daft prize. */
+const party = ({ occasion, name, trophy, isTest }: Feat) => {
+  if (recorder.samples.length === 0) return;
+  const snacks = treatsOf(countryOf(route));
+  const score = isTest ? juryScore(Math.random) : undefined;
+  const special = (["cobbles", "gravel"] as const).find((kind) => shareOf(ride.surfaces, kind, ride.road.lengthM) > SPECIAL_SURFACE);
+  const prize = prizeFor({ occasion, name, summary: summaryOf(recorder.samples), surface: special ?? "tarmac", snacks, trophy, score }, Math.random);
+  if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) view.celebrate({ occasion, snacks, trophy: trophy?.shape, score });
+  player.cheer(PRIZE_MS[occasion] / 1000);
+  showPrize(document.body, prize, PRIZE_MS[occasion], () => {
+    view.stopParty();
+    player.stopCheering();
+  });
+};
+/** Marks the program as done if it is a ride of a collection. Returns something to tell the rider about it, and what to celebrate. */
+const tick = (workout: Workout): { text: string; feat: Feat } => {
+  const isTest = isFtpTest(workout);
+  const found = findRide(TRAINING, workout.id);
+  if (!found) return { text: "", feat: { occasion: isTest ? "test" : "ride", name: workout.name, isTest } };
+  const completed = completes(found, store.loadDone());
+  const feat: Feat = {
+    isTest, ...completed, ...(isTest && completed.occasion === "ride" && { occasion: "test" }), ...(completed.occasion === "collection" && { trophy: found.collection.trophy }),
+  };
   trySaving(() => store.saveDone([found.ride.id], true));
   const rides = ridesOf(found.collection);
   const done = store.loadDone();
   const count = rides.filter((ride) => done.has(ride.id)).length;
-  return count === rides.length ? ` You have done all ${count} rides of ${found.collection.name}!` : ` ${count} of ${rides.length} rides of ${found.collection.name} done.`;
+  const text = count === rides.length ? ` You have done all ${count} rides of ${found.collection.name}!` : ` ${count} of ${rides.length} rides of ${found.collection.name} done.`;
+  return { text, feat };
 };
 /** Makes the trainer easy, and shows what the test found. */
 const endTest = () => {
@@ -407,8 +442,9 @@ const endTest = () => {
     const why = !hasStarted ? "The test stopped in the warm-up" : highestFtp(run.workout) ? "There was no whole minute with measured power" : "The 20 minutes were not complete, or your power was not measured";
     return controls.setMessage(`${why}, so there is no result. Your FTP is not changed. ${easy}`);
   }
-  controls.setMessage(easy + tick(run.workout));
-  workoutMenu.showResult(run.workout, { ...result, what, isAtLeast: run.isDone && highestFtp(run.workout) !== undefined, isPretend: pretend.state === "connected" });
+  const { text, feat } = tick(run.workout);
+  controls.setMessage(easy + text);
+  workoutMenu.showResult(run.workout, { ...result, what, isAtLeast: run.isDone && highestFtp(run.workout) !== undefined, isPretend: pretend.state === "connected" }, () => party(feat));
   controls.show("workouts");
 };
 const workouts = store.loadWorkouts();
@@ -494,7 +530,7 @@ const showRides = showRideList(controls.rideMenu, {
   },
 });
 /** Tells the rider that it is done, and shows the ride with the button for its file. */
-const celebrate = async (message: string) => {
+const tellDone = async (message: string) => {
   await keepRide(true);
   controls.setMessage(couldNotSave ? `${message} Your ride cannot be kept in this browser, so save its file now.` : `${message} Your ride is saved.`);
   if (recorder.samples.length < SHORTEST_RIDE_S) return;
@@ -575,8 +611,14 @@ const frame = (now: number) => {
       void keepRide();
     }
   }
+  // Only with `npm run dev`, to look at a party without riding for it: /ride.html?party=collection
+  if (import.meta.env.DEV && partyToTry && recorder.samples.length === SHORTEST_RIDE_S) {
+    party({ occasion: partyToTry, name: partyToTry === "route" ? route.name : "Test party", isTest: partyToTry === "test", trophy: partyToTry === "collection" ? TRAINING[Math.floor(Math.random() * TRAINING.length)]!.trophy : undefined });
+    partyToTry = undefined;
+  }
   if (ride.isFinished && !wasFinished) {
-    void celebrate(rider.position.isBack ? "You are back at the start. Well done!" : "You made it to the finish. Well done!");
+    party({ occasion: "route", name: route.name });
+    void tellDone(rider.position.isBack ? "You are back at the start. Well done!" : "You made it to the finish. Well done!");
   }
   wasFinished = ride.isFinished; // a program that starts after the finish goes on from there
   if (program && !ride.isPaused && !hills.isReleased) {
@@ -585,9 +627,10 @@ const frame = (now: number) => {
     run.advance(elapsedS, { powerW: rider.powerW, cadenceRpm: cadence.get(time) ?? rider.cadenceRpm });
     program.test?.add(elapsedS, estimatedW === undefined ? rider.powerW : undefined);
     if (run.isDone && !program.test) {
-      const progress = tick(run.workout);
+      const { text, feat } = tick(run.workout);
       stopProgram();
-      void celebrate(`Training program finished. Well done!${progress} The hills are back, and if you ride on, that is added to your ride.`);
+      party(feat);
+      void tellDone(`Training program finished. Well done!${text} The hills are back, and if you ride on, that is added to your ride.`);
     }
   }
   if (program?.test?.isOver) endTest();

@@ -10,6 +10,7 @@ export const RAISE_THE_ROOF = collection({
   id: "raise-the-roof",
   name: "Raise the Roof",
   level: "medium",
+  trophy: { name: "the Golden House With a Loose Roof", shape: "house" },
   about: "For a higher FTP. Two or three rides a week are work, and the others are easy, because you get stronger while you recover. The efforts get longer first, and harder after that. Week 4 is light on purpose. Leave a day of rest between hard rides if you can.",
 }, [
   { name: "Lay the bricks", rides: [

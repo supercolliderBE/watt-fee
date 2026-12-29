@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  BoxGeometry, CapsuleGeometry, CatmullRomCurve3, ConeGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, LatheGeometry, Mesh, MeshLambertMaterial, Shape,
+  BoxGeometry, CapsuleGeometry, CatmullRomCurve3, ConeGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, LatheGeometry, Mesh, MeshLambertMaterial, MeshPhongMaterial, Shape,
   SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3, type BufferGeometry,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -20,7 +20,7 @@ function paint(color: number): MeshLambertMaterial {
   return made;
 }
 
-function put(group: Group, shape: BufferGeometry, color: number | MeshLambertMaterial, at: Spot = [0, 0, 0], turn: Spot = [0, 0, 0]): Mesh {
+export function put(group: Group, shape: BufferGeometry, color: number | MeshLambertMaterial | MeshPhongMaterial, at: Spot = [0, 0, 0], turn: Spot = [0, 0, 0]): Mesh {
   const mesh = new Mesh(shape, typeof color === "number" ? paint(color) : color);
   mesh.position.set(...at);
   mesh.rotation.set(...turn);
@@ -28,13 +28,13 @@ function put(group: Group, shape: BufferGeometry, color: number | MeshLambertMat
   return mesh;
 }
 
-const ball = (radius: number) => new SphereGeometry(radius, 20, 14);
+export const ball = (radius: number) => new SphereGeometry(radius, 20, 14);
 /** A round form, given as pairs of radius and height from the bottom up. */
-const round = (...corners: [radius: number, height: number][]) => new LatheGeometry(corners.map(([x, y]) => new Vector2(x, y)), 32);
-const tube = (points: Spot[], radius: number) => new TubeGeometry(new CatmullRomCurve3(points.map((p) => new Vector3(...p))), 64, radius, 14);
+export const round = (...corners: [radius: number, height: number][]) => new LatheGeometry(corners.map(([x, y]) => new Vector2(x, y)), 32);
+export const tube = (points: Spot[], radius: number) => new TubeGeometry(new CatmullRomCurve3(points.map((p) => new Vector3(...p))), 64, radius, 14);
 
 /** Two eyes that do not quite look the same way. */
-function eyes(group: Group, y: number, z: number, size = 0.075, middle = 0): void {
+export function eyes(group: Group, y: number, z: number, size = 0.075, middle = 0): void {
   for (const side of [-1, 1]) {
     const x = middle + side * size * 1.15;
     put(group, ball(size), 0xffffff, [x, y, z]);
@@ -367,9 +367,15 @@ const MODELS: Record<TreatKind, (group: Group) => void> = {
   },
 };
 
-export function treatModel(kind: TreatKind, sizeM: number): Group {
+export const treatModel = (kind: TreatKind, sizeM: number): Group => modelOf(MODELS[kind], sizeM);
+
+/** The form of a snack, to make something else of it. */
+export const treatParts = (kind: TreatKind): ((group: Group) => void) => MODELS[kind];
+
+/** Makes a model of what `build` puts together, about 1 high. */
+export function modelOf(build: (group: Group) => void, sizeM: number): Group {
   const parts = new Group();
-  MODELS[kind](parts);
+  build(parts);
   parts.updateMatrixWorld(true);
   // All parts of one colour become one, which is much quicker to draw.
   const shapes = new Map<MeshLambertMaterial, BufferGeometry[]>();

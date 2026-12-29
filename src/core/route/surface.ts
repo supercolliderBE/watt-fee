@@ -26,6 +26,15 @@ export function surfaceAt(surfaces: SurfaceList, distanceM: number): Surface {
   return found;
 }
 
+/** How much of a road is made of this, from 0 to 1. */
+export function shareOf(surfaces: SurfaceList, surface: Surface, lengthM: number): number {
+  let metres = 0;
+  surfaces.forEach(([fromM, kind], i) => {
+    if (kind === surface) metres += Math.min(lengthM, surfaces[i + 1]?.[0] ?? lengthM) - fromM;
+  });
+  return metres / lengthM;
+}
+
 /** Finds out what a road is made of, from the ways of a map. For each place it looks at the nearest way that goes in the same direction. */
 export function surfacesAlong(
   road: readonly { east: number; north: number; heading: number; distanceM: number }[], ways: readonly { surface: Surface; line: readonly { east: number; north: number }[] }[],

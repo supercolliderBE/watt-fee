@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Trophy } from "../ride/prize.ts";
 import { FTP_TESTS } from "./ftp-test.ts";
 import { durationOf, type Workout, type WorkoutStep } from "./workout.ts";
 
@@ -20,6 +21,8 @@ export interface TrainingCollection {
   id: string;
   name: string;
   level: Level;
+  /** For who does all of it. */
+  trophy: Trophy;
   about: string;
   weeks: { name: string; rides: TrainingRide[] }[];
 }
@@ -65,6 +68,14 @@ export function collection(facts: Omit<TrainingCollection, "weeks">, weeks: { na
 }
 
 export const ridesOf = ({ weeks }: TrainingCollection): TrainingRide[] => weeks.flatMap(({ rides }) => rides);
+
+/** What a rider completes with a ride that they had not done before: only the ride, the last one of its week, or the last one of all. `done` is from before. */
+export function completes({ collection: of, ride }: { collection: TrainingCollection; ride: TrainingRide }, done: ReadonlySet<string>): { occasion: "ride" | "week" | "collection"; name: string } {
+  const week = of.weeks.find(({ rides }) => rides.includes(ride))!;
+  const isLastOf = (rides: TrainingRide[]) => !done.has(ride.id) && rides.every(({ id }) => id === ride.id || done.has(id));
+  if (isLastOf(ridesOf(of))) return { occasion: "collection", name: of.name };
+  return isLastOf(week.rides) ? { occasion: "week", name: week.name } : { occasion: "ride", name: ride.name };
+}
 
 /** The ride to do next. Undefined when all are done. */
 export const nextRide = (of: TrainingCollection, done: ReadonlySet<string>): TrainingRide | undefined => ridesOf(of).find(({ id }) => !done.has(id));

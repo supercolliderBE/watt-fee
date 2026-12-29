@@ -10,6 +10,7 @@ export const MOUNTAIN_LEGS = collection({
   id: "mountain-legs",
   name: "Mountain Legs",
   level: "medium",
+  trophy: { name: "the Golden Mountain With Legs", shape: "mountain" },
   about: "For long climbs. You learn to hold a steady power for a long time, also with slow and heavy pedalling, and to cope with steep parts. Do your knees hurt when you pedal slowly? Then take a lighter gear and pedal faster. It goes well with the climbs in Giants of the Alps.",
 }, [
   { name: "Foothills", rides: [
