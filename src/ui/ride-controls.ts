@@ -74,7 +74,7 @@ export function showRideControls(
     <p id="message" class="card" role="alert"></p>
     <div id="devices" class="card" hidden>
       <div class="heading"><button id="back">‹ Back</button><b>Sensors</b></div>
-      <p id="no-bluetooth"><b>This browser cannot connect to sensors.</b> Safari and Firefox do not let web pages use Bluetooth. Open this page in Chrome or Edge on a computer to ride with your trainer, or get the Mac app from the <a href="./#mac">start page</a>. Everything else works here too.</p>
+      <p id="no-bluetooth"><b>This browser cannot connect to sensors.</b> Safari and Firefox do not let web pages use Bluetooth. Open this page in Chrome or Edge on a computer to ride with your trainer, or get the app for Mac or Windows from the <a href="./#app">start page</a>. Everything else works here too.</p>
       <div class="stack">
         ${KINDS.map((kind) => `
         <button id="connect-${kind}">Connect ${DEVICES[kind]}</button>

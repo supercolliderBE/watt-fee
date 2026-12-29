@@ -55,7 +55,9 @@ body { margin: 0; }
 .start footer { padding-top: 4rem; padding-bottom: 3rem; color: var(--soft); font-size: 0.85rem; }
 .start footer p { margin-top: 0.8rem; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-#mac .limits { margin-top: 1rem; }
-#mac h3 { margin: 2rem 0 0.4rem; }
-#mac ol { max-width: 44rem; margin: 1rem 0; }
-#mac li { margin-bottom: 0.4rem; }
+#app .limits { margin-top: 1rem; }
+#app h3 { margin: 2.4rem 0 0; font-size: 1.35rem; }
+#app h4 { margin: 1.6rem 0 0.4rem; font-size: 1.1rem; }
+#app .go { margin-top: 1rem; }
+#app ol { max-width: 44rem; margin: 1rem 0; }
+#app li { margin-bottom: 0.4rem; }

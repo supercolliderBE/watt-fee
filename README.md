@@ -60,7 +60,7 @@ Every ride is recorded once per second, the same as the most detailed setting of
 
 ## Desktop app
 
-`npm run app` makes the game into an app for this computer, in the folder `app/`. It needs no Chrome. Run `node tools/get-maps.ts` first to put the maps of all routes in the app (about 700 MB to download, 350 MB on disk), and again after adding routes; without them, the app loads maps from the internet. It is new, and not yet tested with a real trainer. The app keeps riders and rides in the folder `watt-fee` in your Documents. Choose the same folder in Chrome or Edge, under Profiles, and both show the same. A ready-made app for Macs with an Apple chip is under Releases.
+`npm run app` makes the game into an app for this computer, in the folder `app/`. It needs no Chrome. Run `node tools/get-maps.ts` first to put the maps of all routes in the app (about 700 MB to download, 350 MB on disk), and again after adding routes; without them, the app loads maps from the internet. It is new, and not yet tested with a real trainer. The app keeps riders and rides in the folder `watt-fee` in your Documents. Choose the same folder in Chrome or Edge, under Profiles, and both show the same. `npm run app -- win32 x64` makes the one for Windows, also on a Mac. Ready-made apps for Macs with an Apple chip and for Windows (a test version) are under Releases.
 
 ## Road surfaces
 

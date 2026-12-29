@@ -30,7 +30,9 @@ The game needs the browser to pass on Bluetooth. Chrome, Edge and Opera do; Fire
   - [x] A download for Macs with an Apple chip, with an explanation on the start page
   - [x] A folder that the app and Chrome or Edge share, so that both show the same
   - [ ] Check the shared folder in the real Chrome, with the window to choose a folder
-  - [ ] The app for Windows and for Intel Macs
+  - [x] The app for Windows, as a test version
+  - [ ] Check the Windows app with a real trainer: needs somebody with a Windows PC
+  - [ ] The app for Linux, and for Intel Macs
   - [ ] Decide on a paid Apple developer account (about $99 a year), so that Macs do not warn
 - [ ] An app for iPad and iPhone, after the desktop app. It needs a paid Apple developer account
 
