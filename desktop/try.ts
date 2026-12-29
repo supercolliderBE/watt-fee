@@ -22,6 +22,7 @@ async function until<T>(what: string, ask: () => Promise<T | undefined | false>)
 }
 
 const errors: string[] = [];
+const loaded: { url: string; status: number }[] = [];
 try {
   const address = await until("the window opens", async () => ((await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()) as { url: string; webSocketDebuggerUrl: string }[]).find(({ url }) => url.startsWith("watt-fee:"))?.webSocketDebuggerUrl);
   const socket = new WebSocket(address);
@@ -31,11 +32,13 @@ try {
     const { id, method, params, result } = JSON.parse(String(data));
     waiting.get(id)?.(result);
     if (method === "Runtime.exceptionThrown") errors.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
+    if (method === "Network.responseReceived") loaded.push(params.response);
   };
   let last = 0;
   const send = (method: string, params = {}) => new Promise<any>((done) => { waiting.set(++last, done); socket.send(JSON.stringify({ id: last, method, params })); });
   const run = async (expression: string) => (await send("Runtime.evaluate", { expression, awaitPromise: true, userGesture: true })).result?.value;
   await send("Runtime.enable");
+  await send("Network.enable");
 
   await until("the page is there", () => run("document.body.innerText.length > 20"));
   console.log("Bluetooth in this app:", await run("'bluetooth' in navigator"));
@@ -49,7 +52,10 @@ try {
   await wait(8000);
   console.log("Riding:", await top());
   writeFileSync(picture, Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64"));
-  console.log("Maps inside the app:", await run("performance.getEntriesByType('resource').filter(({ name }) => name.includes('/maps/')).length"), "files used");
+  const maps = loaded.filter(({ url, status }) => url.includes("/maps/") && status === 200).length;
+  const online = loaded.filter(({ url }) => url.startsWith("https:")).map(({ url }) => url);
+  console.log(`Maps from inside the app: ${maps}, files from the internet: ${online.length}`);
+  if (maps === 0 || online.length > 0) throw new Error(`The maps in the app were not used. ${online.slice(0, 5).join(" ")}`);
 
   const { place, files } = JSON.parse(await until("the folder in Documents is filled", () => run("wattFeeFolder.list('riders').then((files) => files.length > 0 && JSON.stringify({ place: wattFeeFolder.place, files: files.length }))")));
   console.log(`${files} in ${place}`);
