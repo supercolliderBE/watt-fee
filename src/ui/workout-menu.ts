@@ -268,7 +268,7 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections:
       add(buttons, "button", "Choose another route for it").addEventListener("click", () => start(actions.chooseRoute));
     }
     body.append(buttons);
-    if (own.includes(workout)) add(buttons, "button", "Delete this program").addEventListener("click", () => showDelete(workout));
+    if (own.includes(workout)) add(buttons, "button", "Delete this program", "delete").addEventListener("click", () => showDelete(workout));
     if (found) add(buttons, "button", `Back to ${found.collection.name}`).addEventListener("click", () => showCollection(found.collection));
     else if (own.includes(workout)) add(buttons, "button", "All programs").addEventListener("click", () => showOwn());
     else add(buttons, "button", "All collections").addEventListener("click", () => showCollections());
@@ -279,7 +279,7 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections:
     body.replaceChildren();
     add(body, "p", `Delete “${workout.name}”? This cannot be undone, but you can add the file again.`);
     const buttons = add(body, "div", "", "stack");
-    add(buttons, "button", "Yes, delete it").addEventListener("click", () => {
+    add(buttons, "button", "Yes, delete it", "delete").addEventListener("click", () => {
       try {
         actions.remove(workout);
         own.splice(own.indexOf(workout), 1);

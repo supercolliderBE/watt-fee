@@ -69,7 +69,7 @@ export function showRideList(parent: HTMLElement, actions: Actions): (id?: strin
       actions.save(ride);
       message.textContent = "Saved. The FIT file is in your downloads folder.";
     });
-    if (ride.id !== actions.currentId) add(buttons, "button", "Delete this ride").addEventListener("click", () => showDelete(ride, rides));
+    if (ride.id !== actions.currentId) add(buttons, "button", "Delete this ride", "delete").addEventListener("click", () => showDelete(ride, rides));
     add(buttons, "button", "All rides").addEventListener("click", () => void open());
     const help = add(body, "details");
     add(help, "summary", "How do I add it to Garmin or Strava?");
@@ -86,7 +86,7 @@ export function showRideList(parent: HTMLElement, actions: Actions): (id?: strin
     body.replaceChildren();
     add(body, "p", `Delete your ride on ${ride.routeName} of ${when(ride)}? This cannot be undone.`);
     const buttons = add(body, "div", "", "stack");
-    add(buttons, "button", "Yes, delete it").addEventListener("click", () => {
+    add(buttons, "button", "Yes, delete it", "delete").addEventListener("click", () => {
       actions.remove(ride).then(() => showList(rides.filter((other) => other !== ride)), (error: unknown) => showList(rides, `The ride could not be deleted: ${reasonOf(error)}`));
     });
     add(buttons, "button", "No, keep it").addEventListener("click", () => showRide(ride, rides));

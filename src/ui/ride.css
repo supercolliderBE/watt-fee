@@ -220,6 +220,9 @@ div.training { padding-left: 0.7rem; }
 /* Only for finding problems while the game is being made */
 #save-log { background: linear-gradient(180deg, #ffb35c, #f0801a); border-color: transparent; color: #2a1400; }
 button.primary { background: var(--green); border-color: transparent; color: #0b1a14; }
+/* Saving is green and deleting is red, softly: the colour says what a button is for, and does not shout */
+button.save { background: linear-gradient(180deg, rgb(62 158 116 / 75%), rgb(32 104 76 / 80%)); }
+button.delete, .rider button.delete { border-color: rgb(255 150 155 / 30%); background: linear-gradient(180deg, rgb(168 74 84 / 75%), rgb(116 44 56 / 80%)); color: var(--text); }
 .stack { display: grid; gap: 0.5rem; margin-top: 0.8rem; }
 .device { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; color: var(--soft); }
 .device::before { content: ""; flex: none; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--accent); }

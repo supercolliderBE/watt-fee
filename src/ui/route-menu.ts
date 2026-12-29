@@ -159,7 +159,7 @@ export function showRouteMenu(panel: HTMLElement, builtIn: RouteSummary[], stand
     body.replaceChildren();
     describeRoute(add(body, "div", "", "choice"), route, noteOn(route));
     const buttons = addRideButton(route);
-    add(buttons, "button", "Delete this route").addEventListener("click", () => showDelete(route));
+    add(buttons, "button", "Delete this route", "delete").addEventListener("click", () => showDelete(route));
     add(buttons, "button", "All routes").addEventListener("click", () => showOwn());
   };
 
@@ -169,7 +169,7 @@ export function showRouteMenu(panel: HTMLElement, builtIn: RouteSummary[], stand
     add(body, "p", `Delete “${route.name}”? This cannot be undone, but you can import the ride again.`);
     if (isCurrent) add(body, "p", `You are on this route now. ${actions.isBusy() ? "Your ride ends, you will have to connect your sensors again, and the" : "The"} game goes to ${standard.name}.`);
     const buttons = add(body, "div", "", "stack");
-    add(buttons, "button", "Yes, delete it").addEventListener("click", () => {
+    add(buttons, "button", "Yes, delete it", "delete").addEventListener("click", () => {
       actions.remove(route).then(() => {
         if (isCurrent) return actions.ride(standard);
         own.splice(own.indexOf(route), 1);
@@ -202,7 +202,7 @@ export function showRouteMenu(panel: HTMLElement, builtIn: RouteSummary[], stand
       }, (error: unknown) => (problem.textContent = `The route could not be saved: ${reasonOf(error)}`));
     };
     add(buttons, "button", "Save and ride", "primary").addEventListener("click", () => save(actions.ride));
-    add(buttons, "button", "Save for later").addEventListener("click", () => save(() => showOwn()));
+    add(buttons, "button", "Save for later", "save").addEventListener("click", () => save(() => showOwn()));
     add(buttons, "button", "Cancel").addEventListener("click", () => showOwn());
   };
 

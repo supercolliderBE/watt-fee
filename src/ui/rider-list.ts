@@ -25,7 +25,7 @@ export function askRider(root: HTMLElement, riders: readonly Rider[], isShared: 
         addPart(choose, "", "b").textContent = nameOf(rider);
         // Not everybody wants others to see their weight, so it is only there to tell riders with the same name apart.
         if (riders.some((other) => other !== rider && nameOf(other) === nameOf(rider))) addPart(choose, "", "span").textContent = `${rider.riderKg} kg`;
-        addButton(row, "Remove", () => showRemove(rider)).setAttribute("aria-label", `Remove ${nameOf(rider)}`);
+        addButton(row, "Remove", () => showRemove(rider), "delete").setAttribute("aria-label", `Remove ${nameOf(rider)}`);
       }
       const [twin, other] = riders.flatMap((rider) => {
         const same = rider.name && riders.find((one) => one !== rider && one.name?.toLowerCase() === rider.name?.toLowerCase());
@@ -48,7 +48,7 @@ export function askRider(root: HTMLElement, riders: readonly Rider[], isShared: 
           if (riders.length > 0) showList();
           else resolve(undefined);
         }, (error: unknown) => (problem.textContent = `This did not work: ${reasonOf(error)}`));
-      });
+      }, "delete");
       addButton(page, "No, go back", showList).focus();
     };
     const showCombine = (into: Rider, from: Rider) => {
