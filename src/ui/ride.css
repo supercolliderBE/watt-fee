@@ -121,7 +121,8 @@ body {
 /* The buttons */
 .controls { position: fixed; top: var(--gap); right: var(--gap); width: max(var(--buttons), min(19rem, 100vw - 2 * var(--gap))); font-size: 0.95rem; }
 .controls p { margin: 0.7rem 0 0; }
-.big { display: grid; grid-template-columns: 1fr 1fr 1fr 0.62fr; gap: calc(var(--buttons) / 38); width: var(--buttons); margin-left: auto; }
+/* The first two get more room, for their longest words: Continue and Program on */
+.big { display: grid; grid-template-columns: 1.14fr 1.14fr 0.9fr 0.62fr; gap: calc(var(--buttons) / 38); width: var(--buttons); margin-left: auto; }
 button {
   padding: 0.5rem 0.8rem; border: 1px solid var(--line); border-radius: 0.6rem;
   background: var(--button); box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%), 0 2px 5px rgb(0 0 0 / 35%); color: var(--text); font: inherit; font-weight: 600; cursor: pointer;
@@ -130,7 +131,7 @@ button:hover:enabled { filter: brightness(1.2); }
 button:active:enabled { transform: translateY(1px); box-shadow: inset 0 2px 5px rgb(0 0 0 / 40%); }
 button:focus-visible, input:focus-visible { outline: 3px solid var(--cadence); outline-offset: 2px; }
 button:disabled { opacity: 0.45; cursor: default; }
-.big button { min-height: calc(var(--buttons) / 5.6); padding: 0; font-size: calc(var(--buttons) / 16.5); border-radius: calc(var(--buttons) / 21); }
+.big button { min-height: calc(var(--buttons) / 5.6); padding: 0 calc(var(--buttons) / 60); font-size: calc(var(--buttons) / 20); line-height: 1.15; border-radius: calc(var(--buttons) / 21); }
 #adjust { display: grid; place-items: center; }
 #adjust svg { width: 48%; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 .big button { box-shadow: var(--raised); }
