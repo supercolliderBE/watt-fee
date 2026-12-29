@@ -111,8 +111,8 @@ export function showRideControls(
       <nav>
         ${(Object.keys(SECTIONS) as Section[]).map((name) => `<button id="open-${name}">${SECTIONS[name]}${name === "workouts" ? `<span id="next-ride"></span>` : ""}</button>`).join("")}
         <button id="save-log">Save the log</button>
-        <button id="close-menus">‹ Back to the ride</button>
       </nav>
+      <button id="close-menus" aria-label="Close the menu" title="Close the menu">×</button>
       <div class="sections">
         <div id="routes"><h2>${SECTIONS.routes}</h2></div>
         <div id="workouts"><h2>${SECTIONS.workouts}</h2></div>
@@ -150,7 +150,7 @@ export function showRideControls(
     find(".me span").textContent = `${rider.riderKg} kg · bike ${rider.bikeKg} kg · FTP ${rider.ftpW ? `${rider.ftpW} W` : "not set"}`;
   };
   let section: Section = "routes";
-  /** Shows the ride settings, the sensors or a part of the menu, or only the ride. */
+  /** Shows a part of the menu, and leaves the small panel as it is. Or closes the menu, and shows the ride settings, the sensors or nothing in the small panel. */
   const show = (open: "settings" | "devices" | Section | undefined) => {
     const isMenu = open !== undefined && open !== "settings" && open !== "devices";
     if (isMenu) section = open;
@@ -159,9 +159,10 @@ export function showRideControls(
       button(`#open-${name}`).setAttribute("aria-current", String(name === section));
     }
     menus.hidden = !isMenu;
+    menu.setAttribute("aria-expanded", String(isMenu));
+    if (isMenu) return;
     settings.hidden = open !== "settings";
     deviceMenu.hidden = open !== "devices";
-    menu.setAttribute("aria-expanded", String(isMenu));
     adjust.setAttribute("aria-expanded", String(open === "settings" || open === "devices"));
   };
   const openSection = (name: Section) => {
@@ -176,16 +177,22 @@ export function showRideControls(
     find(".sections").scrollTop = 0;
     button(`#open-${name}`).focus();
   };
-  /** Before a ride, the way to connect or try the game stays in sight. */
+  const smallPanel = () => (!settings.hidden ? "settings" : !deviceMenu.hidden ? "devices" : undefined);
   const closeMenus = () => {
-    show(hadStarted ? undefined : "settings");
+    show(smallPanel());
     menu.focus();
   };
   show("settings");
   menu.addEventListener("click", () => (menus.hidden ? openSection(section) : closeMenus()));
   button("#close-menus").addEventListener("click", closeMenus);
   for (const name of Object.keys(SECTIONS) as Section[]) button(`#open-${name}`).addEventListener("click", () => openSection(name));
-  adjust.addEventListener("click", () => show(settings.hidden && deviceMenu.hidden ? "settings" : undefined));
+  adjust.addEventListener("click", () => {
+    const wasOpen = !menus.hidden;
+    // The same width as in ride.css: in a narrow window the menu lies over the small panel.
+    if (wasOpen && window.matchMedia("(max-width: 1180px)").matches) return show("settings");
+    show(smallPanel() ? undefined : "settings");
+    if (wasOpen) show(section);
+  });
   openDevices.addEventListener("click", () => {
     show("devices");
     button("#back").focus();

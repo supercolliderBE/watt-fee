@@ -300,22 +300,46 @@ label.choice { gap: 0.3rem; }
 #answers .questions details { margin-top: 0.45rem; padding: 0.6rem 0.9rem; border: 1px solid var(--line); border-radius: 0.8rem; background: rgb(255 255 255 / 6%); }
 #answers .questions summary { font-weight: 600; }
 
-/* The menu: a sheet of glass between the numbers and the road ahead, so that nothing of the ride is cut off */
-#menus {
-  top: calc(var(--gap) * 2 + var(--buttons) / 5.6); right: var(--gap); bottom: calc(16.5 * var(--u)); left: calc(34 * var(--u) + 2 * var(--gap)); z-index: 3;
-  display: grid; grid-template-columns: max-content minmax(0, 1fr); overflow: hidden;
-  background: linear-gradient(165deg, rgb(44 62 92 / 72%), rgb(18 27 44 / 76%) 45%, rgb(11 17 29 / 82%)); backdrop-filter: blur(18px) saturate(1.25); font-size: 1rem; animation: menus-in 0.18s ease-out;
+/* An arrow of our own, as far from the edge as the text: that of the browser sticks to it */
+select {
+  appearance: none; padding-right: 2.2rem !important; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23f5f7fa' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E") !important;
+  background-position: right 0.85rem center !important; background-repeat: no-repeat !important; background-size: 0.75rem !important;
 }
-@keyframes menus-in { from { opacity: 0; transform: translateY(0.6rem); } }
+
+/* The menu: a sheet of glass in the middle, with the rider's numbers on its left, the small panel on its right and the road ahead below */
+#menus {
+  --side: calc(max(34 * var(--u), 19rem) + 2 * var(--gap));
+  top: calc(7.25 * var(--u) + var(--gap) + 0.6rem); bottom: calc(13 * var(--u) + var(--gap)); left: 50%; z-index: 3; width: min(100vw - 2 * var(--side), 74rem);
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); overflow: hidden; translate: -50%;
+  background: linear-gradient(165deg, rgb(44 62 92 / 72%), rgb(18 27 44 / 76%) 45%, rgb(11 17 29 / 82%)); backdrop-filter: blur(18px) saturate(1.25); font-size: 1rem;
+}
+/* Panels fade in and out, and the world steps back while the menu is open */
+#menus, #settings, #devices { transition: opacity 0.28s ease, transform 0.28s ease, display 0.28s allow-discrete; }
+#menus[hidden], #settings[hidden], #devices[hidden] { opacity: 0; transform: translateY(0.7rem) scale(0.985); }
+@starting-style { #menus, #settings, #devices { opacity: 0; transform: translateY(0.7rem) scale(0.985); } }
+/* One of the two small panels takes the place of the other at once */
+#devices[hidden]:has(~ #settings:not([hidden])), #devices:not([hidden]) ~ #settings { transition: none; }
+canvas { transition: filter 0.35s ease; }
+body:has(#menus:not([hidden])) canvas { filter: brightness(0.68) saturate(0.85); }
+.sections > div { animation: section-in 0.22s ease; }
+@keyframes section-in { from { opacity: 0; } }
 #menus nav { display: flex; flex-direction: column; gap: 0.35rem; padding: 1rem; border-right: 1px solid var(--line); background: rgb(0 0 0 / 14%); overflow-y: auto; }
-#menus nav button { padding: 0.65rem 0.9rem; border-color: transparent; background: none; box-shadow: none; color: var(--soft); text-align: left; }
+#menus nav button { padding: 0.65rem 0.9rem; border-color: transparent; background: none; box-shadow: none; color: var(--soft); text-align: left; transition: background 0.15s, color 0.15s; }
 #menus nav button:hover { background: rgb(255 255 255 / 8%); color: var(--text); }
 #menus nav [aria-current="true"] { background: var(--button); box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%), 0 2px 5px rgb(0 0 0 / 35%); color: var(--text); }
-#menus nav #save-log { margin-top: auto; }
-#menus nav #close-menus { border-color: var(--line); color: var(--text); }
-.sections { padding: 1.1rem 1.6rem 1.6rem; overflow-y: auto; scrollbar-color: rgb(255 255 255 / 25%) transparent; }
-.sections > div { max-width: 52rem; }
-.sections h2 { margin: 0; font-size: 1.5rem; letter-spacing: -0.02em; }
+#menus nav #save-log { margin-top: auto; background: linear-gradient(180deg, #ffb35c, #f0801a); box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%), 0 2px 5px rgb(0 0 0 / 35%); color: #2a1400; }
+#close-menus { position: absolute; top: 0.9rem; right: 1.2rem; z-index: 1; width: 2.2rem; height: 2.2rem; padding: 0; border-radius: 50%; font-size: 1.4rem; line-height: 1; }
+.big [aria-expanded="true"]:not(.primary) { border-color: rgb(255 255 255 / 45%); background: var(--button); }
+.sections { padding: 1.1rem 1.4rem 1.4rem; overflow-y: auto; scrollbar-color: rgb(255 255 255 / 25%) transparent; }
+.sections h2 { margin: 0 3rem 0 0; font-size: 1.5rem; letter-spacing: -0.02em; }
+/* Countries and collections: two beside each other, and an open one over the whole width */
+#routes > div:has(> .group) { display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: dense; gap: 0.5rem; }
+#routes > div:has(> .group) > :not(.group:not([open])) { grid-column: 1 / -1; }
+#routes > div:has(> .group) > * { margin-top: 0; }
+#routes > div:has(> .group) > .tabs { margin-top: 0.8rem; }
+#routes .group { padding: 0.6rem 0.9rem; border: 1px solid var(--line); border-radius: 0.8rem; background: rgb(255 255 255 / 6%); }
+#routes .group > summary { color: var(--text); }
 /* Things to choose go side by side, and other buttons are as wide as their text */
 .sections .stack:has(> .choice) { grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); }
 .sections .stack:not(:has(> .choice)) { display: flex; flex-wrap: wrap; }
@@ -324,12 +348,15 @@ label.choice { gap: 0.3rem; }
 .sections .upload > .primary { justify-self: start; }
 /* Messages would lie over the menu, so then they are at the bottom */
 .controls:has(#menus:not([hidden])) #message:not(:empty) { position: fixed; bottom: calc(1.2 * var(--u)); left: 50%; z-index: 4; width: max-content; max-width: 90vw; transform: translateX(-50%); }
-@media (prefers-reduced-motion: reduce) { #menus { animation: none; } }
-@media (max-width: 760px) {
-  #menus { top: calc(26 * var(--u)); left: var(--gap); grid-template: auto minmax(0, 1fr) / 1fr; }
-  #menus nav { flex-flow: row; padding: 0.6rem; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
+@media (prefers-reduced-motion: reduce) { #menus, #settings, #devices, canvas { transition: none; } .sections > div { animation: none; } }
+/* No place for three panels beside each other: the menu goes below the numbers, and over the small panel */
+@media (max-width: 1180px) {
+  #menus { top: calc(26 * var(--u)); width: calc(100vw - 2 * var(--gap)); grid-template: auto minmax(0, 1fr) / 1fr; }
+  #menus nav { flex-flow: row; padding: 0.6rem 3.6rem 0.6rem 0.6rem; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
   #menus nav button { flex: none; padding: 0.5rem 0.7rem; }
-  #menus nav #close-menus { order: -1; }
+  #menus nav #save-log { margin: 0; }
+  #close-menus { top: 0.55rem; right: 0.6rem; }
   #next-ride { display: none; }
   .sections { padding: 0.9rem; }
+  .controls:has(#menus:not([hidden])) :is(#settings, #devices) { display: none; }
 }
