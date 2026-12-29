@@ -51,6 +51,38 @@ describe("simulated trainer", () => {
     expect(latest).toMatchObject({ powerW: 0, cadenceRpm: 0 });
   });
 
+  test("what the rider chooses is what the rider does, also on a hill, and starts from what is shown", async () => {
+    await trainer.setGradient(-6); // the pretend rider does 30 W here by itself
+    vi.advanceTimersByTime(10_000);
+    expect(latest!.powerW).toBe(30);
+    trainer.changeRiderPower(10);
+    vi.advanceTimersByTime(3000);
+    expect(latest!.powerW).toBe(40);
+    await trainer.setGradient(8);
+    vi.advanceTimersByTime(10_000);
+    expect(latest!.powerW).toBe(40);
+    expect(trainer.chosen.powerW).toBe(40);
+  });
+
+  test("a held power cannot be changed, and nothing is kept for later", async () => {
+    await trainer.setTargetPower(200);
+    expect(trainer.isHolding).toBe(true);
+    for (let i = 0; i < 20; i++) trainer.changeRiderPower(10);
+    trainer.changeRiderCadence(10);
+    vi.advanceTimersByTime(10_000);
+    expect(latest).toMatchObject({ powerW: 200, cadenceRpm: 95 });
+    await trainer.release();
+    vi.advanceTimersByTime(10_000);
+    expect(latest!.powerW).toBe(150);
+  });
+
+  test("below 40 rpm the rider stops, and pushing goes on from the power of before", () => {
+    for (let i = 0; i < 10; i++) trainer.changeRiderCadence(-5);
+    expect(trainer.chosen).toEqual({ powerW: 0, cadenceRpm: 0 });
+    trainer.changeRiderPower(10);
+    expect(trainer.chosen).toEqual({ powerW: 160, cadenceRpm: 85 });
+  });
+
   test("random variation is slight", async () => {
     const varied = new SimulatedTrainer(() => 1);
     varied.onReading((r) => (latest = r));

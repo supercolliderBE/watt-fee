@@ -808,6 +808,8 @@ The route menu groups routes by the country they start in, found with borders th
 
 **Bends:** riders brake for bends by themselves (`src/core/ride/bend-speed.ts`), on the owner's request in December 2026, because at 70 km/h through a sharp bend nothing looked real. How fast a bend can be taken follows from its radius: about 50 km/h at 50 m, and 20 km/h in a hairpin. It changes the speed and not the trainer.
 
+**The pretend rider** (Try without any sensors) works harder on hills by itself, until somebody uses the arrow keys. From then on, power and cadence are exactly what was chosen, on every hill, and the screen says what that is. A training program decides the power, and the screen says that too.
+
 **View:** the camera is close behind the rider, and the sides of the picture blur gently at speed, but not the sky. The profile is a see-through band over the full width.
 
 **Sharing routes online** is what the owner wants next, with the maker's username on each route. It needs a server, so it is the first part of Milestone 6. The owner decided in December 2026: sharing is a choice, asked for each route when a rider adds a GPX file, and never automatic; the server is a small one in the EU, in the owner's name; the owner moderates, with a report button for riders; at first only the owner and a few friends use it. **No server is made or paid for until the game itself is ready.** Until then friends test the game through GitHub, and the app does not ask about sharing, because it cannot do it yet. Usernames work as in 1.1 and 1.11: a key on the rider's computer, no account.

@@ -2,7 +2,10 @@
 import type { ConnectionState, Trainer, TrainerReading } from "../../core/trainer.ts";
 
 const STEP_MS = 250; // a real trainer also reports about 4 times a second
-const RESPONSE_MS = 1000; // time to cover about two thirds of a change
+const RESPONSE_MS = 500; // time to cover about two thirds of a change
+
+const MOST_W = 800; // enough for a sprint
+const [USUAL_RPM, SLOWEST_RPM, FASTEST_RPM] = [85, 40, 130]; // slower than that, a rider stops
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
@@ -17,7 +20,10 @@ export class SimulatedTrainer implements Trainer {
 
   /** What the rider does on a flat road. */
   private riderPowerW = 150;
-  private riderCadenceRpm = 85;
+  private riderCadenceRpm = USUAL_RPM;
+  /** Once somebody chooses the power or cadence, hills do not change it any more. */
+  private isPowerChosen = false;
+  private isCadenceChosen = false;
 
   private load: { gradient: number } | { watts: number } = { gradient: 0 };
   private powerW = 0;
@@ -62,13 +68,32 @@ export class SimulatedTrainer implements Trainer {
     await this.setGradient(0);
   }
 
-  /** Makes the pretend rider push harder or easier. Has no effect while a target power is set. */
+  /** Whether a target power is set. Then the trainer decides the power, and not the rider. */
+  get isHolding(): boolean {
+    return "watts" in this.load;
+  }
+
+  /** What the rider is going to do. */
+  get chosen(): { powerW: number; cadenceRpm: number } {
+    const { powerW, cadenceRpm } = this.goal();
+    return { powerW: Math.round(powerW), cadenceRpm: Math.round(cadenceRpm) };
+  }
+
+  /** Makes the pretend rider push harder or easier than now. Has no effect while a target power is set. */
   changeRiderPower(watts: number): void {
-    this.riderPowerW = clamp(this.riderPowerW + watts, 0, 400);
+    if (this.isHolding) return;
+    if (this.riderCadenceRpm === 0 && watts > 0) this.riderCadenceRpm = USUAL_RPM;
+    // In whole tens, from what the rider does now on this hill.
+    const now = Math.round(this.goal().powerW / 10) * 10;
+    this.riderPowerW = clamp(now + watts, 0, MOST_W);
+    this.isPowerChosen = true;
   }
 
   changeRiderCadence(rpm: number): void {
-    this.riderCadenceRpm = clamp(this.riderCadenceRpm + rpm, 0, 130);
+    const now = Math.round(this.goal().cadenceRpm / 5) * 5;
+    const wanted = Math.min(FASTEST_RPM, now + rpm);
+    this.riderCadenceRpm = wanted >= SLOWEST_RPM ? wanted : rpm > 0 ? SLOWEST_RPM : 0;
+    this.isCadenceChosen = true;
   }
 
   onReading(cb: (r: TrainerReading) => void): () => void {
@@ -95,14 +120,14 @@ export class SimulatedTrainer implements Trainer {
     for (const cb of this.readingListeners) cb(reading);
   }
 
-  /** Where power and cadence are heading. Each 1 % uphill costs 20 W more and 1.5 rpm. */
+  /** Where power and cadence are heading. Each 1 % uphill costs 20 W more and 1.5 rpm, unless the rider chose something else. */
   private goal(): { powerW: number; cadenceRpm: number } {
     if (this.riderCadenceRpm === 0) return { powerW: 0, cadenceRpm: 0 };
     if ("watts" in this.load) return { powerW: this.load.watts, cadenceRpm: this.riderCadenceRpm };
     const { gradient } = this.load;
     return {
-      powerW: Math.max(0, this.riderPowerW + gradient * 20),
-      cadenceRpm: Math.max(0, this.riderCadenceRpm - Math.max(0, gradient) * 1.5),
+      powerW: this.isPowerChosen ? this.riderPowerW : Math.max(0, this.riderPowerW + gradient * 20),
+      cadenceRpm: this.isCadenceChosen ? this.riderCadenceRpm : Math.max(0, this.riderCadenceRpm - Math.max(0, gradient) * 1.5),
     };
   }
 

@@ -215,7 +215,17 @@ export function showRideControls(
     event.stopPropagation(); // here the arrow keys scroll, and do not change the power of a pretend ride
     if (event.key === "Escape") closeMenus();
   });
+  // After the mouse moved a slider or chose something, the arrow keys are for the pretend rider again. With the keyboard they stay.
+  let isByMouse = false;
+  settings.addEventListener("pointerdown", () => (isByMouse = true));
+  settings.addEventListener("keydown", () => (isByMouse = false));
+  for (const kind of ["change", "pointerup"]) {
+    settings.addEventListener(kind, ({ target }) => {
+      if (isByMouse && (target instanceof HTMLInputElement || (kind === "change" && target instanceof HTMLSelectElement))) target.blur();
+    });
+  }
   let connectedBefore: DeviceKind[] = [];
+  let choiceTimer: ReturnType<typeof setTimeout> | undefined;
 
   const slider = (id: string, value: number, unit: string, onChange: (value: number) => void) => {
     const input = find<HTMLInputElement>(id);
@@ -286,6 +296,12 @@ export function showRideControls(
 
   return {
     setMessage,
+    /** Shows for a moment what the pretend rider was told to do. */
+    showChoice: (text: string) => {
+      setMessage(text);
+      clearTimeout(choiceTimer);
+      choiceTimer = setTimeout(() => find("#message").textContent === text && setMessage(""), 4000);
+    },
     /** What comes next in the training that the rider follows, or nothing. */
     setNextRide: (text: string) => (find("#next-ride").textContent = text),
     /** Where the routes are shown. */

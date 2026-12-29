@@ -624,13 +624,16 @@ window.addEventListener("focus", () => {
 document.addEventListener("visibilitychange", () => document.hidden && current.roadFeel.update("tarmac", 0));
 
 window.addEventListener("keydown", (event) => {
-  if (pretend.state !== "connected" || event.target instanceof HTMLInputElement) return;
+  if (pretend.state !== "connected" || event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
   if (event.key === "ArrowUp") pretend.changeRiderPower(10);
   else if (event.key === "ArrowDown") pretend.changeRiderPower(-10);
   else if (event.key === "ArrowRight") pretend.changeRiderCadence(5);
   else if (event.key === "ArrowLeft") pretend.changeRiderCadence(-5);
   else return;
   event.preventDefault();
+  const { powerW, cadenceRpm } = pretend.chosen;
+  const isPower = event.key === "ArrowUp" || event.key === "ArrowDown";
+  controls.showChoice(isPower && pretend.isHolding ? "Your training program decides the power. To change it, use − and + in the program, or skip the step." : `You set ${powerW} W at ${cadenceRpm} rpm`);
 });
 
 const shown = ({ state, name }: Sensor, note?: string) => ({ connection: state, name, ...(note && { note }) });
@@ -726,8 +729,10 @@ const frame = (now: number) => {
   view.draw(ride.isPaused ? 0 : elapsedS, elapsedS);
   const moves = !ride.isPaused && !ride.isFinished;
   player.update(rideSounds({ speedMps: moves ? rider.speedMps : 0, powerW: rider.powerW, cadenceRpm: rider.cadenceRpm, birds: world.birdsAt(rider.position.distanceM) * birdsAwake(view.sunNow) * (1 - view.falling), rain: view.rain, surface: ride.surfaceAt(rider) }), elapsedS);
-  updateScreen({ powerW: estimatedW ?? shownPower.get(time), heartRateBpm, isEstimated: estimatedW !== undefined });
-  program?.panel.update({ powerW: estimatedW ?? shownPower.get(time), isPaused: ride.isPaused, note: program.test?.note });
+  // A real rider's power jumps, so an average is shown. A pretend rider does what was chosen, at once.
+  const steadyW = estimatedW ?? (current === pretendSetup ? power : shownPower).get(time);
+  updateScreen({ powerW: steadyW, heartRateBpm, isEstimated: estimatedW !== undefined });
+  program?.panel.update({ powerW: steadyW, isPaused: ride.isPaused, note: program.test?.note });
   const load = targetW !== undefined ? `holds ${targetW} W for your training program` : !hasHills ? "measures your power. You see the hills, but cannot feel them." : hills.isReleased ? "released, easy pedalling" : `hill on the trainer ${hills.trainerPercent.toFixed(1)} %`;
   const off = { connection: "disconnected", name: "" } as const;
   controls.update({
