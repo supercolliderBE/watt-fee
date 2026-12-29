@@ -2,6 +2,7 @@
 import { Motion } from "../physics/motion.ts";
 import { Road, type RoadPoint, type Route } from "../route/route.ts";
 import { reversed, type TurningPlace } from "../route/turning-place.ts";
+import { BendSpeed } from "./bend-speed.ts";
 import { ROLLING_RESISTANCE, surfaceAt, type Surface, type SurfaceList } from "../route/surface.ts";
 
 const STEP_S = 0.01;
@@ -42,6 +43,7 @@ export class Ride {
   surfaces: SurfaceList;
   private motions: Motion[];
   private leftOverS = 0;
+  private bends: BendSpeed;
   /** What each rider is doing now: the way there or the way back, which started after `fromM`. On a loop, this never changes. */
   private legs: { count: number; fromM: number; isTurning: boolean }[];
 
@@ -49,6 +51,7 @@ export class Ride {
     const segment = route.segments[0]!;
     const road = new Road(segment.points, segment.isLoop);
     this.road = road;
+    this.bends = new BendSpeed(road);
     this.surfaces = segment.surfaces ?? [];
     this.motions = riders.map(({ massKg }) => new Motion(massKg));
     this.legs = riders.map(() => ({ count: 0, fromM: 0, isTurning: false }));
@@ -95,6 +98,8 @@ export class Ride {
       this.riders.forEach((rider, i) => {
         const motion = this.motions[i]!;
         motion.advance(STEP_S, rider.powerW ?? 0, this.roadAt(rider).gradientPercent, ROLLING_RESISTANCE[this.surfaceAt(rider)]);
+        // Riders brake for bends by themselves: there are no brakes to pull on a trainer.
+        if (!this.legs[i]!.isTurning) motion.speedMps = Math.min(motion.speedMps, this.bends.at(rider.position.distanceM, rider.position.isBack));
         if (!this.road.isLoop) this.guide(i);
       });
     }

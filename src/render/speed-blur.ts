@@ -19,6 +19,8 @@ export class SpeedBlur {
       void main() {
         vec2 out_ = at - vec2(0.5, 0.52);
         float far = smoothstep(0.2, 0.62, length(out_ * vec2(1.0, 0.55)));
+        // Not the sky: the moon and the stars are much too far away to rush past.
+        far *= 1.0 - smoothstep(0.55, 0.72, at.y);
         vec2 step_ = out_ * far * strength * ${LENGTH.toFixed(3)} / 5.0;
         // Every pixel starts a little differently, or the smear would show as separate copies.
         float start = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));

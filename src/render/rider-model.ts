@@ -106,7 +106,7 @@ const X = at(1, 0);
 const WHEELBASE_M = FRONT_AXLE.x - REAR_AXLE.x;
 
 const GRAVITY = 9.81;
-const [MOST_LEAN, LEAN_MORE] = [0.6, 1.9]; // leaning as it really is hardly shows from behind at the speed of a climb
+const [MOST_LEAN, LEAN_MORE] = [0.42, 1.7]; // more than in reality at the speed of a climb, where it would hardly show, and as it really is in a fast bend
 const MOST_STEERING = 0.35;
 const FAST_MPS = 11; // from here the rider bends low
 

@@ -806,7 +806,9 @@ The route menu groups routes by the country they start in, found with borders th
 
 **Rider:** `src/core/ride/posture.ts` decides between sitting, standing on a steep climb, sprinting (from 1.5 times FTP, or 5 W/kg if the FTP is not known), a tuck on fast descents without pedalling, and a foot on the ground when stopped. It is only for looks and never changes the speed. A rider chooses a male, female or neutral rider in their profile. The question is which rider they would like, never what their gender is. Each has their own build, kit, helmet and bike colour, so that they can be told apart from far away. All move and ride the same.
 
-**View:** the camera is close behind the rider, and the sides of the picture blur gently at speed. The profile is a see-through band over the full width.
+**Bends:** riders brake for bends by themselves (`src/core/ride/bend-speed.ts`), on the owner's request in December 2026, because at 70 km/h through a sharp bend nothing looked real. How fast a bend can be taken follows from its radius: about 50 km/h at 50 m, and 20 km/h in a hairpin. It changes the speed and not the trainer.
+
+**View:** the camera is close behind the rider, and the sides of the picture blur gently at speed, but not the sky. The profile is a see-through band over the full width.
 
 **Sharing routes online** is what the owner wants next, with the maker's username on each route. It needs a server, so it is the first part of Milestone 6. The owner decided in December 2026: sharing is a choice, asked for each route when a rider adds a GPX file, and never automatic; the server is a small one in the EU, in the owner's name; the owner moderates, with a report button for riders; at first only the owner and a few friends use it. **No server is made or paid for until the game itself is ready.** Until then friends test the game through GitHub, and the app does not ask about sharing, because it cannot do it yet. Usernames work as in 1.1 and 1.11: a key on the rider's computer, no account.
 
@@ -814,7 +816,7 @@ The route menu groups routes by the country they start in, found with borders th
 
 **Recording rides** was added on the owner's request in December 2026, and is built. Each second that the rider moves or pedals, one sample is kept (Garmin's "every second" setting): time, distance, speed, height, place, and power, cadence and heart rate if they are measured. Estimated power is left out, because it is not a measurement. The ride so far is saved in the browser every 10 seconds, so a ride that is stopped halfway is kept too. At the finish of a route or a training program the ride opens by itself, with a button that saves it as a FIT file (`src/adapters/files/fit-ride.ts`), marked as a virtual ride. Menu, My rides has all rides. Still to check: a real upload to Garmin Connect and Strava. Rides are not yet in the file with a rider's profile.
 
-**The rider moves** with the ride: leans into bends (more than in reality, or it would hardly show on a climb), steers, stays on the saddle with calm shoulders while the legs do the work, stands or sprints with the bike going from side to side below a calm body, stands up now and then on climbs of 6 % and more, bends low above 40 km/h, and holds the pedals still when rolling.
+**The rider moves** with the ride: leans into bends (on a climb more than in reality, or it would hardly show), steers, stays on the saddle with calm shoulders while the legs do the work, stands or sprints with the bike going from side to side below a calm body, stands up now and then on climbs of 6 % and more, bends low above 40 km/h, and holds the pedals still when rolling.
 
 **Road surfaces** were added on the owner's request in December 2026, and are built, but the feeling is not yet checked on a real trainer. A road is tarmac, gravel or cobbles.
 

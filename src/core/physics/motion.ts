@@ -7,7 +7,7 @@ const DRAG_AREA = 0.32; // m², CdA with the hands on the brake hoods
 const DRIVETRAIN_EFFICIENCY = 0.97;
 const STEP_S = 0.01;
 
-/** Turns the rider's power into speed and distance. There is no wind, and no braking. */
+/** Turns the rider's power into speed and distance. There is no wind. Whoever uses this does the braking. */
 export class Motion {
   speedMps = 0;
   distanceM = 0;
