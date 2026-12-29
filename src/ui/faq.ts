@@ -7,12 +7,13 @@ const list = (...items: string[]) => `<ul>${items.map((item) => `<li>${item}</li
 
 /** Each opens a form on GitHub: the files in .github/ISSUE_TEMPLATE. */
 export const CONTACT = [
-  ["bug", "Report a problem"],
-  ["idea", "Suggest something"],
-  ["road", "Ask for a road"],
-  ["trainer", "Tell how your trainer did"],
+  ["bug", "Report a problem", "Something broke, or looks wrong"],
+  ["idea", "Suggest something", "Anything that would make it better"],
+  ["road", "Ask for a road", "A climb or a stage that you miss"],
+  ["trainer", "Tell how your trainer did", "It worked, or it did not: both help"],
 ] as const;
-const contact = `<p class="contact">${CONTACT.map(([form, text]) => link(`${MAKER.code}/issues/new?template=${form}.yml`, text)).join("")}</p>`;
+const formOf = (form: string) => `${MAKER.code}/issues/new?template=${form}.yml`;
+const contact = `<p class="contact">${CONTACT.map(([form, text]) => link(formOf(form), text)).join("")}</p>`;
 
 /** Only what was really tried is called tested. Keep it the same as "Tested devices" in README.md. */
 export const WORKS: { title: string; className: string; items: string[] }[] = [
@@ -115,7 +116,30 @@ export const FAQ: { id: string; title: string; questions: [question: string, ans
   ] },
 ];
 
-/** All questions, folded up, except the one with the buttons to get in touch. `tag` is the heading that fits: h3 on the start page, where links lead to each group, and b in the game. */
-export const faq = (tag: "h3" | "b"): string => FAQ.map(({ id, title, questions }) => `<div class="questions"${tag === "h3" ? ` id="${id}"` : ""}><${tag}>${title}</${tag}>${questions.map(([question, answer]) => `<details${answer.includes(contact) ? " open" : ""}><summary>${question}</summary><div>${answer}</div></details>`).join("")}</div>`).join("");
+/** What most people want to know first: shown at the top of the start page. */
+const FIRST: { [question: string]: string } = {
+  "What is sent to the internet, and what is not?": "sent",
+  "What do I need?": "need",
+  "My trainer is not in the list, or does not connect": "trainer",
+  "How do I save a ride?": "save",
+  "What are the limits?": "limit",
+};
+
+/** Asks riders to tell how it went, beside the first questions. The start page opens a question when its link is clicked. */
+export const testers = `
+  <div class="tell"><h2>This is a test version. How did it go?</h2>
+    <p>Very few people have tried it so far, and the game does not watch you. So we only know what you tell us.</p>
+    <ul>${CONTACT.map(([form, text, about]) => `<li>${link(formOf(form), `<b>${text}</b><span>${about}</span>`)}</li>`).join("")}</ul>
+    <p class="limits">Opens a short form on GitHub. You need a free account there, and <b>everybody can read it</b>, so leave out your address, your health and your ride files.</p></div>
+  <div class="first"><h2>Good to know first</h2>
+    <ul>${Object.entries(FIRST).map(([question, id]) => `<li><a href="#question-${id}">${question}</a></li>`).join("")}</ul>
+    <p><a href="#works">What was tested, and what was not</a></p>
+    <p><a href="#faq">All questions and answers</a></p></div>`;
+
+/**
+ * All questions, folded up, except the one with the buttons to get in touch. `tag` is the heading that fits: h3 on the start page, where links
+ * lead to groups and questions, and b in the game. There, getting in touch comes first: who finds a problem is in the game.
+ */
+export const faq = (tag: "h3" | "b"): string => (tag === "h3" ? FAQ : FAQ.toSorted((a, b) => Number(b.id === "contact") - Number(a.id === "contact"))).map(({ id, title, questions }) => `<div class="questions"${tag === "h3" ? ` id="${id}"` : ""}><${tag}>${title}</${tag}>${questions.map(([question, answer]) => `<details${tag === "h3" && FIRST[question] ? ` id="question-${FIRST[question]}"` : ""}${answer.includes(contact) ? " open" : ""}><summary>${question}</summary><div>${answer}</div></details>`).join("")}</div>`).join("");
 
 export const works = (tag: "h3" | "b"): string => `<div class="works">${WORKS.map(({ title, className, items }) => `<div class="${className}"><${tag}>${title}</${tag}>${list(...items)}</div>`).join("")}</div>`;

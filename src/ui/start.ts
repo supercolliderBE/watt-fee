@@ -2,7 +2,7 @@
 import { DISPLAY_NAME } from "../core/name.ts";
 import { CREDITS, MAKER } from "./credits.ts";
 import { desktopApp } from "./desktop-app.ts";
-import { faq, works } from "./faq.ts";
+import { faq, testers, works } from "./faq.ts";
 
 const POSSIBLE = [
   ["🏔️", "Ride real roads", "Climb Mont Ventoux before breakfast. The hills, woods, water and villages around the road come from real maps."],
@@ -50,15 +50,16 @@ export function showStart(root: HTMLElement, game: string, help: string | undefi
       <header>
         <div class="inside">
           <h1>${DISPLAY_NAME}</h1>
+          <p class="badge"><a href="#testers">Test version: tell us how it went</a></p>
           <p class="lead">Indoor cycling on real roads, in your browser.</p>
-          <p>What fee? There isn't one. You pay in watts.</p>
-          <p class="limits">Made by ${MAKER.name}. <a href="#why">Why?</a></p>
+          <p>What fee? There isn't one. You pay in watts. <a href="#why">Why?</a></p>
           <div class="promise"><h2>Private from the first pedal stroke</h2><ul>${pairs(PROMISES)}</ul><a href="#privacy">What happens with my data?</a></div>
           ${help ? `<div class="note" role="note">${help}</div>` : ""}
           <p class="go">${launch}<a href="#${isWindows ? "windows" : "mac"}">Get the ${isWindows ? "Windows" : "Mac"} app</a><a href="#how">How does it work?</a><a href="#faq">Questions?</a></p>
-          <p class="limits">For Chrome or Edge on a computer, or as an app for Mac or Windows. <b>Not for iPad or iPhone.</b> This is an early test version. <a href="#works">See what works</a></p>
+          <p class="limits">For Chrome or Edge on a computer, or as an app for Mac or Windows. <b>Not for iPad or iPhone.</b> <a href="#works">See what works</a></p>
         </div>
       </header>
+      <section id="testers">${testers}</section>
       <section><h2>What you can do</h2><ul class="cards">${cards(POSSIBLE)}</ul></section>
       <section id="how"><h2>How it works</h2><p>Your trainer tells the game how hard you pedal, and that moves your rider. The road goes up? Then the trainer gets heavier.</p><ol class="steps">${pairs(STEPS)}</ol></section>
       <section><h2>What you need</h2><p>A computer with Bluetooth, and Chrome or Edge, which are free, or the <a href="#app">app for Mac or Windows</a>. Safari, Firefox, iPhones and iPads cannot connect to a trainer from a web page. And one of these:</p><ul class="needs">${pairs(NEEDS)}</ul></section>
@@ -69,4 +70,15 @@ export function showStart(root: HTMLElement, game: string, help: string | undefi
       <section class="last"><h2>Ready?</h2><p>The game is still being made, so some things may wobble. Put your bike on something that doesn't, fill a bottle, and stop if you feel unwell.</p><p class="go">${launch}</p></section>
       <footer><details><summary>Credits and map sources</summary>${CREDITS}</details></footer>
     </main>`;
+  // A link to a question also unfolds the answer.
+  const unfold = () => {
+    const question = document.getElementById(location.hash.slice(1));
+    if (question instanceof HTMLDetailsElement) question.open = true;
+    question?.scrollIntoView();
+  };
+  window.addEventListener("hashchange", unfold);
+  root.addEventListener("click", ({ target }) => {
+    if (target instanceof HTMLAnchorElement && target.hash === location.hash) unfold(); // the same link again
+  });
+  if (location.hash) unfold();
 }

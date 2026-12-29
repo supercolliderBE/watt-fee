@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { LIMITS } from "../src/core/trainer.ts";
 import { LONGEST_M } from "../src/core/route/track.ts";
-import { CONTACT, faq, FAQ } from "../src/ui/faq.ts";
+import { CONTACT, faq, FAQ, testers } from "../src/ui/faq.ts";
 
 test("each way to get in touch opens a form that exists", () => {
   for (const [form] of CONTACT) {
@@ -13,8 +13,8 @@ test("each way to get in touch opens a form that exists", () => {
 });
 
 test("each link to a place on the start page leads somewhere", () => {
-  const page = readFileSync("src/ui/start.ts", "utf8") + readFileSync("src/ui/desktop-app.ts", "utf8") + faq("h3");
-  for (const [, place] of page.matchAll(/href="#([a-z]+)"/g)) expect(page).toContain(`id="${place}"`);
+  const page = testers + readFileSync("src/ui/start.ts", "utf8") + readFileSync("src/ui/desktop-app.ts", "utf8") + faq("h3");
+  for (const [, place] of page.matchAll(/href="#([a-z-]+)"/g)) expect(page).toContain(`id="${place}"`);
 });
 
 test("a link in an answer never ends the ride", () => {
