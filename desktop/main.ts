@@ -102,6 +102,8 @@ void app.whenReady().then(() => {
   protocol.handle("watt-fee", fileOfGame);
   listenForFolder();
   session.defaultSession.setPermissionRequestHandler((_, permission, answer) => answer(ALLOWED.includes(permission)));
+  // Windows asks this for some sensors, and says no by itself. The rider has just chosen the device in the list. A Mac does it alone.
+  session.defaultSession.setBluetoothPairingHandler(({ pairingKind }, answer) => answer({ confirmed: pairingKind === "confirm" }));
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),
     { role: "editMenu" }, { label: "View", submenu: [{ role: "reload" }, { role: "togglefullscreen" }, { role: "toggleDevTools" }] }, { role: "windowMenu" },
