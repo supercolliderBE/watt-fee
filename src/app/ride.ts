@@ -33,7 +33,7 @@ import type { Route } from "../core/route/route.ts";
 import { shareOf } from "../core/route/surface.ts";
 import { RouteProblem, routeFromTrack } from "../core/route/track.ts";
 import type { Sensor, Trainer } from "../core/trainer.ts";
-import { completes, findRide, findWorkout, ridesOf } from "../core/workout/collection.ts";
+import { completes, findRide, findWorkout, nextRide, ridesOf, trainingNow } from "../core/workout/collection.ts";
 import { TRAINING } from "../core/workout/collections/all.ts";
 import { type FtpTestResult, highestFtp, isFtpTest, watchTest } from "../core/workout/ftp-test.ts";
 import { WorkoutRun } from "../core/workout/workout-run.ts";
@@ -367,6 +367,13 @@ const openRoutes = () => {
   controls.show("routes");
 };
 
+const training = () => trainingNow(TRAINING, store.loadTrainingId(), store.loadDoneAt());
+/** Tells in the menu what comes next. */
+const showNextRide = () => {
+  const next = training()?.next;
+  controls.setNextRide(next ? `Next: ${next.ride.name}` : "");
+};
+showNextRide();
 const stopProgram = () => {
   program?.panel.remove();
   program = undefined;
@@ -387,7 +394,10 @@ const startProgram = (workout: Workout, ftpW: number | undefined) => {
   trySaving(() => {
     if (ftpW) store.saveFtp(ftpW);
     store.saveWorkoutId(workout.id);
+    const found = findRide(TRAINING, workout.id);
+    if (found) store.saveTrainingId(found.collection.id); // who starts a ride of a collection, follows it
   });
+  showNextRide();
 };
 let partyToTry = (["route", "ride", "test", "week", "collection"] as const).find((kind) => kind === new URLSearchParams(location.search).get("party"));
 interface Feat {
@@ -421,10 +431,12 @@ const tick = (workout: Workout): { text: string; feat: Feat } => {
     isTest, ...completed, ...(isTest && completed.occasion === "ride" && { occasion: "test" }), ...(completed.occasion === "collection" && { trophy: found.collection.trophy }),
   };
   trySaving(() => store.saveDone([found.ride.id], true));
+  showNextRide();
   const rides = ridesOf(found.collection);
   const done = store.loadDone();
   const count = rides.filter((ride) => done.has(ride.id)).length;
-  const text = count === rides.length ? ` You have done all ${count} rides of ${found.collection.name}!` : ` ${count} of ${rides.length} rides of ${found.collection.name} done.`;
+  const next = nextRide(found.collection, done);
+  const text = count === rides.length ? ` You have done all ${count} rides of ${found.collection.name}!` : ` ${count} of ${rides.length} rides of ${found.collection.name} done.${next ? ` Next time: ${next.name}.` : ""}`;
   return { text, feat };
 };
 /** Makes the trainer easy, and shows what the test found. */
@@ -475,6 +487,13 @@ const workoutMenu = showWorkoutMenu(controls.workoutMenu, workouts, TRAINING, ro
   done: () => store.loadDone(),
   setDone: (ids, isDone) => {
     store.saveDone(ids, isDone);
+    showNextRide();
+    share();
+  },
+  training,
+  follow: (of) => {
+    store.saveTrainingId(of?.id ?? "");
+    showNextRide();
     share();
   },
   riderKg: profile.riderKg,

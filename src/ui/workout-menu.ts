@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { LIMITS } from "../core/trainer.ts";
-import { findRide, LEVELS, nextRide, ridesOf, testFor, type TrainingCollection, type TrainingRide } from "../core/workout/collection.ts";
+import { daysAgo, findRide, LEVELS, nextRide, ridesOf, testFor, type TrainingCollection, type TrainingNow, type TrainingRide } from "../core/workout/collection.ts";
 import { highestFtp, isFtpTest } from "../core/workout/ftp-test.ts";
 import { durationOf, FTP_W, LONGEST_WORKOUT_NAME, needsFtp, WorkoutProblem, type Workout } from "../core/workout/workout.ts";
 import { reasonOf } from "./connect-error.ts";
@@ -19,6 +19,10 @@ interface Actions {
   /** The rides of collections that are done. */
   done(): ReadonlySet<string>;
   setDone(rideIds: string[], isDone: boolean): void;
+  /** The training that the rider follows. */
+  training(): TrainingNow | undefined;
+  /** Follows a collection from now on, or none. */
+  follow(of: TrainingCollection | undefined): void;
   /** The program that the rider is doing. */
   current(): Workout | undefined;
   /** `ftpW` is absent if the program does not need it. */
@@ -71,14 +75,54 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections:
     if (done > 0) add(parent, "span", `${done} of ${rides.length} rides done`);
   };
 
+  /** Changes which collection the rider follows. */
+  const follow = (of: TrainingCollection | undefined, then: (message?: string) => void) => {
+    try {
+      actions.follow(of);
+      then();
+    } catch (error) {
+      then(`This could not be saved: ${reasonOf(error)}`);
+    }
+  };
+
+  /** The training that the rider follows: what they did, and what comes next. */
+  const showTraining = ({ collection: of, done, count, last, next }: TrainingNow) => {
+    const box = add(body, "section", "", `your-training training ${of.level}`);
+    add(box, "span", "Your training", "caption");
+    const title = add(box, "div", "", "training-title");
+    add(title, "b", of.name);
+    add(title, "span", LEVELS[of.level], "level");
+    const bar = add(box, "div", "", "bar");
+    add(bar, "div").style.width = `${(100 * done) / count}%`;
+    add(box, "span", `${done} of ${count} rides done${next ? ` · Week ${next.week} of ${of.weeks.length}: ${of.weeks[next.week - 1]!.name}` : ""}`);
+    if (last) add(box, "span", `✓ Last ride: ${last.ride.name}, ${daysAgo(last.atMs, Date.now())}`);
+    if (next) {
+      const { ride } = next;
+      const item = add(box, "button", "", "choice next");
+      add(item, "span", done > 0 ? "Next ride" : "First ride", "caption");
+      if (ride.workout) describe(item, ride.workout);
+      else {
+        add(item, "b", ride.name);
+        add(item, "span", "20 or 50 minutes");
+      }
+      add(item, "span", isCurrent(ride) ? "Go to this ride" : "Do this ride", "go");
+      item.addEventListener("click", () => showRide(of, ride));
+    } else add(box, "span", "You did it all! Choose what to do next below.");
+    add(box, "button", "All rides of this training").addEventListener("click", () => showCollection(of));
+  };
+
   const showCollections = (message = "") => {
     showTabs("Collections", message);
+    const training = actions.training();
+    if (training) showTraining(training);
     const test = add(body, "button", "", "choice wide");
     add(test, "b", "Find your FTP");
     add(test, "span", `A test of 20 or 50 minutes. Your FTP is ${actions.ftpW() ? `${actions.ftpW()} W` : "not set yet"}`);
     test.addEventListener("click", () => showTest((chosen) => showWorkout(chosen), () => showCollections()));
+    if (training) add(body, "h3", "Other collections");
     const list = add(body, "div", "", "stack");
     for (const of of collections) {
+      if (of === training?.collection) continue;
       const item = add(list, "button", "", "choice");
       describeCollection(item, of);
       item.addEventListener("click", () => showCollection(of));
@@ -94,6 +138,7 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections:
     const done = actions.done();
     const next = nextRide(of, done);
     const buttons = add(body, "div", "", "stack");
+    const isFollowed = actions.training()?.collection === of;
     if (next) add(buttons, "button", `Next: ${next.name}`, "primary").addEventListener("click", () => showRide(of, next));
     else add(body, "p", "You have done them all. Well done!");
     of.weeks.forEach(({ name, rides }, index) => {
@@ -115,6 +160,8 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections:
       }
     });
     const last = add(body, "div", "", "stack");
+    if (isFollowed) add(last, "button", "Stop following this training").addEventListener("click", () => follow(undefined, (problem) => showCollections(problem ?? `You no longer follow ${of.name}. Your ticks are kept, so you can go on later.`)));
+    else if (next) add(last, "button", "Make this my training").addEventListener("click", () => follow(of, showCollections));
     if (count(of, done) > 0) add(last, "button", "Start this collection again").addEventListener("click", () => showRestart(of));
     add(last, "button", "All collections").addEventListener("click", () => showCollections());
   };
@@ -248,8 +295,9 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections:
     open: () => {
       const current = actions.current();
       const found = current && findRide(collections, current.id);
-      if (found) showRide(found.collection, found.ride);
-      else if (current) showWorkout(current);
+      // The next ride of the training is shown with the training around it.
+      if (found && found.ride !== actions.training()?.next?.ride) showRide(found.collection, found.ride);
+      else if (current && !found) showWorkout(current);
       else showCollections();
     },
     showResult: (test, result, chosen) => {

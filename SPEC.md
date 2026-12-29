@@ -865,6 +865,8 @@ The route menu groups routes by the country they start in, found with borders th
 
 The rides are in `src/core/workout/collections/`, one file for each collection. The menu shows only collections that are complete. A finished ride gets a tick, and the menu suggests the next one, but every ride can be chosen at any time. A rider can also tick a ride by hand, take a tick away, or start a collection again. The ticks are in `done` in the rider's data, with the id of the ride, so an id or the order of rides must never change after it is online. An FTP test in a collection lets the rider choose which test. The names were looked up in December 2026. Slow Cooker and Pop the Cork first had names that coaches already use for plans, so they were changed.
 
+*Your training*: a rider follows one collection at a time. It is the one of which they last started a ride, or the one that they chose with "Make this my training" (`trainingId` in the settings, empty after "Stop following"). For ticks from before this existed, it is the collection that was ridden last. Training programs opens with it: how far they are, the last ride and how many days ago that was, and the next ride. The main menu names the next ride too. Changing to another collection keeps all ticks.
+
 What the levels promise is checked by `tests/training.test.ts`: easy never goes above 85 % of FTP, Slow Cooker never above 80 %, and in collections of six weeks or more, week 4 is lighter.
 
 **Celebrations** were asked for by the owner in December 2026, "fun and silly and a bit daft", and are built. The bigger the achievement, the sillier it gets:

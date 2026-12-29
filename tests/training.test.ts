@@ -2,7 +2,7 @@
 import { expect, test } from "vitest";
 import { BrowserStorage } from "../src/adapters/storage/browser-storage.ts";
 import { merged } from "../src/adapters/storage/merge.ts";
-import { findRide, findWorkout, nextRide, ridesOf, testFor, type TrainingRide } from "../src/core/workout/collection.ts";
+import { daysAgo, findRide, findWorkout, nextRide, ridesOf, testFor, trainingNow, type TrainingRide } from "../src/core/workout/collection.ts";
 import { TRAINING } from "../src/core/workout/collections/all.ts";
 import { RAISE_THE_ROOF } from "../src/core/workout/collections/raise-the-roof.ts";
 import { isFtpTest, LIGHT_RAMP_TEST, RAMP_TEST } from "../src/core/workout/ftp-test.ts";
@@ -100,4 +100,32 @@ test("rides that were done in two places are put together", () => {
   here.save({ riderKg: 70, bikeKg: 8 });
   here.addAll(there.loadAll());
   expect([...here.loadDone()].sort()).toEqual(["a", "b"]);
+});
+
+test("knows which training a rider follows, what they did last, and what comes next", () => {
+  const store = storage();
+  const now = () => trainingNow(TRAINING, store.loadTrainingId(), store.loadDoneAt());
+  expect(now()).toBeUndefined();
+  const rides = ridesOf(RAISE_THE_ROOF);
+  store.saveTrainingId(RAISE_THE_ROOF.id); // started, but nothing done yet
+  expect(now()).toEqual({ collection: RAISE_THE_ROOF, done: 0, count: 24, next: { ride: rides[0], week: 1 } });
+  store.saveDone(rides.slice(0, 4).map(({ id }) => id), true);
+  expect(now()).toMatchObject({ done: 4, last: { ride: rides[3] }, next: { ride: rides[4], week: 2 } });
+  store.saveDone(rides.map(({ id }) => id), true);
+  expect(now()?.next).toBeUndefined();
+  store.saveTrainingId("");
+  expect(now()).toBeUndefined();
+});
+
+test("without a choice, the training is the one that was ridden last and is not complete", () => {
+  const [first, other] = [TRAINING[0]!, TRAINING[1]!];
+  const [a, b] = [ridesOf(first)[0]!, ridesOf(other)[1]!];
+  expect(trainingNow(TRAINING, undefined, new Map([[a.id, 2000], [b.id, 1000]]))).toMatchObject({ collection: first, last: { ride: a, atMs: 2000 } });
+  const complete = ridesOf(first).map(({ id }): [string, number] => [id, 3000]);
+  expect(trainingNow(TRAINING, undefined, new Map([...complete, [b.id, 1000]]))?.collection).toBe(other);
+});
+
+test("counts days as on a calendar", () => {
+  const evening = new Date(2026, 11, 29, 23, 30).getTime();
+  expect([0, 1, 48].map((hours) => daysAgo(evening, evening + hours * 3_600_000))).toEqual(["today", "yesterday", "2 days ago"]);
 });

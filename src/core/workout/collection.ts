@@ -80,6 +80,42 @@ export function completes({ collection: of, ride }: { collection: TrainingCollec
 /** The ride to do next. Undefined when all are done. */
 export const nextRide = (of: TrainingCollection, done: ReadonlySet<string>): TrainingRide | undefined => ridesOf(of).find(({ id }) => !done.has(id));
 
+/** Where a rider is in the training that they follow. */
+export interface TrainingNow {
+  collection: TrainingCollection;
+  /** Of all rides. */
+  done: number;
+  count: number;
+  /** What they did last, and when, in milliseconds since 1970. */
+  last?: { ride: TrainingRide; atMs: number };
+  /** Absent when all rides are done. `week` counts from 1. */
+  next?: { ride: TrainingRide; week: number };
+}
+
+/** `chosenId` is the collection that the rider follows, or "" for none. If they never chose, it is the one they rode last, unless that is complete. `doneAt` tells when each ride was done. */
+export function trainingNow(collections: TrainingCollection[], chosenId: string | undefined, doneAt: ReadonlyMap<string, number>): TrainingNow | undefined {
+  const about = (of: TrainingCollection): TrainingNow => {
+    const rides = ridesOf(of);
+    const done = rides.flatMap((ride) => (doneAt.has(ride.id) ? [{ ride, atMs: doneAt.get(ride.id)! }] : []));
+    const last = done.reduce<TrainingNow["last"]>((latest, one) => (latest && latest.atMs > one.atMs ? latest : one), undefined);
+    const ride = rides.find(({ id }) => !doneAt.has(id));
+    return { collection: of, done: done.length, count: rides.length, ...(last && { last }), ...(ride && { next: { ride, week: of.weeks.findIndex(({ rides }) => rides.includes(ride)) + 1 } }) };
+  };
+  const chosen = collections.find(({ id }) => id === chosenId);
+  if (chosen || chosenId === "") return chosen && about(chosen);
+  return collections.map(about).filter(({ last, next }) => last && next).sort((a, b) => b.last!.atMs - a.last!.atMs)[0];
+}
+
+/** Such as "yesterday", counted in days of the calendar. */
+export function daysAgo(atMs: number, nowMs: number): string {
+  const day = (ms: number) => {
+    const date = new Date(ms);
+    return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000;
+  };
+  const days = Math.max(0, day(nowMs) - day(atMs));
+  return days === 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
+}
+
 /** An FTP test as a ride of a collection. Its id tells both. */
 export const testFor = (ride: Pick<TrainingRide, "id">, test: Workout): Workout => ({ ...test, id: `${ride.id}:${test.id}` });
 

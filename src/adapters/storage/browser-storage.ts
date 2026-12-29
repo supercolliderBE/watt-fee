@@ -146,8 +146,23 @@ export class BrowserStorage implements ProfileStore {
 
   /** The ids of the rides in training collections that the rider has done. */
   loadDone(): Set<string> {
+    return new Set(this.loadDoneAt().keys());
+  }
+
+  /** The same, with when each was done, in milliseconds since 1970. */
+  loadDoneAt(): Map<string, number> {
     const { done } = this.read();
-    return new Set(isObject(done) ? Object.keys(done).filter((id) => typeof done[id] === "number") : []);
+    return new Map(isObject(done) ? Object.entries(done).filter((entry): entry is [string, number] => typeof entry[1] === "number") : []);
+  }
+
+  /** The id of the training collection that the rider follows. Empty if they stopped, and undefined if they never chose. */
+  loadTrainingId(): string | undefined {
+    const settings = this.read().settings as { trainingId?: unknown } | null | undefined;
+    return typeof settings?.trainingId === "string" ? settings.trainingId : undefined;
+  }
+
+  saveTrainingId(id: string): void {
+    this.saveIn("settings", { trainingId: id });
   }
 
   /** Marks rides as done, or takes that back. */

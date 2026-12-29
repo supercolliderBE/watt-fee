@@ -116,7 +116,7 @@ export function showRideControls(
         <button id="open-devices"></button>
         <button id="pretend">Try without any sensors</button>
         <button id="open-routes">Routes</button>
-        <button id="open-workouts">Training programs</button>
+        <button id="open-workouts">Training programs<span id="next-ride"></span></button>
       </div>
       <p id="feel-part"><label class="slider">Hill feel <input id="feel" type="range" min="0" max="100" step="10" /> <span id="feel-value"></span></label></p>
       <p id="road-part"><label class="slider">Road feel <input id="road" type="range" min="0" max="100" step="10" /> <span id="road-value"></span></label></p>
@@ -236,6 +236,8 @@ export function showRideControls(
 
   return {
     setMessage,
+    /** What comes next in the training that the rider follows, or nothing. */
+    setNextRide: (text: string) => (find("#next-ride").textContent = text),
     /** Where the routes are shown. */
     routeMenu,
     /** Where the training programs are shown. */
