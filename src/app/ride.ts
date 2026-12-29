@@ -10,6 +10,7 @@ import { countryAt, flagAt } from "../adapters/places/country.ts";
 import { writeFitRide } from "../adapters/files/fit-ride.ts";
 import { SoundPlayer } from "../adapters/sound/sound-player.ts";
 import { writeBackup } from "../adapters/storage/backup.ts";
+import { loadGraphics, saveGraphics } from "../adapters/storage/graphics-choice.ts";
 import { Riders } from "../adapters/storage/riders.ts";
 import { useMapsFrom } from "../adapters/terrain/map-pictures.ts";
 import { streetMapAround } from "../adapters/terrain/street-map.ts";
@@ -154,7 +155,8 @@ const world = new World(ride.road, route.seed, ground, countryOf(route), route.s
 ride.surfaces = world.surfaces;
 const timeOfDay = store.loadTimeOfDay() ?? "changes";
 const weather = store.loadWeather() ?? "changes";
-const view = new RideView(document.body, ride, world, route.name, sprintPower(profile.riderKg, store.loadFtp()), profile.look ?? "neutral", timeOfDay, weather, Math.floor(Math.random() * 1000));
+const graphics = loadGraphics(localStorage) ?? "beautiful";
+const view = new RideView(document.body, ride, world, route.name, sprintPower(profile.riderKg, store.loadFtp()), profile.look ?? "neutral", timeOfDay, weather, Math.floor(Math.random() * 1000), graphics);
 const updateScreen = showRideScreen(document.body, ride, { name: route.name, country: countryOf(route), flag: route.location && flagAt(route.location.latitude, route.location.longitude) }, profile.name);
 const power = new LatestValue();
 const shownPower = new RecentAverage();
@@ -288,7 +290,7 @@ const player = new SoundPlayer(volume, (error) => log.add(`No sound: ${error}`))
 
 let steadyPowerW = store.loadSteadyPower() ?? STEADY_POWER.usual;
 
-const controls = showRideControls(document.body, { rider: riderNow, hillFeel, roadFeel, volume, timeOfDay, weather, steadyPowerW, steadyPower: STEADY_POWER }, {
+const controls = showRideControls(document.body, { rider: riderNow, hillFeel, roadFeel, volume, timeOfDay, weather, graphics, steadyPowerW, steadyPower: STEADY_POWER }, {
   connect: bluetoothSetup && sensors && ((kind) => {
     if (kind !== "main") return sensors[kind].connect();
     current = bluetoothSetup;
@@ -347,6 +349,10 @@ const controls = showRideControls(document.body, { rider: riderNow, hillFeel, ro
   setWeather: (choice) => {
     view.setWeather(choice);
     trySaving(() => store.saveWeather(choice));
+  },
+  setGraphics: (choice) => {
+    view.setGraphics(choice);
+    trySaving(() => saveGraphics(localStorage, choice));
   },
   setVolume: (value) => {
     player.setVolume(value);

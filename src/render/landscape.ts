@@ -9,6 +9,7 @@ import { surfaceAt } from "../core/route/surface.ts";
 import { positivePart, without, type Flat } from "../world/shapes.ts";
 import { Crowd, makeSpots, type Spots, type View } from "./crowd.ts";
 import { lampLit } from "./lamps.ts";
+import { DETAIL, type Detail } from "./detail.ts";
 import { isWater, landColor } from "./land-color.ts";
 import { bushShape, flowerShape, rockShape, treeShape, tuftShape, twigTexture } from "./plants.ts";
 import { roadMeshes, roadsideMaterial } from "./road-mesh.ts";
@@ -25,8 +26,7 @@ import { weathered } from "./weathered.ts";
 const NEAR_M = 130; // trees closer than this have all their twigs
 const MIDDLE_M = 400; // and further away than this, they are very simple
 const ROUND_SHADOW_M = 60; // closer by, shadows of trees are as round as the trees
-const SHADOW_M = 280; // nothing further away can cast a shadow that is drawn
-const GRASS_M = 75;
+const CASTS_M = 150; // things this far outside the place with shadows can still cast one into it
 export const FAR_M = 1100; // nothing beside the road is drawn further away
 const STRETCH_M = FAR_M + 100;
 const PREPARE_M = FAR_M + 700; // the shape of the land is needed this far, because trees stand far beside the road
@@ -74,9 +74,11 @@ export class Landscape {
   private crowds = new Map<string, Crowd[]>();
   private time: IUniform<number> = { value: 0 };
   private chosen: View | undefined;
+  private hasNewDetail = false;
+  private grassM: IUniform<number> = { value: DETAIL.beautiful.grassM };
   private color = new Color();
 
-  constructor(world: World, grain: Texture, routeName: string) {
+  constructor(world: World, grain: Texture, routeName: string, detail: Detail) {
     this.world = world;
     this.roadside = new RoadsideModels(ROAD_WIDTH_M, routeName, world.country);
     this.tarmac = tarmacMaterial(ROAD_WIDTH_M, world.road.isLoop ? world.road.lengthM : 1e9, grain);
@@ -88,45 +90,61 @@ export class Landscape {
     // too dark. Their light depends on where in the crown they are.
     const unseen = new MeshLambertMaterial({ colorWrite: false, depthWrite: false });
     const leaves = weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, map: twigTexture(), alphaTest: 0.4, alphaToCoverage: true }), {}, {}, { normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.85;");
-    // A real forest has many more trees, which hide each other: simpler ones will do closer by.
-    const [near, middle] = world.land.ground?.hasCovers ? [NEAR_M * 0.5, MIDDLE_M * 0.5] : [NEAR_M, MIDDLE_M];
+    // How far away each is drawn, is up to setDetail().
     const casts = { casts: true, onlyInView: false };
     for (const kind of ["spruce", "pine", "oak", "birch"] as const) {
       // Two forms of each kind, so that neighbours differ.
       for (const form of [0, 1]) {
         this.crowds.set(`${kind}${form}`, [
-          new Crowd(this.group, treeShape(kind, 2, 11 + form), leaves, 0, near),
-          new Crowd(this.group, treeShape(kind, 1, 11 + form), leaves, near, middle),
-          new Crowd(this.group, treeShape(kind, 0, 11), leaves, middle, FAR_M, { shrinks: true }),
-          new Crowd(this.group, treeShape(kind, 0, 11, true), unseen, 0, ROUND_SHADOW_M, casts),
-          new Crowd(this.group, treeShape(kind, 0, 11), unseen, ROUND_SHADOW_M, SHADOW_M, casts),
+          new Crowd(this.group, treeShape(kind, 2, 11 + form), leaves, 0, 0),
+          new Crowd(this.group, treeShape(kind, 1, 11 + form), leaves, 0, 0),
+          new Crowd(this.group, treeShape(kind, 0, 11), leaves, 0, 0, { shrinks: true }),
+          new Crowd(this.group, treeShape(kind, 0, 11, true), unseen, 0, 0, casts),
+          new Crowd(this.group, treeShape(kind, 0, 11), unseen, 0, 0, casts),
         ]);
       }
     }
     this.crowds.set("bush", [
-      new Crowd(this.group, bushShape(true, 21), leaves, 0, NEAR_M),
-      new Crowd(this.group, bushShape(false, 21), leaves, NEAR_M, 500),
-      new Crowd(this.group, bushShape(false, 21), unseen, 0, NEAR_M, casts),
+      new Crowd(this.group, bushShape(true, 21), leaves, 0, 0),
+      new Crowd(this.group, bushShape(false, 21), leaves, 0, 0),
+      new Crowd(this.group, bushShape(false, 21), unseen, 0, 0, casts),
     ]);
     const stone = lampLit(weathered(new MeshLambertMaterial({ vertexColors: true, flatShading: true })));
     for (const form of [0, 1, 2]) this.crowds.set(`rock${form}`, [new Crowd(this.group, rockShape(31 + form), stone, 0, 500, { casts: true, receives: true })]);
 
     // Small plants grow out of the ground as the rider comes closer, and move in the wind.
     const small = {
-      common: `${MEADOW}\nuniform float time;`,
+      common: `${MEADOW}\nuniform float time;\nuniform float grassM;`,
       begin_vertex: `
         vec2 stands = instanceMatrix[3].xz + modelMatrix[3].xz;
         vPlace = vec2(stands.x, -stands.y);
-        transformed *= 1.0 - smoothstep(0.55, 1.0, distance(cameraPosition.xz, stands) / ${GRASS_M.toFixed(1)});
+        transformed *= 1.0 - smoothstep(0.55, 1.0, distance(cameraPosition.xz, stands) / grassM);
         transformed.x += 0.16 * position.y * position.y * sin(time * 1.7 + stands.x * 0.35 + stands.y * 0.2);`,
     };
-    const blades = lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { time: this.time }, small,
+    const blades = lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { time: this.time, grassM: this.grassM }, small,
       { common: MEADOW, color_fragment: "diffuseColor.rgb = meadow(diffuseColor.rgb, vPlace);", normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.8;"));
-    const petals = lampLit(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { time: this.time }, small, { normal_fragment_begin: SOFT_LIGHT }));
-    this.crowds.set("tuft", [new Crowd(this.group, tuftShape(), blades, 0, GRASS_M, { receives: true })]);
+    const petals = lampLit(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { time: this.time, grassM: this.grassM }, small, { normal_fragment_begin: SOFT_LIGHT }));
+    this.crowds.set("tuft", [new Crowd(this.group, tuftShape(), blades, 0, 0, { receives: true })]);
     for (const kind of ["daisy", "buttercup", "poppy", "bellflower"] as const) {
-      this.crowds.set(kind, [new Crowd(this.group, flowerShape(kind), petals, 0, GRASS_M, { receives: true })]);
+      this.crowds.set(kind, [new Crowd(this.group, flowerShape(kind), petals, 0, 0, { receives: true })]);
     }
+    this.setDetail(detail);
+  }
+
+  /** Also possible during a ride. */
+  setDetail({ treeDetail, grassM, grassPart, shadowM }: Detail): void {
+    // A real forest has many more trees, which hide each other: simpler ones will do closer by.
+    const part = treeDetail * (this.world.land.ground?.hasCovers ? 0.5 : 1);
+    const [near, middle, castsM] = [NEAR_M * part, MIDDLE_M * part, shadowM + CASTS_M];
+    const roundM = ROUND_SHADOW_M * treeDetail;
+    for (const [kind, crowds] of this.crowds) {
+      const reaches = /^(spruce|pine|oak|birch)/.test(kind) ? [[0, near], [near, middle], [middle, FAR_M], [0, roundM], [roundM, castsM]]
+        : kind === "bush" ? [[0, NEAR_M * treeDetail], [NEAR_M * treeDetail, 500], [0, Math.min(NEAR_M, castsM)]]
+          : kind.startsWith("rock") ? [[0, 500]] : [[0, grassM, grassPart]];
+      crowds.forEach((crowd, i) => crowd.setReach(...(reaches[i] as [number, number, number?])));
+    }
+    this.grassM.value = grassM;
+    this.hasNewDetail = true;
   }
 
   /** Makes what comes into sight, a little for each picture, and removes what is left behind. */
@@ -147,7 +165,8 @@ export class Landscape {
     const old = this.chosen;
     const hasMoved = !old || Math.hypot(view.x - old.x, view.z - old.z) > CHOOSE_EVERY_M || Math.abs(view.wide - old.wide) > 0.03 * old.wide
       || Math.abs(view.aheadX * old.aheadZ - view.aheadZ * old.aheadX) > CHOOSE_TURN;
-    if (!hasMoved && !hasChanged) return;
+    if (!hasMoved && !hasChanged && !this.hasNewDetail) return;
+    this.hasNewDetail = false;
     this.chosen = view;
     this.removeFar(east, north);
     const [originX, originZ] = [Math.round(view.x / 100) * 100, Math.round(view.z / 100) * 100];

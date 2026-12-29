@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Graphics } from "../core/graphics.ts";
+
+export interface Detail {
+  /** For each point of the screen, in both directions, at most. */
+  mostPixels: number;
+  shadowPixels: number;
+  /** Shadows are drawn this far around a point ahead of the rider. */
+  shadowM: number;
+  /** Trees and bushes change to a simpler shape at this part of the usual distance. */
+  treeDetail: number;
+  grassM: number;
+  /** The part of all grass and flowers that is drawn. */
+  grassPart: number;
+  hasBlur: boolean;
+  /** Of the points that make up the hills far away, only one in so many is used, in both directions. */
+  farStep: number;
+  /** The same for the rider's body and clothes. */
+  riderStep: number;
+}
+
+export const DETAIL: Record<Graphics, Detail> = {
+  simple: { mostPixels: 0.8, shadowPixels: 1024, shadowM: 60, treeDetail: 0.3, grassM: 40, grassPart: 0.4, hasBlur: false, farStep: 3, riderStep: 2 },
+  normal: { mostPixels: 1.15, shadowPixels: 2048, shadowM: 100, treeDetail: 0.6, grassM: 60, grassPart: 0.7, hasBlur: true, farStep: 2, riderStep: 1 },
+  beautiful: { mostPixels: 1.5, shadowPixels: 4096, shadowM: 130, treeDetail: 1, grassM: 75, grassPart: 1, hasBlur: true, farStep: 1, riderStep: 1 },
+};

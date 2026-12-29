@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, FogExp2, HemisphereLight, Mesh, PerspectiveCamera, Scene, Vector3,
+  BufferAttribute, BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, FogExp2, HemisphereLight, Mesh, PerspectiveCamera, Scene, Vector3,
   type Material, type WebGLRenderer,
 } from "three";
 import type { Land } from "../world/land.ts";
@@ -14,6 +14,8 @@ const FINER_WITHIN = 1.2; // times its size: closer squares are divided into fou
 const LOOK_AGAIN_M = 40;
 const MOST_KEPT = 500;
 const LOOKS = [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]] as const;
+
+const ACROSS = CELLS + 3; // points in a square, with one more on each side
 
 interface Square { mesh: Mesh; isUsed: boolean }
 
@@ -29,6 +31,8 @@ export class FarLand {
   private squares = new Map<string, Square>();
   private looked: { x: number; z: number } | undefined;
   private isComplete = false;
+  /** All squares are divided into triangles in the same way. */
+  private triangles = trianglesOf(1);
   // The same light as in the landscape, but without shadows.
   private sun: DirectionalLight;
   private sky: HemisphereLight;
@@ -43,6 +47,12 @@ export class FarLand {
     this.sun = sun;
     this.sky = sky;
     this.scene.add(this.light, this.around);
+  }
+
+  /** Uses one in `step` of the points, in both directions. Also possible during a ride. */
+  setStep(step: number): void {
+    this.triangles = trianglesOf(step);
+    for (const { mesh } of this.squares.values()) mesh.geometry.setIndex(this.triangles);
   }
 
   /** `fromM` is how far the landscape around the rider goes, in every direction. */
@@ -109,6 +119,7 @@ export class FarLand {
       for (const [key, { mesh, isUsed }] of this.squares) {
         if (isUsed) continue;
         this.scene.remove(mesh);
+        mesh.geometry.setIndex(null); // the other squares still use it
         mesh.geometry.dispose();
         this.squares.delete(key);
       }
@@ -120,21 +131,20 @@ export class FarLand {
     const { land } = this;
     const cellM = size / CELLS;
     const [east, north] = [column * size, row * size];
-    const across = CELLS + 3; // one more on each side
-    const heights = new Float32Array(across ** 2);
-    for (let r = 0; r < across; r++) {
-      for (let c = 0; c < across; c++) heights[r * across + c] = land.farHeightAt(east + (c - 1) * cellM, north + (r - 1) * cellM);
+    const heights = new Float32Array(ACROSS ** 2);
+    for (let r = 0; r < ACROSS; r++) {
+      for (let c = 0; c < ACROSS; c++) heights[r * ACROSS + c] = land.farHeightAt(east + (c - 1) * cellM, north + (r - 1) * cellM);
     }
-    const [positions, normals, colors, water, indices]: [number[], number[], number[], number[], number[]] = [[], [], [], [], []];
+    const [positions, normals, colors, water]: [number[], number[], number[], number[]] = [[], [], [], []];
     const color = new Color();
     const inside = (i: number) => Math.min(CELLS + 1, Math.max(1, i));
-    for (let r = 0; r < across; r++) {
-      for (let c = 0; c < across; c++) {
+    for (let r = 0; r < ACROSS; r++) {
+      for (let c = 0; c < ACROSS; c++) {
         // The outer places hang down from the edge, and close the gap to a neighbour with less detail.
         const [cc, rr] = [inside(c), inside(r)];
-        const at = rr * across + cc;
+        const at = rr * ACROSS + cc;
         positions.push((cc - 1) * cellM, heights[at]! - (cc === c && rr === r ? 0 : cellM), -(rr - 1) * cellM);
-        const [x, z] = [heights[at - 1]! - heights[at + 1]!, heights[at + across]! - heights[at - across]!];
+        const [x, z] = [heights[at - 1]! - heights[at + 1]!, heights[at + ACROSS]! - heights[at - ACROSS]!];
         const length = Math.hypot(x, 2 * cellM, z);
         normals.push(x / length, (2 * cellM) / length, z / length);
         // Large cells often have more than one cover, so look at a few places in each.
@@ -148,9 +158,6 @@ export class FarLand {
         }
         water.push(wet);
         colors.push(...mixed.toArray());
-        if (r === across - 1 || c === across - 1) continue;
-        const corner = r * across + c;
-        indices.push(corner, corner + 1, corner + across, corner + 1, corner + across + 1, corner + across);
       }
     }
     const geometry = new BufferGeometry();
@@ -158,11 +165,21 @@ export class FarLand {
     geometry.setAttribute("normal", new Float32BufferAttribute(normals, 3));
     geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
     geometry.setAttribute("water", new Float32BufferAttribute(water, 1));
-    geometry.setIndex(indices);
+    geometry.setIndex(this.triangles);
     const mesh = new Mesh(geometry, this.material);
     mesh.position.set(east, 0, -north);
     mesh.visible = false;
     this.scene.add(mesh);
     this.squares.set(`${size} ${column} ${row}`, { mesh, isUsed: true });
   }
+}
+
+/** `step` must divide the cells of a square. The edge that hangs down always stays. */
+function trianglesOf(step: number): BufferAttribute {
+  const lines = [0, ...Array.from({ length: CELLS / step + 1 }, (_, i) => 1 + i * step), ACROSS - 1];
+  const indices = lines.slice(1).flatMap((r1, i) => lines.slice(1).flatMap((c1, j) => {
+    const [r0, c0] = [lines[i]! * ACROSS, lines[j]!];
+    return [r0 + c0, r0 + c1, r1 * ACROSS + c0, r0 + c1, r1 * ACROSS + c1, r1 * ACROSS + c0];
+  }));
+  return new BufferAttribute(new Uint16Array(indices), 1);
 }

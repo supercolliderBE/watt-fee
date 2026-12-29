@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   AdditiveBlending, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Mesh,
-  MeshPhongMaterial, Object3D, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, TubeGeometry, Vector3, type Material, type Matrix4,
+  MeshPhongMaterial, Object3D, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, TubeGeometry, Uint16BufferAttribute, Vector3, type Material, type Matrix4,
 } from "three";
 import type { Look } from "../core/profile.ts";
 import { PostureChoice, type Posture } from "../core/ride/posture.ts";
@@ -224,6 +224,14 @@ export class RiderModel {
     for (const { upper, lower, hand } of this.arms) this.group.add(upper, lower, hand);
     this.group.rotation.order = "YZX";
     this.move({ turnedM: 0, speedMps: 0, powerW: 0, cadenceRpm: 0, gradientPercent: 0, bend: 0 }, 0);
+  }
+
+  /** 1 for all the detail of the body, and 2 for a quarter of the work. */
+  setStep(step: number): void {
+    this.group.traverse((part) => {
+      const { triangles } = part.userData;
+      if (triangles && part instanceof Mesh) part.geometry.setIndex(triangles[step - 1]);
+    });
   }
 
   /** Lights the lamps on the bike and what they shine on. `on` goes from 0 to 1, and `view` is what turns the world to the camera. */
@@ -622,11 +630,19 @@ function loft(material: Material, sections: Section[], color?: Paint, muscles: M
       const angle = (a / AROUND) * 2 * Math.PI;
       const thick = muscles(along, angle > Math.PI ? angle - 2 * Math.PI : angle);
       add(middle.clone().addScaledVector(back, Math.cos(angle) * size.y * thick).add(at(0, 0, Math.sin(angle) * size.x * thick)), along, Math.cos(angle), Math.abs(Math.sin(angle)));
-      if (r === RINGS) continue;
-      const [i, next] = [r * AROUND + a, r * AROUND + ((a + 1) % AROUND)];
-      indices.push(i, next, i + AROUND, next, next + AROUND, i + AROUND);
     }
   }
+  /** The outside, with one in `step` of the points in both directions. */
+  const outside = (step: number) => {
+    const made: number[] = [];
+    for (let r = 0; r < RINGS; r += step) {
+      for (let a = 0; a < AROUND; a += step) {
+        const [i, next, up] = [r * AROUND + a, r * AROUND + ((a + step) % AROUND), step * AROUND];
+        made.push(i, next, i + up, next, next + up, i + up);
+      }
+    }
+    return made;
+  };
   // Close both ends.
   for (const [r, isEnd] of [[0, false], [RINGS, true]] as const) {
     const centre = positions.length / 3;
@@ -640,7 +656,9 @@ function loft(material: Material, sections: Section[], color?: Paint, muscles: M
   geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
   if (color) geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
   if (color) geometry.setAttribute("onShape", new Float32BufferAttribute(onShape, 3));
-  geometry.setIndex(indices);
+  geometry.setIndex([...outside(1), ...indices]);
   geometry.computeVertexNormals();
-  return new Mesh(geometry, material);
+  const made = new Mesh(geometry, material);
+  if (color) made.userData.triangles = [1, 2].map((step) => new Uint16BufferAttribute([...outside(step), ...indices], 1));
+  return made;
 }

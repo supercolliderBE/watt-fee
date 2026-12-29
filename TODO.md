@@ -13,6 +13,9 @@ What is left, in the order that seems best. Details and decisions are in [SPEC.m
 - [ ] Training programs downloaded from real websites: ZWO, ERG, MRC and FIT
 - [ ] Friends: other trainers, power meters, speed and cadence sensors, Windows, Edge, Android
 
+- [ ] Graphics: look at Simple and Normal on an old or slow computer
+- [ ] Graphics that adjust themselves (step 2, after the owner's go-ahead)
+
 ## 2. More browsers
 
 The game needs the browser to pass on Bluetooth. Chrome, Edge and Opera do; Firefox and Safari do not.

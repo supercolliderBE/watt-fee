@@ -36,6 +36,8 @@ export class Crowd {
   private group: Group;
   private fromM: number;
   private toM: number;
+  /** The part of all places that is used, spread evenly. */
+  private part = 1;
   private onlyInView: boolean;
   private shrinks: boolean;
 
@@ -50,6 +52,13 @@ export class Crowd {
     this.mesh.receiveShadow = receives;
   }
 
+  /** Takes effect the next time that it chooses. */
+  setReach(fromM: number, toM: number, part = 1): void {
+    this.fromM = fromM;
+    this.toM = toM;
+    this.part = part;
+  }
+
   /** Chooses which to draw. Numbers on the graphics card are not exact far from 0, so they count from a place near the camera. */
   choose(all: readonly Spots[], view: View, originX: number, originZ: number): void {
     const total = all.reduce((sum, spots) => sum + spots.length / FIELDS, 0);
@@ -60,6 +69,7 @@ export class Crowd {
     let count = 0;
     for (const spots of all) {
       for (let i = 0; i < spots.length; i += FIELDS) {
+        if (this.part < 1 && ((i / FIELDS) * 0.618034) % 1 >= this.part) continue;
         const [x, z] = [spots[i]!, spots[i + 2]!];
         const [dx, dz] = [x - view.x, z - view.z];
         const squared = dx * dx + dz * dz;
