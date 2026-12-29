@@ -9,9 +9,10 @@ const add = (parent: HTMLElement, tag: string, text: string, className = "") => 
   return part;
 };
 
-/** Explains the test before the rider starts it. */
-export function showFtpTest(body: HTMLElement, rider: { riderKg: number; ftpW: number | undefined }, start: (test: Workout) => void, back: () => void): void {
+/** Explains the test before the rider starts it. `about` tells why it is in a collection. Returns the place of its buttons. */
+export function showFtpTest(body: HTMLElement, rider: { riderKg: number; ftpW: number | undefined }, start: (test: Workout) => void, back: () => void, about = ""): HTMLElement {
   body.replaceChildren();
+  if (about) add(body, "p", about);
   add(body, "p", "This test finds your FTP: the power you can hold for about an hour. Training programs use it to choose the right power for you.");
   const steps = add(body, "ul", "");
   add(steps, "li", "5 minutes of easy warm-up.");
@@ -22,15 +23,16 @@ export function showFtpTest(body: HTMLElement, rider: { riderKg: number; ftpW: n
   add(body, "p", "You need a trainer or power meter: estimated power is not good enough for a test. Have water and a fan close by.", "privacy");
   const buttons = add(body, "div", "", "stack");
   const best = suitsLightTest(rider) ? LIGHT_RAMP_TEST : RAMP_TEST;
-  const about = new Map([[RAMP_TEST, ["Normal test", "From 100 W, and 20 W more every minute"]], [LIGHT_RAMP_TEST, ["Light test", "From 50 W, and 10 W more every minute. For new or light riders"]]]);
-  for (const [test, [title, text]] of about) {
+  const choices = new Map([[RAMP_TEST, ["Normal test", "From 100 W, and 20 W more every minute"]], [LIGHT_RAMP_TEST, ["Light test", "From 50 W, and 10 W more every minute. For new or light riders"]]]);
+  for (const [test, [title, text]] of choices) {
     const button = add(buttons, "button", "", "choice");
     add(button, "b", title!);
     add(button, "span", `${text}. Finds an FTP up to ${highestFtp(test)} W.${test === best ? " Suggested for you." : ""}`);
     button.setAttribute("aria-current", String(test === best));
     button.addEventListener("click", () => start(test));
   }
-  add(buttons, "button", "All programs").addEventListener("click", back);
+  add(buttons, "button", "‹ Go back").addEventListener("click", back);
+  return buttons;
 }
 
 export interface FtpResult {
@@ -51,7 +53,7 @@ export function showFtpResult(body: HTMLElement, { ftpW, bestMinuteW, isAtLeast,
   if (isPretend) add(body, "p", "This was the pretend rider, so it says nothing about you.", "warning");
   add(body, "p", currentW === undefined ? "You have no FTP in your profile yet. Do you want to use this one?" : currentW === ftpW ? "That is the same as in your profile." : `Your FTP is now ${currentW} W. Do you want to use the new one?`);
   const buttons = add(body, "div", "", "stack");
-  if (currentW === ftpW) add(buttons, "button", "All programs").addEventListener("click", back);
+  if (currentW === ftpW) add(buttons, "button", "Go on").addEventListener("click", back);
   else {
     add(buttons, "button", `Use ${ftpW} W`, isPretend ? "" : "primary").addEventListener("click", use);
     add(buttons, "button", currentW === undefined ? "Do not use it" : `Keep ${currentW} W`).addEventListener("click", back);

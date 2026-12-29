@@ -841,7 +841,7 @@ The route menu groups routes by the country they start in, found with borders th
 - Files are recognised by what is in them. Steps in percent follow the rider's FTP; steps in watts are used as they are, unless an ERG file says for which FTP it was made. A range of power becomes its middle, and a zone the middle of the usual zone. FIT steps without a fixed time are refused, with an explanation.
 - Not built yet: connecting to an Intervals.icu account, making programs in the game, and sharing.
 
-**FTP test and training collections** were asked for by the owner in December 2026. They are built in four steps, each after the owner's go-ahead: 1, a ramp test (built), 2, the menu with collections, and Raise the Roof as the first, 3, a 20-minute test, and 4, the other collections, a few at a time.
+**FTP test and training collections** were asked for by the owner in December 2026. They are built in four steps, each after the owner's go-ahead: 1, a ramp test (built), 2, the menu with collections, and Raise the Roof as the first (built), 3, a 20-minute test, and 4, the other collections, a few at a time.
 
 *Nothing is copied* (owner's rule). Other games and trainers are only looked at for ideas about what kinds of plans riders like. Every ride, its steps, names and texts are made by us from general training knowledge, never taken from another plan, and a collection never gets a name that another product uses.
 
@@ -860,6 +860,8 @@ The route menu groups routes by the country they start in, found with borders th
 | The Long Build | Advanced | 12 | 4 | 45 to 90 | A much higher FTP |
 | The Big Day | Advanced | 8 | 3 | 45 to 120 | One long event |
 | Punch | Advanced | 4 | 3 | 40 to 60 | Sprints and short hills |
+
+The rides are in `src/core/workout/collections/`, one file for each collection. The menu shows only collections that are complete. A finished ride gets a tick, and the menu suggests the next one, but every ride can be chosen at any time. A rider can also tick a ride by hand, take a tick away, or start a collection again. The ticks are in `done` in the rider's data, with the id of the ride, so an id or the order of rides must never change after it is online. An FTP test in a collection lets the rider choose the normal or the light test.
 
 **Milestone 5: desktop app.** Package the same code for macOS and Windows. Started on the owner's request in December 2026, before Milestone 4 was finished, because Safari and Firefox cannot use Bluetooth.
 

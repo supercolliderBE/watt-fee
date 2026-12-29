@@ -6,8 +6,8 @@ import { isProfile } from "../../core/profile.ts";
 
 export type Data = Record<string, unknown>;
 
-/** `removed` tells which routes, rides and programs were deleted, or they would come back from another place. */
-const PARTS = ["profile", "settings", "removed"] as const;
+/** `done` has the training rides that were finished. `removed` tells which routes, rides and programs were deleted, or they would come back from another place. */
+const PARTS = ["profile", "settings", "done", "removed"] as const;
 
 export const isObject = (value: unknown): value is Data => typeof value === "object" && value !== null && !Array.isArray(value);
 const partOf = (data: Data, part: string): Data => (isObject(data[part]) ? data[part] : {});

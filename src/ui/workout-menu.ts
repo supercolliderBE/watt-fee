@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { LIMITS } from "../core/trainer.ts";
+import { findRide, LEVELS, nextRide, ridesOf, testFor, type TrainingCollection, type TrainingRide } from "../core/workout/collection.ts";
+import { highestFtp, isRampTest } from "../core/workout/ramp-test.ts";
 import { durationOf, FTP_W, LONGEST_WORKOUT_NAME, needsFtp, WorkoutProblem, type Workout } from "../core/workout/workout.ts";
 import { reasonOf } from "./connect-error.ts";
 import { showFtpResult, showFtpTest, type FtpResult } from "./ftp-test.ts";
@@ -14,6 +16,9 @@ interface Actions {
   ftpW(): number | undefined;
   saveFtp(ftpW: number): void;
   riderKg: number;
+  /** The rides of collections that are done. */
+  done(): ReadonlySet<string>;
+  setDone(rideIds: string[], isDone: boolean): void;
   /** The program that the rider is doing. */
   current(): Workout | undefined;
   /** `ftpW` is absent if the program does not need it. */
@@ -22,8 +27,10 @@ interface Actions {
   chooseRoute(): void;
 }
 
-/** Lets the rider add, choose and stop training programs. Returns functions that open it, and show the result of an FTP test. */
-export function showWorkoutMenu(panel: HTMLElement, own: Workout[], routeName: string, actions: Actions): { open(): void; showResult(result: FtpResult): void } {
+type Tab = "Collections" | "My programs";
+
+/** Lets the rider choose training from a collection, or add, choose and stop their own programs. Returns functions that open it, and show the result of an FTP test. */
+export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections: TrainingCollection[], routeName: string, actions: Actions): { open(): void; showResult(test: Workout, result: FtpResult): void } {
   const body = addPart(panel, "");
   const add = (parent: HTMLElement, tag: string, text = "", className = "") => {
     const part = addPart(parent, className, tag);
@@ -33,19 +40,122 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], routeName: s
   const picker = document.createElement("input");
   Object.assign(picker, { type: "file", accept: ".zwo,.erg,.mrc,.fit" });
 
-  const describe = (parent: HTMLElement, workout: Workout) => {
-    add(parent, "b", workout.name);
-    add(parent, "span", [`${clock(durationOf(workout))}`, `${workout.steps.length} steps`, workout === actions.current() ? "You are doing this" : ""].filter(Boolean).join(" · "));
-    add(parent, "div").innerHTML = workoutGraph(workout, actions.ftpW());
+  const isCurrent = ({ id }: { id: string }) => actions.current()?.id.split(":")[0] === id.split(":")[0];
+  const describe = (parent: HTMLElement, workout: Workout, mark = "") => {
+    add(parent, "b", mark + workout.name);
+    add(parent, "span", [`${clock(durationOf(workout))}`, `${workout.steps.length} steps`, isCurrent(workout) ? "You are doing this" : ""].filter(Boolean).join(" · "));
+    add(parent, "div").innerHTML = workoutGraph(workout, isRampTest(workout) ? highestFtp(workout) : actions.ftpW());
   };
 
-  const showList = (message = "") => {
+  const showTabs = (chosen: Tab, message: string) => {
     body.replaceChildren();
-    const text = add(body, "p", message, "message");
-    const test = add(body, "button", "", "choice");
+    const tabs = add(body, "div", "", "tabs");
+    for (const [name, show] of [["Collections", () => showCollections()], ["My programs", () => showOwn()]] as const) {
+      const tab = add(tabs, "button", name);
+      tab.setAttribute("aria-pressed", String(name === chosen));
+      tab.addEventListener("click", show);
+    }
+    return add(body, "p", message, "message");
+  };
+
+  /** What a collection asks of a rider, with its level in a word and a colour. */
+  const describeCollection = (parent: HTMLElement, of: TrainingCollection) => {
+    const rides = ridesOf(of);
+    const minutes = rides.flatMap(({ workout }) => (workout ? [Math.round(durationOf(workout) / 60)] : []));
+    const done = rides.filter(({ id }) => actions.done().has(id)).length;
+    parent.classList.add("training", of.level);
+    const title = add(parent, "div", "", "training-title");
+    add(title, "b", of.name);
+    add(title, "span", LEVELS[of.level], "level");
+    add(parent, "span", `${of.weeks.length} weeks · ${Math.round(rides.length / of.weeks.length)} rides a week · ${Math.min(...minutes)} to ${Math.max(...minutes)} minutes`);
+    if (done > 0) add(parent, "span", `${done} of ${rides.length} rides done`);
+  };
+
+  const showCollections = (message = "") => {
+    showTabs("Collections", message);
+    const test = add(body, "button", "", "choice wide");
     add(test, "b", "Find your FTP");
     add(test, "span", `A test of about 20 minutes. Your FTP is ${actions.ftpW() ? `${actions.ftpW()} W` : "not set yet"}`);
-    test.addEventListener("click", () => showFtpTest(body, { riderKg: actions.riderKg, ftpW: actions.ftpW() }, (chosen) => showWorkout(chosen), () => showList()));
+    test.addEventListener("click", () => showTest((chosen) => showWorkout(chosen), () => showCollections()));
+    const list = add(body, "div", "", "stack");
+    for (const of of collections) {
+      const item = add(list, "button", "", "choice");
+      describeCollection(item, of);
+      item.addEventListener("click", () => showCollection(of));
+    }
+    add(body, "p", "The watts always follow your FTP. The level tells how much time and how many hard efforts it asks. More collections are on their way.", "privacy");
+  };
+
+  const showCollection = (of: TrainingCollection, message = "") => {
+    body.replaceChildren();
+    describeCollection(add(body, "div", "", "choice"), of);
+    add(body, "p", message, "message");
+    add(body, "p", of.about, "privacy");
+    const done = actions.done();
+    const next = nextRide(of, done);
+    const buttons = add(body, "div", "", "stack");
+    if (next) add(buttons, "button", `Next: ${next.name}`, "primary").addEventListener("click", () => showRide(of, next));
+    else add(body, "p", "You have done them all. Well done!");
+    of.weeks.forEach(({ name, rides }, index) => {
+      const week = add(body, "details", "", "group") as HTMLDetailsElement;
+      const count = rides.filter(({ id }) => done.has(id)).length;
+      add(week, "summary", `Week ${index + 1}: ${name} (${count === rides.length ? "✓" : `${count} of ${rides.length}`})`);
+      week.open = next !== undefined && rides.includes(next);
+      const list = add(week, "div", "", "stack");
+      for (const ride of rides) {
+        const item = add(list, "button", "", "choice");
+        const mark = done.has(ride.id) ? "✓ " : "";
+        item.setAttribute("aria-current", String(isCurrent(ride)));
+        if (ride.workout) describe(item, ride.workout, mark);
+        else {
+          add(item, "b", mark + ride.name);
+          add(item, "span", `About 20 minutes${isCurrent(ride) ? " · You are doing this" : ""}`);
+        }
+        item.addEventListener("click", () => showRide(of, ride));
+      }
+    });
+    const last = add(body, "div", "", "stack");
+    if (count(of, done) > 0) add(last, "button", "Start this collection again").addEventListener("click", () => showRestart(of));
+    add(last, "button", "All collections").addEventListener("click", () => showCollections());
+  };
+
+  const count = (of: TrainingCollection, done: ReadonlySet<string>) => ridesOf(of).filter(({ id }) => done.has(id)).length;
+
+  /** Changes what is done, and tells the rider if that cannot be saved. */
+  const mark = (of: TrainingCollection, rides: TrainingRide[], isDone: boolean) => {
+    try {
+      actions.setDone(rides.map(({ id }) => id), isDone);
+      showCollection(of);
+    } catch (error) {
+      showCollection(of, `This could not be saved: ${reasonOf(error)}`);
+    }
+  };
+
+  const showRestart = (of: TrainingCollection) => {
+    body.replaceChildren();
+    add(body, "p", `Start “${of.name}” again? This takes away all ticks. Your recorded rides stay.`);
+    const buttons = add(body, "div", "", "stack");
+    add(buttons, "button", "Yes, start again").addEventListener("click", () => mark(of, ridesOf(of), false));
+    add(buttons, "button", "No, go back").addEventListener("click", () => showCollection(of));
+  };
+
+  const showTest = (start: (test: Workout) => void, back: () => void, about = "") => showFtpTest(body, { riderKg: actions.riderKg, ftpW: actions.ftpW() }, start, back, about);
+
+  const showRide = (of: TrainingCollection, ride: TrainingRide) => {
+    const back = () => showCollection(of);
+    const current = actions.current();
+    const { workout } = ride;
+    const program = current && isCurrent(ride) ? current : workout;
+    const buttons = program ? showWorkout(program) : showTest((test) => showWorkout(testFor(ride, test)), back, ride.about);
+    const isDone = actions.done().has(ride.id);
+    const toggle = document.createElement("button");
+    toggle.textContent = isDone ? "Mark as not done" : "Mark as done";
+    toggle.addEventListener("click", () => mark(of, [ride], !isDone));
+    buttons.insertBefore(toggle, buttons.lastElementChild);
+  };
+
+  const showOwn = (message = "") => {
+    const text = showTabs("My programs", message);
     const upload = add(body, "section", "", "upload");
     add(upload, "button", "Add a training program", "primary").addEventListener("click", () => picker.click());
     picker.onchange = () => {
@@ -74,16 +184,19 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], routeName: s
     }
   };
 
-  const showWorkout = (workout: Workout) => {
+  /** Shows one program. Returns the place of its buttons, of which the last goes back. */
+  const showWorkout = (workout: Workout): HTMLElement => {
     body.replaceChildren();
     describe(add(body, "div", "", "choice"), workout);
-    const isCurrent = workout === actions.current();
+    const found = findRide(collections, workout.id);
+    if (found?.ride.workout) add(body, "p", found.ride.about);
     const buttons = document.createElement("div");
     buttons.className = "stack";
-    if (isCurrent) {
+    if (isCurrent(workout)) {
       add(buttons, "button", "Stop this program", "primary").addEventListener("click", () => {
         actions.stop();
-        showWorkout(workout);
+        if (found) showRide(found.collection, found.ride);
+        else showWorkout(workout);
       });
     } else {
       const ftp = document.createElement("input");
@@ -108,7 +221,10 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], routeName: s
     }
     body.append(buttons);
     if (own.includes(workout)) add(buttons, "button", "Delete this program").addEventListener("click", () => showDelete(workout));
-    add(buttons, "button", "All programs").addEventListener("click", () => showList());
+    if (found) add(buttons, "button", `Back to ${found.collection.name}`).addEventListener("click", () => showCollection(found.collection));
+    else if (own.includes(workout)) add(buttons, "button", "All programs").addEventListener("click", () => showOwn());
+    else add(buttons, "button", "All collections").addEventListener("click", () => showCollections());
+    return buttons;
   };
 
   const showDelete = (workout: Workout) => {
@@ -119,9 +235,9 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], routeName: s
       try {
         actions.remove(workout);
         own.splice(own.indexOf(workout), 1);
-        showList();
+        showOwn();
       } catch (error) {
-        showList(`The program could not be deleted: ${reasonOf(error)}`);
+        showOwn(`The program could not be deleted: ${reasonOf(error)}`);
       }
     });
     add(buttons, "button", "No, keep it").addEventListener("click", () => showWorkout(workout));
@@ -130,17 +246,23 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], routeName: s
   return {
     open: () => {
       const current = actions.current();
-      if (current) showWorkout(current);
-      else showList();
+      const found = current && findRide(collections, current.id);
+      if (found) showRide(found.collection, found.ride);
+      else if (current) showWorkout(current);
+      else showCollections();
     },
-    showResult: (result) => showFtpResult(body, result, actions.ftpW(), () => {
-      try {
-        actions.saveFtp(result.ftpW);
-        showList(`Your FTP is now ${result.ftpW} W.`);
-      } catch (error) {
-        showList(`Your FTP could not be saved: ${reasonOf(error)}`);
-      }
-    }, () => showList()),
+    showResult: (test, result) => {
+      const found = findRide(collections, test.id);
+      const goOn = (message = "") => (found ? showCollection(found.collection, message) : showCollections(message));
+      showFtpResult(body, result, actions.ftpW(), () => {
+        try {
+          actions.saveFtp(result.ftpW);
+          goOn(`Your FTP is now ${result.ftpW} W.`);
+        } catch (error) {
+          goOn(`Your FTP could not be saved: ${reasonOf(error)}`);
+        }
+      }, () => goOn());
+    },
   };
 }
 

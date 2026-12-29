@@ -142,6 +142,14 @@ div.choice { margin-top: 0.8rem; }
 .choice span { color: var(--soft); font-size: 0.85rem; font-weight: 400; }
 .choice svg { display: block; width: 100%; height: 1.8rem; }
 .choice svg:not(.steps) polygon { fill: rgb(223 232 245 / 45%); }
+/* A training collection: the colour helps, but the level is always there in a word too */
+.training { --level: var(--accent); border-left: 0.35rem solid var(--level); }
+.training.medium { --level: var(--power); }
+.training.advanced { --level: #ff6b78; }
+div.training { padding-left: 0.7rem; }
+.training-title { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }
+.choice .level { padding: 0.1rem 0.55rem; border-radius: 1rem; background: var(--level); color: #1b1408; font-size: 0.75rem; font-weight: 700; }
+.choice.wide { width: 100%; margin-top: 0.8rem; }
 .choice[aria-current="true"] { border-color: var(--accent); }
 #routes p, #workouts p, #rides p, #data p, #credits p { line-height: 1.4; }
 #credits { font-size: 0.8rem; }

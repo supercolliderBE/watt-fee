@@ -144,6 +144,17 @@ export class BrowserStorage implements ProfileStore {
     this.saveIn("settings", { workoutId: id });
   }
 
+  /** The ids of the rides in training collections that the rider has done. */
+  loadDone(): Set<string> {
+    const { done } = this.read();
+    return new Set(isObject(done) ? Object.keys(done).filter((id) => typeof done[id] === "number") : []);
+  }
+
+  /** Marks rides as done, or takes that back. */
+  saveDone(ids: string[], isDone: boolean): void {
+    this.saveIn("done", Object.fromEntries(ids.map((id) => [id, isDone ? Date.now() : undefined])));
+  }
+
   /** Tells whose data this is, also on another computer. Random, so it says nothing about the rider. */
   loadRiderId(): string | undefined {
     const { riderId } = this.read();
@@ -181,6 +192,7 @@ export class BrowserStorage implements ProfileStore {
       ...rest,
       profile: both(here.profile, isProfile(other.profile) ? other.profile : undefined),
       settings: both(here.settings, other.settings),
+      ...((here.done || other.done) !== undefined && { done: both(here.done, other.done) }),
       workouts: [...known, ...workoutsIn(other).filter(isNew)],
     });
     for (const { id } of workoutsIn(other)) this.markRemoved(id, false);
@@ -191,7 +203,7 @@ export class BrowserStorage implements ProfileStore {
     return Array.isArray(workouts) ? workouts : [];
   }
 
-  private saveIn(part: "profile" | "settings" | "removed", values: Record<string, unknown>): void {
+  private saveIn(part: "profile" | "settings" | "done" | "removed", values: Record<string, unknown>): void {
     const known = this.read()[part];
     this.write({ [part]: { ...(typeof known === "object" ? known : {}), ...values } });
   }

@@ -30,7 +30,9 @@ import { toDegrees } from "../core/route/location.ts";
 import type { Route } from "../core/route/route.ts";
 import { RouteProblem, routeFromTrack } from "../core/route/track.ts";
 import type { Sensor, Trainer } from "../core/trainer.ts";
-import { highestFtp, RAMP_TESTS, RampTestResult, WARM_UP_S } from "../core/workout/ramp-test.ts";
+import { findRide, findWorkout, ridesOf } from "../core/workout/collection.ts";
+import { TRAINING } from "../core/workout/collections/all.ts";
+import { highestFtp, isRampTest, RampTestResult, WARM_UP_S } from "../core/workout/ramp-test.ts";
 import { WorkoutRun } from "../core/workout/workout-run.ts";
 import { needsFtp, WorkoutProblem, type Workout } from "../core/workout/workout.ts";
 import { RideView } from "../render/ride-view.ts";
@@ -367,7 +369,7 @@ const startProgram = (workout: Workout, ftpW: number | undefined) => {
   stopProgram();
   const run = new WorkoutRun(workout, ftpW);
   recordedWorkout = workout.name;
-  const isTest = RAMP_TESTS.includes(workout);
+  const isTest = isRampTest(workout);
   // The graph of a test is drawn for the highest FTP it can find, or its last steps would look the same.
   const panel = showWorkoutPanel(document.querySelector<HTMLElement>(".effort")!, run, isTest ? highestFtp(workout) : ftpW ?? store.loadFtp(), isTest ? () => endTest() : undefined);
   program = { run, panel, ...(isTest && { test: new RampTestResult(run) }) };
@@ -378,6 +380,16 @@ const startProgram = (workout: Workout, ftpW: number | undefined) => {
     if (ftpW) store.saveFtp(ftpW);
     store.saveWorkoutId(workout.id);
   });
+};
+/** Marks the program as done if it is a ride of a collection. Returns something to tell the rider about it. */
+const tick = ({ id }: Workout): string => {
+  const found = findRide(TRAINING, id);
+  if (!found) return "";
+  trySaving(() => store.saveDone([found.ride.id], true));
+  const rides = ridesOf(found.collection);
+  const done = store.loadDone();
+  const count = rides.filter((ride) => done.has(ride.id)).length;
+  return count === rides.length ? ` You have done all ${count} rides of ${found.collection.name}!` : ` ${count} of ${rides.length} rides of ${found.collection.name} done.`;
 };
 /** Makes the trainer easy, and shows what the test found. */
 const endTest = () => {
@@ -394,15 +406,16 @@ const endTest = () => {
     const why = run.elapsedS <= WARM_UP_S ? "The test stopped in the warm-up" : "There was no whole minute with measured power";
     return controls.setMessage(`${why}, so there is no result. Your FTP is not changed. ${easy}`);
   }
-  controls.setMessage(easy);
-  workoutMenu.showResult({ ftpW, bestMinuteW, isAtLeast: run.isDone, isPretend: pretend.state === "connected" });
+  controls.setMessage(easy + tick(run.workout));
+  workoutMenu.showResult(run.workout, { ftpW, bestMinuteW, isAtLeast: run.isDone, isPretend: pretend.state === "connected" });
   controls.show("workouts");
 };
 const workouts = store.loadWorkouts();
-const chosenBefore = [...workouts, ...RAMP_TESTS].find(({ id }) => id === store.loadWorkoutId());
+const idBefore = store.loadWorkoutId();
+const chosenBefore = workouts.find(({ id }) => id === idBefore) ?? findWorkout(TRAINING, idBefore);
 const ftpBefore = store.loadFtp();
 if (chosenBefore && (ftpBefore || !needsFtp(chosenBefore))) startProgram(chosenBefore, ftpBefore);
-const workoutMenu = showWorkoutMenu(controls.workoutMenu, workouts, route.name, {
+const workoutMenu = showWorkoutMenu(controls.workoutMenu, workouts, TRAINING, route.name, {
   read: async (file) => {
     if (file.size > LARGEST_WORKOUT_BYTES) throw new WorkoutProblem("This file is too large to be a training program.");
     const { name, steps, cues } = readWorkoutFile(new Uint8Array(await file.arrayBuffer()));
@@ -420,6 +433,11 @@ const workoutMenu = showWorkoutMenu(controls.workoutMenu, workouts, route.name, 
   ftpW: () => store.loadFtp(),
   saveFtp: (ftpW) => {
     store.saveFtp(ftpW);
+    share();
+  },
+  done: () => store.loadDone(),
+  setDone: (ids, isDone) => {
+    store.saveDone(ids, isDone);
     share();
   },
   riderKg: profile.riderKg,
@@ -566,8 +584,9 @@ const frame = (now: number) => {
     run.advance(elapsedS, { powerW: rider.powerW, cadenceRpm: cadence.get(time) ?? rider.cadenceRpm });
     program.test?.add(elapsedS, estimatedW === undefined ? rider.powerW : undefined);
     if (run.isDone && !program.test) {
+      const progress = tick(run.workout);
       stopProgram();
-      void celebrate("Training program finished. Well done! The hills are back, and if you ride on, that is added to your ride.");
+      void celebrate(`Training program finished. Well done!${progress} The hills are back, and if you ride on, that is added to your ride.`);
     }
   }
   if (program?.test?.isOver) endTest();

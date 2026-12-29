@@ -26,6 +26,9 @@ export const RAMP_TEST = rampTest("ramp-test", "FTP test", { from: 50, to: 90 },
 export const LIGHT_RAMP_TEST = rampTest("ramp-test-light", "FTP test, light", { from: 30, to: 50 }, { fromW: 50, stepW: 10, toW: 250 });
 export const RAMP_TESTS = [RAMP_TEST, LIGHT_RAMP_TEST];
 
+/** Also if it is a ride of a collection. */
+export const isRampTest = (workout: Workout): boolean => RAMP_TESTS.some(({ steps }) => steps === workout.steps);
+
 /** The highest FTP that a test can find. */
 export const highestFtp = ({ steps }: Workout): number => Math.round(steps.at(-1)!.power!.to * PART_OF_BEST_MINUTE);
 
