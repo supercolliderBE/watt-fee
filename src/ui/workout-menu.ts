@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { LIMITS } from "../core/trainer.ts";
 import { findRide, LEVELS, nextRide, ridesOf, testFor, type TrainingCollection, type TrainingRide } from "../core/workout/collection.ts";
-import { highestFtp, isRampTest } from "../core/workout/ramp-test.ts";
+import { highestFtp, isFtpTest } from "../core/workout/ftp-test.ts";
 import { durationOf, FTP_W, LONGEST_WORKOUT_NAME, needsFtp, WorkoutProblem, type Workout } from "../core/workout/workout.ts";
 import { reasonOf } from "./connect-error.ts";
 import { showFtpResult, showFtpTest, type FtpResult } from "./ftp-test.ts";
@@ -44,7 +44,7 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections:
   const describe = (parent: HTMLElement, workout: Workout, mark = "") => {
     add(parent, "b", mark + workout.name);
     add(parent, "span", [`${clock(durationOf(workout))}`, `${workout.steps.length} steps`, isCurrent(workout) ? "You are doing this" : ""].filter(Boolean).join(" · "));
-    add(parent, "div").innerHTML = workoutGraph(workout, isRampTest(workout) ? highestFtp(workout) : actions.ftpW());
+    add(parent, "div").innerHTML = workoutGraph(workout, highestFtp(workout) ?? actions.ftpW());
   };
 
   const showTabs = (chosen: Tab, message: string) => {
@@ -75,7 +75,7 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections:
     showTabs("Collections", message);
     const test = add(body, "button", "", "choice wide");
     add(test, "b", "Find your FTP");
-    add(test, "span", `A test of about 20 minutes. Your FTP is ${actions.ftpW() ? `${actions.ftpW()} W` : "not set yet"}`);
+    add(test, "span", `A test of 20 or 50 minutes. Your FTP is ${actions.ftpW() ? `${actions.ftpW()} W` : "not set yet"}`);
     test.addEventListener("click", () => showTest((chosen) => showWorkout(chosen), () => showCollections()));
     const list = add(body, "div", "", "stack");
     for (const of of collections) {
@@ -83,7 +83,7 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections:
       describeCollection(item, of);
       item.addEventListener("click", () => showCollection(of));
     }
-    add(body, "p", "The watts always follow your FTP. The level tells how much time and how many hard efforts it asks. More collections are on their way.", "privacy");
+    add(body, "p", "The watts always follow your FTP. The level tells how much time and how many hard efforts it asks.", "privacy");
   };
 
   const showCollection = (of: TrainingCollection, message = "") => {
@@ -109,7 +109,7 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections:
         if (ride.workout) describe(item, ride.workout, mark);
         else {
           add(item, "b", mark + ride.name);
-          add(item, "span", `About 20 minutes${isCurrent(ride) ? " · You are doing this" : ""}`);
+          add(item, "span", `20 or 50 minutes${isCurrent(ride) ? " · You are doing this" : ""}`);
         }
         item.addEventListener("click", () => showRide(of, ride));
       }
@@ -201,16 +201,17 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections:
     } else {
       const ftp = document.createElement("input");
       Object.assign(ftp, { type: "number", min: FTP_W.min, max: FTP_W.max, step: 1, required: true, value: String(actions.ftpW() ?? "") });
+      if (isFtpTest(workout) && needsFtp(workout)) add(body, "p", "For this test a good guess is enough: it only sets the warm-up.");
       if (needsFtp(workout)) {
         add(body, "label", "Your FTP in watts", "name").append(ftp);
         add(body, "p", "FTP is the power you can hold for about an hour. Every step is a part of it, so use the same number as on your training website. It is saved in your profile.", "privacy");
-      } else add(body, "p", "The steps of this program are in watts, so they do not depend on your FTP.", "privacy");
+      } else if (!isFtpTest(workout)) add(body, "p", "The steps of this program are in watts, so they do not depend on your FTP.", "privacy");
       const limit = add(body, "p", "", "message");
       const highestW = () => Math.max(...workout.steps.map(({ power }) => (power ? Math.max(power.from, power.to) * (power.isWatts ? 1 : ftp.valueAsNumber || 0) : 0)));
       const showLimit = () => (limit.textContent = highestW() > LIMITS.powerW.max ? `Some steps are above ${LIMITS.powerW.max} W. For safety, the game goes no higher than that.` : "");
       ftp.addEventListener("input", showLimit);
       showLimit();
-      if (workout.steps.some(({ power }) => !power)) add(body, "p", "Some steps have no power in them. There the hills decide.");
+      if (workout.steps.some(({ power, isSteady }) => !power && !isSteady)) add(body, "p", "Some steps have no power in them. There the hills decide.");
       const start = (then?: () => void) => {
         if (needsFtp(workout) && !ftp.reportValidity()) return;
         actions.start(workout, needsFtp(workout) ? ftp.valueAsNumber : undefined);

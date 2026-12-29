@@ -41,8 +41,8 @@ export function showWorkoutPanel(parent: HTMLElement, run: WorkoutRun, ftpW: num
     add(buttons, "Skip step", "Skip this step", () => run.skipStep());
   }
 
-  const describe = ({ durationS, power }: WorkoutStep) => {
-    if (!power) return `${clock(durationS)} free, on the hills`;
+  const describe = ({ durationS, power, isSteady }: WorkoutStep) => {
+    if (!power) return `${clock(durationS)} ${isSteady ? "at your own pace" : "free, on the hills"}`;
     const { from, to } = run.watts(power);
     return `${clock(durationS)} at ${from === to ? from : `${from} to ${to}`} W`;
   };
@@ -52,8 +52,8 @@ export function showWorkoutPanel(parent: HTMLElement, run: WorkoutRun, ftpW: num
   let shownIndex = -1;
 
   return {
-    /** `powerW` is what the rider does now. */
-    update({ powerW, isPaused }: { powerW: number | undefined; isPaused: boolean }): void {
+    /** `powerW` is what the rider does now, and `note` is something to read when there is no target. */
+    update({ powerW, isPaused, note }: { powerW: number | undefined; isPaused: boolean; note?: string | undefined }): void {
       const { index, leftS, step, next } = run.step;
       const { targetW } = run;
       target(targetW === undefined ? UNKNOWN : String(targetW));
@@ -62,7 +62,7 @@ export function showWorkoutPanel(parent: HTMLElement, run: WorkoutRun, ftpW: num
       const isWaiting = isPaused || run.isWaiting;
       const offW = targetW === undefined || powerW === undefined ? undefined : Math.round(powerW) - targetW;
       const isOn = offW !== undefined && Math.abs(offW) <= CLOSE_W;
-      const effort = targetW === undefined ? "Free: the hills decide" : offW === undefined ? "" : isOn ? "✓ On target" : offW < 0 ? `▲ ${-offW} W more` : `▼ ${offW} W less`;
+      const effort = targetW === undefined ? note ?? (step.isSteady ? "At your own pace" : "Free: the hills decide") : offW === undefined ? "" : isOn ? "✓ On target" : offW < 0 ? `▲ ${-offW} W more` : `▼ ${offW} W less`;
       show(status, isPaused ? "Paused"
         : run.isWaiting ? (run.elapsedS > 0 ? "Pedal to go on" : "Pedal to start")
         : run.cue ?? [effort, step.cadenceRpm && `aim for ${step.cadenceRpm} rpm`].filter(Boolean).join(" · "));

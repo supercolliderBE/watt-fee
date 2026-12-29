@@ -32,7 +32,7 @@ import { RouteProblem, routeFromTrack } from "../core/route/track.ts";
 import type { Sensor, Trainer } from "../core/trainer.ts";
 import { findRide, findWorkout, ridesOf } from "../core/workout/collection.ts";
 import { TRAINING } from "../core/workout/collections/all.ts";
-import { highestFtp, isRampTest, RampTestResult, WARM_UP_S } from "../core/workout/ramp-test.ts";
+import { type FtpTestResult, highestFtp, isFtpTest, watchTest } from "../core/workout/ftp-test.ts";
 import { WorkoutRun } from "../core/workout/workout-run.ts";
 import { needsFtp, WorkoutProblem, type Workout } from "../core/workout/workout.ts";
 import { RideView } from "../render/ride-view.ts";
@@ -56,6 +56,7 @@ import { dataReader, findRider } from "./find-rider.ts";
 import { World } from "../world/generate.ts";
 import { Ground } from "../world/ground.ts";
 
+const STEADY_PERCENT = 1; // like an almost flat road, so that gears can set any power
 const LONGEST_FRAME_S = 1; // while the page is hidden nothing is drawn, and the ride waits
 const LOG_RIDE_EVERY_MS = 5000;
 const SAVE_RIDE_EVERY_MS = 10_000; // a crash loses no more than this
@@ -227,7 +228,7 @@ const keepRide = async (isEnd = false) => {
 };
 
 /** The training program that the rider is doing. */
-let program: { run: WorkoutRun; panel: ReturnType<typeof showWorkoutPanel>; test?: RampTestResult } | undefined;
+let program: { run: WorkoutRun; panel: ReturnType<typeof showWorkoutPanel>; test?: FtpTestResult } | undefined;
 
 const pretend = new SimulatedTrainer();
 const pretendSetup = prepare(pretend);
@@ -369,10 +370,10 @@ const startProgram = (workout: Workout, ftpW: number | undefined) => {
   stopProgram();
   const run = new WorkoutRun(workout, ftpW);
   recordedWorkout = workout.name;
-  const isTest = isRampTest(workout);
-  // The graph of a test is drawn for the highest FTP it can find, or its last steps would look the same.
-  const panel = showWorkoutPanel(document.querySelector<HTMLElement>(".effort")!, run, isTest ? highestFtp(workout) : ftpW ?? store.loadFtp(), isTest ? () => endTest() : undefined);
-  program = { run, panel, ...(isTest && { test: new RampTestResult(run) }) };
+  const isTest = isFtpTest(workout);
+  // The graph of a ramp test is drawn for the highest FTP it can find, or its last steps would look the same.
+  const panel = showWorkoutPanel(document.querySelector<HTMLElement>(".effort")!, run, highestFtp(workout) ?? ftpW ?? store.loadFtp(), isTest ? () => endTest() : undefined);
+  program = { run, panel, ...(isTest && { test: watchTest(run) }) };
   ride.isEndless = true;
   log.add(`Training program: ${workout.steps.length} steps, ${run.durationS} s, FTP ${ftpW ?? "not needed, in"} W`);
   // Choosing a route starts the page again.
@@ -394,20 +395,20 @@ const tick = ({ id }: Workout): string => {
 /** Makes the trainer easy, and shows what the test found. */
 const endTest = () => {
   if (!program?.test) return;
-  const { run, test: { ftpW, bestMinuteW } } = program;
+  const { run, test: { result, hasStarted, what } } = program;
   const isLost = current.trainer.state !== "connected";
   stopProgram();
   if (!isLost) current.hills.release();
   void keepRide(true);
-  log.add(`FTP test ended after ${run.elapsedS.toFixed(0)} s: best minute ${bestMinuteW ?? "-"} W, FTP ${ftpW ?? "-"} W`);
+  log.add(`FTP test ended after ${run.elapsedS.toFixed(0)} s: ${what} ${result?.measuredW ?? "-"} W, FTP ${result?.ftpW ?? "-"} W`);
   if (isLost) return controls.setMessage("The connection was lost, so the test has no result. Your FTP is not changed.");
   const easy = "The trainer is easy now. Pedal gently for a few minutes. Click Hills on when you want the hills back.";
-  if (ftpW === undefined || bestMinuteW === undefined) {
-    const why = run.elapsedS <= WARM_UP_S ? "The test stopped in the warm-up" : "There was no whole minute with measured power";
+  if (!result) {
+    const why = !hasStarted ? "The test stopped in the warm-up" : highestFtp(run.workout) ? "There was no whole minute with measured power" : "The 20 minutes were not complete, or your power was not measured";
     return controls.setMessage(`${why}, so there is no result. Your FTP is not changed. ${easy}`);
   }
   controls.setMessage(easy + tick(run.workout));
-  workoutMenu.showResult(run.workout, { ftpW, bestMinuteW, isAtLeast: run.isDone, isPretend: pretend.state === "connected" });
+  workoutMenu.showResult(run.workout, { ...result, what, isAtLeast: run.isDone && highestFtp(run.workout) !== undefined, isPretend: pretend.state === "connected" });
   controls.show("workouts");
 };
 const workouts = store.loadWorkouts();
@@ -599,10 +600,12 @@ const frame = (now: number) => {
     if (targetW !== undefined) target.hold(targetW);
     else {
       target.letGo();
-      if (hasHills) hills.update(isWaiting || ride.isFinished ? 0 : gradientPercent, now);
+      // In a 20-minute test every rider gets the same easy slope, however strong they want to feel the hills.
+      const isSteady = !isWaiting && program?.run.step.step.isSteady;
+      if (hasHills) hills.update(isWaiting || ride.isFinished ? 0 : isSteady ? STEADY_PERCENT : gradientPercent, now, isSteady ? 1 : undefined);
     }
     // Never while the trainer holds a power, and never while the rider asked for easy pedalling.
-    current.roadFeel.update(targetW !== undefined || isWaiting || hills.isReleased || ride.isFinished ? "tarmac" : ride.surfaceAt(rider), rider.speedMps);
+    current.roadFeel.update(targetW !== undefined || program?.test || isWaiting || hills.isReleased || ride.isFinished ? "tarmac" : ride.surfaceAt(rider), rider.speedMps);
   }
   if (hasStarted && now - loggedAt >= LOG_RIDE_EVERY_MS) {
     loggedAt = now;
@@ -612,7 +615,7 @@ const frame = (now: number) => {
   const moves = !ride.isPaused && !ride.isFinished;
   player.update(rideSounds({ speedMps: moves ? rider.speedMps : 0, powerW: rider.powerW, cadenceRpm: rider.cadenceRpm, birds: world.birdsAt(rider.position.distanceM) * birdsAwake(view.sunNow) * (1 - view.falling), rain: view.rain, surface: ride.surfaceAt(rider) }), elapsedS);
   updateScreen({ powerW: estimatedW ?? shownPower.get(time), heartRateBpm, isEstimated: estimatedW !== undefined });
-  program?.panel.update({ powerW: estimatedW ?? shownPower.get(time), isPaused: ride.isPaused });
+  program?.panel.update({ powerW: estimatedW ?? shownPower.get(time), isPaused: ride.isPaused, note: program.test?.note });
   const load = targetW !== undefined ? `holds ${targetW} W for your training program` : !hasHills ? "measures your power. You see the hills, but cannot feel them." : hills.isReleased ? "released, easy pedalling" : `hill on the trainer ${hills.trainerPercent.toFixed(1)} %`;
   const off = { connection: "disconnected", name: "" } as const;
   controls.update({

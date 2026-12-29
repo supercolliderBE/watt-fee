@@ -19,15 +19,15 @@ export const RAISE_THE_ROOF = collection({
     hard("Two quarters", "Twice 15 minutes at a firm but comfortable pace, to get used to longer efforts.", "Find a rhythm that you can keep", ...times(2, hold(15, 0.8), hold(5, 0.5))),
   ] },
   { name: "First floor", rides: [
-    hard("Three tens", "The same idea as last week, two minutes longer and a little harder.", "Three efforts of 10 minutes today", ...times(3, hold(10, 0.9), hold(4, 0.5))),
-    calm("Light feet", "An easy ride with short parts of fast pedalling. It is about your legs, not about power.", "Easy today, but sometimes fast legs", ...times(5, hold(5, 0.62, 85), hold(2, 0.62, 100))),
+    hard("Three tens", "The same idea as last week, two minutes longer and a little harder.", "Three times 10 minutes today", ...times(3, hold(10, 0.9), hold(4, 0.5))),
+    calm("Light feet", "An easy ride with short parts of fast pedalling. It is about your legs, not about power.", "Easy, but sometimes fast legs", ...times(5, hold(5, 0.62, 85), hold(2, 0.62, 100))),
     hard("Five short flights", "Five efforts of 3 minutes above your FTP. You will breathe hard, and that is the plan.", "Do not start too fast", ...times(5, hold(3, 1.1), hold(3, 0.5))),
     hard("The long corridor", "Three times 12 minutes of steady work with little rest.", "Steady work, short rests", ...times(3, hold(12, 0.82), hold(3, 0.5))),
   ] },
   { name: "Second floor", rides: [
-    hard("Small waves", "You go just under your FTP, and then just over it, without a rest. It teaches your legs to recover while they work.", "Two minutes under, one minute over", ...times(3, ...waves(3, 0.92, 1.05), hold(5, 0.5))),
+    hard("Small waves", "You go just under your FTP, and then just over it, without a rest. It teaches your legs to recover while they work.", "Two minutes under, one over", ...times(3, ...waves(3, 0.92, 1.05), hold(5, 0.5))),
     calm("Long coffee ride", "Easy again, and a little longer.", "Take it easy", hold(40, 0.64)),
-    hard("Five long flights", "The short climbs of last week, but half a minute longer.", "Five times three and a half minutes", ...times(5, hold(3.5, 1.12), hold(3.5, 0.5))),
+    hard("Five long flights", "The short climbs of last week, but half a minute longer.", "Five times 3 and a half minutes", ...times(5, hold(3.5, 1.12), hold(3.5, 0.5))),
     hard("Two twenties", "Twice 20 minutes just below your limit. Long, but you have worked up to it.", "Two long ones. Settle in", ...times(2, hold(20, 0.88), hold(5, 0.5))),
   ] },
   { name: "Let the cement dry", rides: [
@@ -38,8 +38,8 @@ export const RAISE_THE_ROOF = collection({
   ] },
   { name: "Top floor", rides: [
     hard("Knock on the ceiling", "Three times 10 minutes almost at your FTP. Is it too much? Make it 5 % easier with the − button.", "Close to your limit today", ...times(3, hold(10, 0.97), hold(5, 0.5))),
-    calm("Coffee and cake", "An easy ride between two big ones.", "Easy. Keep something for the next one", hold(40, 0.64)),
-    hard("Big waves", "Longer waves than in week 3, and higher ones.", "Two minutes under, one minute over", ...times(3, ...waves(4, 0.93, 1.08), hold(5, 0.5))),
+    calm("Coffee and cake", "An easy ride between two big ones.", "Easy. Save some for the next one", hold(40, 0.64)),
+    hard("Big waves", "Longer waves than in week 3, and higher ones.", "Two minutes under, one over", ...times(3, ...waves(4, 0.93, 1.08), hold(5, 0.5))),
     hard("The long haul", "The longest ride of the six weeks: three quarters of an hour of work in three parts.", "The biggest one. Drink enough", ...times(3, hold(15, 0.9), hold(4, 0.5))),
   ] },
   { name: "Raise the roof", rides: [

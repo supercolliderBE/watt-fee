@@ -31,9 +31,9 @@ export class HillControl {
   }
 
   /** Call often. It sends only when there is something new, and moves gradually. */
-  update(roadPercent: number, now: number): void {
+  update(roadPercent: number, now: number, feel = this.feel): void {
     if (this.released || now - this.lastAt < INTERVAL_MS) return;
-    const goal = clamp(roadPercent * this.feel, LIMITS.gradientPercent);
+    const goal = clamp(roadPercent * feel, LIMITS.gradientPercent);
     const step = clamp(goal - this.sentPercent, { min: -MAX_CHANGE, max: MAX_CHANGE });
     const next = Math.round((this.sentPercent + step) * 10) / 10;
     if (next === this.sentPercent && !this.mustRepeat) return;

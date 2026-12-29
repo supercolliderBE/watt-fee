@@ -68,8 +68,10 @@ The others are suggestions. Names of races are often protected, so collections g
 - [x] A test to find your FTP: ramp test, normal and light
 - [ ] Try the ramp test on the real trainer: does it stop well when you cannot go on, and is the result believable?
 - [x] Training collections: the menu with levels (easy, medium, advanced), and Raise the Roof as the first
-- [ ] A 20-minute FTP test, for riders above 300 W and for those who like it better
-- [ ] The other eight training collections (the list is in SPEC.md, under Milestone 4)
+- [x] A 20-minute FTP test, for riders above 300 W and for those who like it better
+- [x] The other eight training collections (the list is in SPEC.md, under Milestone 4)
+- [ ] Try the 20-minute test on the real trainer: can you set any power with your gears on the 1 % slope?
+- [ ] Ride some of the training collections, and correct what is too hard, too easy or boring. Perhaps ask a coach to look at them
 - [ ] Import FIT and TCX rides as routes, not only GPX
 - [ ] Get planned training from Intervals.icu
 - [ ] Flags on Windows, which shows letters instead

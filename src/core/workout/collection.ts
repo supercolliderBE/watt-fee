@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { RAMP_TESTS } from "./ramp-test.ts";
+import { FTP_TESTS } from "./ftp-test.ts";
 import { durationOf, type Workout, type WorkoutStep } from "./workout.ts";
 
 /** How much time and how many hard efforts a collection asks. FTP already makes the watts right for each rider. */
@@ -43,6 +43,8 @@ interface Plan {
 export const hard = (name: string, about: string, start: string, ...steps: WorkoutStep[]): Plan => ({ name, about, start, steps: [...HARD_WARM_UP, ...steps, COOL_DOWN] });
 /** A ride to recover, or for calm hours. */
 export const calm = (name: string, about: string, start: string, ...steps: WorkoutStep[]): Plan => ({ name, about, start, steps: [slope(5, 0.45, 0.6), ...steps, COOL_DOWN] });
+/** For little time: the shortest warm-up that still prepares for efforts. */
+export const quick = (name: string, about: string, start: string, ...steps: WorkoutStep[]): Plan => ({ name, about, start, steps: [slope(4, 0.5, 0.75), hold(1, 0.95), hold(1, 0.5), ...steps, COOL_DOWN] });
 export const ftpTest = (about: string) => ({ name: "FTP test", about });
 
 /** Gives every ride an id, which must never change: what a rider has done is saved with it. So never change the order of rides. */
@@ -83,7 +85,7 @@ export function findRide(collections: TrainingCollection[], workoutId: string): 
 /** The program with this id, if it comes with the game. */
 export function findWorkout(collections: TrainingCollection[], workoutId: string | undefined): Workout | undefined {
   if (!workoutId) return undefined;
-  const test = RAMP_TESTS.find(({ id }) => id === workoutId.split(":").at(-1));
+  const test = FTP_TESTS.find(({ id }) => id === workoutId.split(":").at(-1));
   if (test && test.id === workoutId) return test;
   const ride = findRide(collections, workoutId)?.ride;
   return ride?.workout ?? (ride && test && testFor(ride, test));

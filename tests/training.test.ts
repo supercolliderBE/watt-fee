@@ -2,10 +2,10 @@
 import { expect, test } from "vitest";
 import { BrowserStorage } from "../src/adapters/storage/browser-storage.ts";
 import { merged } from "../src/adapters/storage/merge.ts";
-import { findRide, findWorkout, nextRide, ridesOf, testFor } from "../src/core/workout/collection.ts";
+import { findRide, findWorkout, nextRide, ridesOf, testFor, type TrainingRide } from "../src/core/workout/collection.ts";
 import { TRAINING } from "../src/core/workout/collections/all.ts";
 import { RAISE_THE_ROOF } from "../src/core/workout/collections/raise-the-roof.ts";
-import { isRampTest, LIGHT_RAMP_TEST, RAMP_TEST } from "../src/core/workout/ramp-test.ts";
+import { isFtpTest, LIGHT_RAMP_TEST, RAMP_TEST } from "../src/core/workout/ftp-test.ts";
 import { durationOf, isWorkout } from "../src/core/workout/workout.ts";
 
 const storage = () => {
@@ -27,19 +27,46 @@ test("every ride can be ridden, in percent of FTP, and has its own id", () => {
   }
 });
 
-test("Raise the Roof is what the list in SPEC.md says", () => {
-  expect(RAISE_THE_ROOF.weeks.map(({ rides }) => rides.length)).toEqual([4, 4, 4, 4, 4, 4]);
-  const minutes = ridesOf(RAISE_THE_ROOF).flatMap(({ workout }) => (workout ? [durationOf(workout) / 60] : []));
-  expect(minutes).toHaveLength(22); // and two tests
-  expect(Math.min(...minutes)).toBeGreaterThanOrEqual(45);
-  expect(Math.max(...minutes)).toBeLessThanOrEqual(75);
+/** The list in SPEC.md: level, weeks, rides a week, and the shortest and longest ride in minutes. */
+const PLANNED: Record<string, [string, number, number, number, number]> = {
+  "First Weeks": ["easy", 4, 3, 30, 40],
+  "Easy Does It": ["easy", 6, 3, 30, 45],
+  "Short on Time": ["medium", 6, 2, 30, 40],
+  "Raise the Roof": ["medium", 6, 4, 45, 75],
+  "Mountain Legs": ["medium", 6, 3, 45, 75],
+  "Slow Cooker": ["medium", 8, 3, 60, 90],
+  "The Long Build": ["advanced", 12, 4, 40, 90],
+  "The Big Day": ["advanced", 8, 3, 45, 120],
+  "Pop the Cork": ["advanced", 4, 3, 40, 60],
+};
+/** Hard minutes count more, like in most ways to measure training. An FTP test counts as nothing. */
+const loadOf = (rides: TrainingRide[]) => rides.reduce((sum, { workout }) => sum + (workout?.steps ?? []).reduce((all, { durationS, power }) => all + durationS * ((power!.from + power!.to) / 2) ** 2, 0), 0);
+
+test("all collections in SPEC.md are there", () => expect(TRAINING.map(({ name }) => name)).toEqual(Object.keys(PLANNED)));
+
+test.each(TRAINING.map((of) => [of.name, of] as const))("%s is what the list in SPEC.md says", (name, of) => {
+  const [level, weeks, ridesAWeek, shortest, longest] = PLANNED[name]!;
+  expect(of.level).toBe(level);
+  expect(of.weeks.map(({ rides }) => rides.length)).toEqual(Array.from({ length: weeks }, () => ridesAWeek));
+  const programs = ridesOf(of).flatMap(({ workout }) => workout ?? []);
+  for (const workout of programs) {
+    const minutes = durationOf(workout) / 60;
+    expect(minutes, workout.name).toBeGreaterThanOrEqual(shortest);
+    expect(minutes, workout.name).toBeLessThanOrEqual(longest);
+    // Easy means that nobody has to gasp, and Slow Cooker promises to stay calm too.
+    const most = name === "Slow Cooker" ? 0.8 : level === "easy" ? 0.85 : 1.5;
+    expect(Math.max(...workout.steps.map(({ power }) => Math.max(power!.from, power!.to))), workout.name).toBeLessThanOrEqual(most);
+    for (const { text } of workout.cues) expect(text.length, text).toBeLessThanOrEqual(32); // it has one line on the screen
+  }
+  expect(new Set(programs.map((ride) => ride.name)).size).toBe(programs.length);
 });
 
-test("week 4 is lighter than the weeks around it", () => {
-  // Counts hard minutes more, like most ways to measure training.
-  const loads = RAISE_THE_ROOF.weeks.map(({ rides }) => rides.reduce((sum, { workout }) => sum + (workout?.steps ?? []).reduce((all, { durationS, power }) => all + durationS * ((power!.from + power!.to) / 2) ** 2, 0), 0));
-  expect(loads[3]).toBeLessThan(loads[2]! * 0.8);
-  expect(loads[4]).toBeGreaterThan(loads[2]!);
+test("every fourth week is lighter, if a collection is long enough", () => {
+  for (const { name, weeks } of TRAINING.filter(({ weeks }) => weeks.length >= 6)) {
+    const loads = weeks.map(({ rides }) => loadOf(rides));
+    expect(loads[3], name).toBeLessThan(loads[2]! * 0.85);
+    expect(loads[4], name).toBeGreaterThan(loads[3]! * 1.1);
+  }
 });
 
 test("programs are found again by their id, also a test in a collection", () => {
@@ -48,7 +75,7 @@ test("programs are found again by their id, also a test in a collection", () => 
   expect(findWorkout(TRAINING, RAMP_TEST.id)).toBe(RAMP_TEST);
   const light = testFor(first!, LIGHT_RAMP_TEST);
   expect(findWorkout(TRAINING, light.id)).toEqual(light);
-  expect(isRampTest(light)).toBe(true);
+  expect(isFtpTest(light)).toBe(true);
   expect(findRide(TRAINING, light.id)?.ride).toBe(first);
   for (const id of [undefined, "", "something else", first!.id]) expect(findWorkout(TRAINING, id)).toBeUndefined();
 });

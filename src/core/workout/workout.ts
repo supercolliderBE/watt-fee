@@ -6,6 +6,8 @@ export interface WorkoutStep {
   /** At the start and at the end of the step, as a part of the rider's FTP (0.9 is 90 %) or in watts. Absent if the rider is free, and then the road decides. */
   power?: { from: number; to: number; isWatts?: true };
   cadenceRpm?: number;
+  /** Without power: the trainer feels like an almost flat road, and the rider sets the pace. */
+  isSteady?: true;
 }
 
 export interface Workout {

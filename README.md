@@ -44,11 +44,11 @@ Trainers that use the standard FTMS protocol should also work, but **none has be
 
 ## Find your FTP
 
-Menu, Training programs, Find your FTP is a ramp test of about 20 minutes. It gets harder every minute until you cannot go on. Then you see your result, and choose whether to use it. It is a maximal effort: read the warning first.
+Menu, Training programs, Find your FTP has three tests. In a ramp test (20 minutes, normal or light) it gets harder every minute until you cannot go on. In the 20-minute test (50 minutes with the warm-up) you set the pace yourself. Then you see your result, and choose whether to use it. It is a maximal effort: read the warning first.
 
 ## Training collections
 
-Menu, Training programs has series of rides for several weeks, made for this game. Each is easy, medium or advanced, and follows your FTP. The first is Raise the Roof: 24 rides in 6 weeks. The game remembers what you have done and suggests the next ride. Your own files are under My programs.
+Menu, Training programs has series of rides for several weeks, made for this game. Each is easy, medium or advanced, and follows your FTP. There are nine, from First Weeks for beginners to The Long Build of 12 weeks. The game remembers what you have done and suggests the next ride. Your own files are under My programs.
 
 ## Training programs longer than the road
 
