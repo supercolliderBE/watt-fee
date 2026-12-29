@@ -407,9 +407,9 @@ interface Feat {
   /** Whether it was an FTP test, which has a jury. */
   isTest?: boolean;
 }
-/** Snacks fall from the sky, and there is a daft prize. */
-const party = ({ occasion, name, trophy, isTest }: Feat) => {
-  if (recorder.samples.length === 0) return;
+/** Snacks fall from the sky, and there is a daft prize. The menu would hide that, so it waits for `isOver`. */
+const party = ({ occasion, name, trophy, isTest }: Feat, isOver = () => {}) => {
+  if (recorder.samples.length === 0) return isOver();
   const snacks = treatsOf(countryOf(route));
   const score = isTest ? juryScore(Math.random) : undefined;
   const special = (["cobbles", "gravel"] as const).find((kind) => shareOf(ride.surfaces, kind, ride.road.lengthM) > SPECIAL_SURFACE);
@@ -419,6 +419,7 @@ const party = ({ occasion, name, trophy, isTest }: Feat) => {
   showPrize(document.body, prize, PRIZE_MS[occasion], () => {
     view.stopParty();
     player.stopCheering();
+    isOver();
   });
 };
 /** Marks the program as done if it is a ride of a collection. Returns something to tell the rider about it, and what to celebrate. */
@@ -456,7 +457,10 @@ const endTest = () => {
   }
   const { text, feat } = tick(run.workout);
   controls.setMessage(easy + text);
-  workoutMenu.showResult(run.workout, { ...result, what, isAtLeast: run.isDone && highestFtp(run.workout) !== undefined, isPretend: pretend.state === "connected" }, () => party(feat));
+  workoutMenu.showResult(run.workout, { ...result, what, isAtLeast: run.isDone && highestFtp(run.workout) !== undefined, isPretend: pretend.state === "connected" }, () => {
+    controls.show(undefined);
+    party(feat, () => controls.show("workouts"));
+  });
   controls.show("workouts");
 };
 const workouts = store.loadWorkouts();
@@ -548,13 +552,16 @@ const showRides = showRideList(controls.rideMenu, {
     void sync?.rides(slot).catch(notShared);
   },
 });
-/** Tells the rider that it is done, and shows the ride with the button for its file. */
+/** Shows the ride that was just done, with the button for its file. */
+const showThisRide = () => {
+  if (recorder.samples.length < SHORTEST_RIDE_S || controls.isMenuOpen()) return;
+  void showRides(recordedId);
+  controls.show("rides");
+};
+/** Tells the rider that it is done. */
 const tellDone = async (message: string) => {
   await keepRide(true);
   controls.setMessage(couldNotSave ? `${message} Your ride cannot be kept in this browser, so save its file now.` : `${message} Your ride is saved.`);
-  if (recorder.samples.length < SHORTEST_RIDE_S) return;
-  void showRides(recordedId);
-  controls.show("rides");
 };
 if (folderView) showFolder(controls.dataMenu, folderView);
 if (folderView?.kind === "waiting") controls.setMessage("Your shared folder has to be allowed again: open Profiles and click Allow the shared folder. You can also just ride, and do it later.");
@@ -636,7 +643,7 @@ const frame = (now: number) => {
     partyToTry = undefined;
   }
   if (ride.isFinished && !wasFinished) {
-    party({ occasion: "route", name: route.name });
+    party({ occasion: "route", name: route.name }, showThisRide);
     void tellDone(rider.position.isBack ? "You are back at the start. Well done!" : "You made it to the finish. Well done!");
   }
   wasFinished = ride.isFinished; // a program that starts after the finish goes on from there
@@ -648,7 +655,7 @@ const frame = (now: number) => {
     if (run.isDone && !program.test) {
       const { text, feat } = tick(run.workout);
       stopProgram();
-      party(feat);
+      party(feat, showThisRide);
       void tellDone(`Training program finished. Well done!${text} The hills are back, and if you ride on, that is added to your ride.`);
     }
   }

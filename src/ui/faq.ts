@@ -84,7 +84,7 @@ export const FAQ: { id: string; title: string; questions: [question: string, ans
     ["My trainer is not in the list, or does not connect", `
       ${list("Turn the pedals to wake it, and put a heart rate strap on.", "Close every other app that may be using it, also on your phone. Most trainers talk to only one app at a time.", "Check that Bluetooth is on, and that the browser may use it.", "If it was switched off in between, close the browser completely, and open it again.")}
       <p>Still nothing? Tell us which trainer it is, under “Get in touch”.</p>`],
-    ["The hills are too heavy, or too light", "<p>Move <b>Hill feel</b> in the menu. It only changes how heavy the trainer gets, not your speed in the game. <b>Release</b> makes the trainer easy at once.</p>"],
+    ["The hills are too heavy, or too light", "<p>Move <b>Hill feel</b>: click the small button with the sliders, beside Menu. It only changes how heavy the trainer gets, not your speed in the game. <b>Release</b> makes the trainer easy at once.</p>"],
     ["Which files can I add?", `
       ${list("Routes: GPX, from 500 m to 300 km, without large gaps in the recording.", "Training programs: ZWO, ERG, MRC and FIT.")}
       <p>Only add files that you may use. They stay on your computer.</p>`],

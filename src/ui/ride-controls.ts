@@ -64,6 +64,10 @@ export interface ControlsState {
   isPaused: boolean;
 }
 
+/** What is in the menu, which lies over the ride. What a rider needs while riding is in the small panel instead. */
+const SECTIONS = { routes: "Routes", workouts: "Training programs", rides: "My rides", data: "Profiles", answers: "Questions and answers", credits: "Credits" };
+type Section = keyof typeof SECTIONS;
+
 /** The buttons of a ride. Returns functions that update them and show a message. */
 export function showRideControls(
   root: HTMLElement, start: { rider: () => RiderProfile; hillFeel: number; roadFeel: number; volume: number; timeOfDay: TimeOfDay; weather: WeatherChoice; steadyPowerW: number; steadyPower: { min: number; max: number } }, actions: Actions,
@@ -71,7 +75,7 @@ export function showRideControls(
   const panel = document.createElement("div");
   panel.className = "controls";
   panel.innerHTML = `
-    <div class="big"><button id="pause">Pause</button><button id="release">Release</button><button id="menu" aria-controls="settings">Menu</button></div>
+    <div class="big"><button id="pause">Pause</button><button id="release">Release</button><button id="menu" aria-controls="menus">Menu</button><button id="adjust" aria-controls="settings" aria-label="Ride settings" title="Ride settings: sensors, hill feel, sound, time of day and weather"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h8M17 7h4M3 17h4M13 17h8" /><circle cx="14" cy="7" r="3" /><circle cx="10" cy="17" r="3" /></svg></button></div>
     <p id="message" class="card" role="alert"></p>
     <div id="devices" class="card" hidden>
       <div class="heading"><button id="back">‹ Back</button><b>Sensors</b></div>
@@ -91,38 +95,10 @@ export function showRideControls(
         </ul>
       </details>
     </div>
-    <div id="routes" class="card" hidden>
-      <div class="heading"><button id="back-from-routes">‹ Back</button><b>Routes</b></div>
-    </div>
-    <div id="workouts" class="card" hidden>
-      <div class="heading"><button id="back-from-workouts">‹ Back</button><b>Training programs</b></div>
-    </div>
-    <div id="rides" class="card" hidden>
-      <div class="heading"><button id="back-from-rides">‹ Back</button><b>My rides</b></div>
-    </div>
-    <div id="data" class="card" hidden>
-      <div class="heading"><button id="back-from-data">‹ Back</button><b>Profiles</b></div>
-      <div class="me"><b></b><span></span></div>
-      <div class="stack">
-        <button id="change-rider">User settings</button>
-        <button id="switch-rider">Change rider</button>
-      </div>
-    </div>
-    <div id="answers" class="card" role="dialog" aria-label="Questions and answers" hidden>
-      <div class="heading"><button id="back-from-faq">‹ Back to the game</button><b>Questions and answers</b></div>
-      <div class="groups">${faq("b")}</div>
-      <div class="questions"><b>What was tested?</b>${works("b")}</div>
-    </div>
-    <div id="credits" class="card" hidden>
-      <div class="heading"><button id="back-from-credits">‹ Back</button><b>Credits</b></div>
-      ${CREDITS}
-    </div>
     <div id="settings" class="card">
       <div class="stack">
         <button id="open-devices"></button>
         <button id="pretend">Try without any sensors</button>
-        <button id="open-routes">Routes</button>
-        <button id="open-workouts">Training programs<span id="next-ride"></span></button>
       </div>
       <p id="feel-part"><label class="slider">Hill feel <input id="feel" type="range" min="0" max="100" step="10" /> <span id="feel-value"></span></label></p>
       <p id="road-part"><label class="slider">Road feel <input id="road" type="range" min="0" max="100" step="10" /> <span id="road-value"></span></label></p>
@@ -130,12 +106,29 @@ export function showRideControls(
       <p><label class="choice">Time of day <select id="time-of-day">${TIMES_OF_DAY.map((time) => `<option value="${time}">${TIME_NAMES[time]}</option>`).join("")}</select></label></p>
       <p><label class="choice">Weather <select id="weather">${WEATHERS.map((weather) => `<option value="${weather}">${WEATHER_NAMES[weather]}</option>`).join("")}</select></label></p>
       <p id="steady-part"><label class="slider"><span>Your power at <span id="steady-at"></span></span> <input id="steady" type="range" min="${start.steadyPower.min}" max="${start.steadyPower.max}" step="10" /> <span id="steady-value"></span></label></p>
-      <div class="stack">
-        <button id="open-rides">My rides</button>
-        <button id="open-data">Profiles</button>
-        <button id="open-faq">Questions and answers</button>
+    </div>
+    <div id="menus" class="card" role="dialog" aria-label="Menu" hidden>
+      <nav>
+        ${(Object.keys(SECTIONS) as Section[]).map((name) => `<button id="open-${name}">${SECTIONS[name]}${name === "workouts" ? `<span id="next-ride"></span>` : ""}</button>`).join("")}
         <button id="save-log">Save the log</button>
-        <button id="open-credits">Credits</button>
+        <button id="close-menus">‹ Back to the ride</button>
+      </nav>
+      <div class="sections">
+        <div id="routes"><h2>${SECTIONS.routes}</h2></div>
+        <div id="workouts"><h2>${SECTIONS.workouts}</h2></div>
+        <div id="rides"><h2>${SECTIONS.rides}</h2></div>
+        <div id="data"><h2>${SECTIONS.data}</h2>
+          <div class="me"><b></b><span></span></div>
+          <div class="stack">
+            <button id="change-rider">User settings</button>
+            <button id="switch-rider">Change rider</button>
+          </div>
+        </div>
+        <div id="answers"><h2>${SECTIONS.answers}</h2>
+          ${faq("b")}
+          <div class="questions"><b>What was tested?</b>${works("b")}</div>
+        </div>
+        <div id="credits"><h2>${SECTIONS.credits}</h2>${CREDITS}</div>
       </div>
     </div>`;
   root.append(panel);
@@ -149,51 +142,61 @@ export function showRideControls(
   const settings = find("#settings");
   const deviceMenu = find("#devices");
   const openDevices = button("#open-devices");
-  const routeMenu = find("#routes");
-  const workoutMenu = find("#workouts");
-  const rideMenu = find("#rides");
-  const dataMenu = find("#data");
-  const credits = find("#credits");
-  const questions = find("#answers");
+  const menus = find("#menus");
+  const adjust = button("#adjust");
   const showRider = () => {
     const rider = start.rider();
     find(".me b").textContent = nameOf(rider);
     find(".me span").textContent = `${rider.riderKg} kg · bike ${rider.bikeKg} kg · FTP ${rider.ftpW ? `${rider.ftpW} W` : "not set"}`;
   };
-  /** Shows one of the menus, or none. */
-  const show = (open: "settings" | "devices" | "routes" | "workouts" | "rides" | "data" | "faq" | "credits" | undefined) => {
-    questions.hidden = open !== "faq";
-    credits.hidden = open !== "credits";
-    rideMenu.hidden = open !== "rides";
-    dataMenu.hidden = open !== "data";
-    routeMenu.hidden = open !== "routes";
-    workoutMenu.hidden = open !== "workouts";
+  let section: Section = "routes";
+  /** Shows the ride settings, the sensors or a part of the menu, or only the ride. */
+  const show = (open: "settings" | "devices" | Section | undefined) => {
+    const isMenu = open !== undefined && open !== "settings" && open !== "devices";
+    if (isMenu) section = open;
+    for (const name of Object.keys(SECTIONS) as Section[]) {
+      find(`#${name}`).hidden = name !== section;
+      button(`#open-${name}`).setAttribute("aria-current", String(name === section));
+    }
+    menus.hidden = !isMenu;
     settings.hidden = open !== "settings";
     deviceMenu.hidden = open !== "devices";
-    menu.setAttribute("aria-expanded", String(open !== undefined));
+    menu.setAttribute("aria-expanded", String(isMenu));
+    adjust.setAttribute("aria-expanded", String(open === "settings" || open === "devices"));
+  };
+  const openSection = (name: Section) => {
+    if (name === "routes") actions.openRoutes();
+    if (name === "workouts") actions.openWorkouts();
+    if (name === "rides") actions.openRides();
+    if (name === "data") {
+      showRider();
+      actions.openData();
+    }
+    show(name);
+    find(".sections").scrollTop = 0;
+    button(`#open-${name}`).focus();
+  };
+  /** Before a ride, the way to connect or try the game stays in sight. */
+  const closeMenus = () => {
+    show(hadStarted ? undefined : "settings");
+    menu.focus();
   };
   show("settings");
-  menu.addEventListener("click", () => show(settings.hidden && deviceMenu.hidden && routeMenu.hidden && workoutMenu.hidden && rideMenu.hidden && dataMenu.hidden && questions.hidden && credits.hidden ? "settings" : undefined));
-  for (const [menuName, openMenu, back] of [["devices", openDevices, button("#back")], ["routes", button("#open-routes"), button("#back-from-routes")], ["workouts", button("#open-workouts"), button("#back-from-workouts")], ["rides", button("#open-rides"), button("#back-from-rides")], ["data", button("#open-data"), button("#back-from-data")], ["faq", button("#open-faq"), button("#back-from-faq")], ["credits", button("#open-credits"), button("#back-from-credits")]] as const) {
-    openMenu.addEventListener("click", () => {
-      if (menuName === "routes") actions.openRoutes();
-      if (menuName === "workouts") actions.openWorkouts();
-      if (menuName === "rides") actions.openRides();
-      if (menuName === "data") {
-        showRider();
-        actions.openData();
-      }
-      show(menuName);
-      back.focus();
-    });
-    back.addEventListener("click", () => {
-      show(menuName === "faq" ? undefined : "settings"); // the questions lie over the game itself
-      (menuName === "faq" ? menu : openMenu).focus();
-    });
-  }
-  questions.addEventListener("keydown", (event) => {
+  menu.addEventListener("click", () => (menus.hidden ? openSection(section) : closeMenus()));
+  button("#close-menus").addEventListener("click", closeMenus);
+  for (const name of Object.keys(SECTIONS) as Section[]) button(`#open-${name}`).addEventListener("click", () => openSection(name));
+  adjust.addEventListener("click", () => show(settings.hidden && deviceMenu.hidden ? "settings" : undefined));
+  openDevices.addEventListener("click", () => {
+    show("devices");
+    button("#back").focus();
+  });
+  button("#back").addEventListener("click", () => {
+    show("settings");
+    openDevices.focus();
+  });
+  menus.addEventListener("keydown", (event) => {
     event.stopPropagation(); // here the arrow keys scroll, and do not change the power of a pretend ride
-    if (event.key === "Escape") show(undefined);
+    if (event.key === "Escape") closeMenus();
   });
   let connectedBefore: DeviceKind[] = [];
 
@@ -252,14 +255,16 @@ export function showRideControls(
     /** What comes next in the training that the rider follows, or nothing. */
     setNextRide: (text: string) => (find("#next-ride").textContent = text),
     /** Where the routes are shown. */
-    routeMenu,
+    routeMenu: find("#routes"),
     /** Where the training programs are shown. */
-    workoutMenu,
+    workoutMenu: find("#workouts"),
     /** Where the rides are shown. */
-    rideMenu,
+    rideMenu: find("#rides"),
     /** Where everything is saved and loaded. */
-    dataMenu,
+    dataMenu: find("#data"),
     show,
+    /** Whether the menu lies over the ride. */
+    isMenuOpen: () => !menus.hidden,
     update(state: ControlsState): void {
       const { devices, hasHills, estimatedAt, hasStarted } = state;
       isReleased = state.isReleased;
