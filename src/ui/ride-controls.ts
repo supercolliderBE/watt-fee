@@ -108,9 +108,9 @@ export function showRideControls(
         <button id="switch-rider">Change rider</button>
       </div>
     </div>
-    <div id="answers" class="card" hidden>
-      <div class="heading"><button id="back-from-faq">‹ Back</button><b>Questions and answers</b></div>
-      ${faq("b")}
+    <div id="answers" class="card" role="dialog" aria-label="Questions and answers" hidden>
+      <div class="heading"><button id="back-from-faq">‹ Back to the game</button><b>Questions and answers</b></div>
+      <div class="groups">${faq("b")}</div>
       <div class="questions"><b>What was tested?</b>${works("b")}</div>
     </div>
     <div id="credits" class="card" hidden>
@@ -187,10 +187,14 @@ export function showRideControls(
       back.focus();
     });
     back.addEventListener("click", () => {
-      show("settings");
-      openMenu.focus();
+      show(menuName === "faq" ? undefined : "settings"); // the questions lie over the game itself
+      (menuName === "faq" ? menu : openMenu).focus();
     });
   }
+  questions.addEventListener("keydown", (event) => {
+    event.stopPropagation(); // here the arrow keys scroll, and do not change the power of a pretend ride
+    if (event.key === "Escape") show(undefined);
+  });
   let connectedBefore: DeviceKind[] = [];
 
   const slider = (id: string, value: number, unit: string, onChange: (value: number) => void) => {

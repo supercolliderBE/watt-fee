@@ -133,8 +133,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 .big button { min-height: calc(var(--buttons) / 5.6); padding: 0; font-size: calc(var(--buttons) / 16.5); border-radius: calc(var(--buttons) / 21); }
 .big button { box-shadow: var(--raised); }
 .big button:not(.primary) { background: var(--card); }
-#settings, #devices, #routes, #workouts, #rides, #data, #answers, #credits, #message { position: static; margin-top: 0.6rem; padding: 0.8rem; }
-#settings, #devices, #routes, #workouts, #rides, #data, #answers, #credits { max-height: 70vh; overflow-y: auto; }
+#settings, #devices, #routes, #workouts, #rides, #data, #credits, #message { position: static; margin-top: 0.6rem; padding: 0.8rem; }
+#settings, #devices, #routes, #workouts, #rides, #data, #credits { max-height: 70vh; overflow-y: auto; }
 #settings > :first-child { margin-top: 0; }
 .choice { display: grid; gap: 0.15rem; text-align: left; }
 div.choice { margin-top: 0.8rem; }
@@ -246,7 +246,7 @@ label.choice { gap: 0.3rem; }
   .progress .unit { font-size: calc(1.8 * var(--u)); }
   /* Messages and menus go below that */
   .big { margin-bottom: calc(9.5 * var(--u)); }
-  #settings, #devices, #routes, #workouts, #rides, #data, #answers, #credits { max-height: 60vh; }
+  #settings, #devices, #routes, #workouts, #rides, #data, #credits { max-height: 60vh; }
   #message { max-width: var(--buttons); margin-left: auto; }
   .note { white-space: normal; text-align: center; font-size: calc(2.4 * var(--u)); }
   .title { max-width: 80vw; }
@@ -294,5 +294,18 @@ label.choice { gap: 0.3rem; }
 .contact { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .contact a { padding: 0.5rem 0.9rem; border-radius: 0.8rem; background: var(--button); font-weight: 600; text-decoration: none; }
 .contact a:hover { filter: brightness(1.15); }
-#answers { font-size: 0.9rem; }
-#answers .works ul { margin: 0.3rem 0 0.9rem; padding-left: 1.1rem; color: var(--soft); }
+/* In the game they lie over the ride, but Pause, Release, Menu and messages stay free */
+#answers {
+  --top: calc(var(--gap) + var(--buttons) / 5.6 + 0.6rem);
+  top: var(--top); left: 50%; z-index: 3; width: min(76rem, 100vw - 2 * var(--gap)); max-height: calc(100vh - var(--top) - var(--gap)); padding: 0 1.6rem 1.6rem; overflow-y: auto;
+  background: rgb(18 27 42 / 96%); font-size: 1.05rem; line-height: 1.5; transform: translateX(-50%);
+}
+#answers .heading { position: sticky; top: 0; z-index: 1; margin: 0 -1.6rem; padding: 1rem 1.6rem; border-bottom: 1px solid var(--line); background: rgb(18 27 42); font-size: 1.35rem; }
+#answers .heading button { font-size: 1rem; }
+#answers .groups { columns: 26rem; column-gap: 2.5rem; }
+#answers .groups .questions { break-inside: avoid; margin: 0; padding-top: 1.4rem; }
+#answers .questions > b { font-size: 1.2rem; }
+#answers .works { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 0.5rem 2rem; margin-top: 0.8rem; }
+#answers .works ul { margin: 0.3rem 0 0; padding-left: 1.1rem; color: var(--soft); }
+#message { position: relative; z-index: 4; }
+@media (max-width: 760px) { #answers { --top: calc(var(--gap) + var(--buttons) / 5.6 + 0.6rem + 9.5 * var(--u)); padding: 0 1rem 1rem; } }

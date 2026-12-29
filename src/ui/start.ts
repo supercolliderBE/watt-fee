@@ -55,8 +55,8 @@ export function showStart(root: HTMLElement, game: string, help: string | undefi
           <p>What fee? There isn't one. You pay in watts. <a href="#why">Why?</a></p>
           <div class="promise"><h2>Private from the first pedal stroke</h2><ul>${pairs(PROMISES)}</ul><a href="#privacy">What happens with my data?</a></div>
           ${help ? `<div class="note" role="note">${help}</div>` : ""}
-          <p class="go">${launch}<a href="#${isWindows ? "windows" : "mac"}">Get the ${isWindows ? "Windows" : "Mac"} app</a><a href="#how">How does it work?</a><a href="#faq">Questions?</a></p>
-          <p class="limits">For Chrome or Edge on a computer, or as an app for Mac or Windows. <b>Not for iPad or iPhone.</b> <a href="#works">See what works</a></p>
+          <p class="go">${launch}${(isWindows ? ["Windows", "Mac"] : ["Mac", "Windows"]).map((name) => `<a class="get" href="#${name.toLowerCase()}">Get the ${name} app</a>`).join("")}</p>
+          <p class="limits">For Chrome or Edge on a computer, or as an app for Mac or Windows. <b>Not for iPad or iPhone.</b> <a href="#works">See what works</a>, <a href="#how">how it works</a>, or <a href="#faq">all questions</a>.</p>
         </div>
       </header>
       <section id="testers">${testers}</section>
