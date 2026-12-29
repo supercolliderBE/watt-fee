@@ -89,4 +89,6 @@ The others are suggestions. Names of races are often protected, so collections g
 
 ## Before sharing widely
 
+- [x] Questions and answers, on the start page and in the game, and forms on GitHub for problems, ideas, roads and trainers
+- [ ] A way to get in touch without a GitHub account, perhaps a mail address only for the game
 - [ ] Check whether the name "Watt Fee?" is free to use

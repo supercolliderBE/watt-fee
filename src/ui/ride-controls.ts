@@ -4,6 +4,7 @@ import { WEATHERS, type WeatherChoice } from "../core/ride/weather.ts";
 import { TIMES_OF_DAY, type TimeOfDay } from "../core/ride/day.ts";
 import { describeConnectError, NOTHING_CHOSEN } from "./connect-error.ts";
 import { CREDITS } from "./credits.ts";
+import { faq, works } from "./faq.ts";
 import { nameOf } from "./rider-list.ts";
 
 /** What a rider can connect, in the order of the buttons. */
@@ -107,6 +108,11 @@ export function showRideControls(
         <button id="switch-rider">Change rider</button>
       </div>
     </div>
+    <div id="answers" class="card" hidden>
+      <div class="heading"><button id="back-from-faq">‹ Back</button><b>Questions and answers</b></div>
+      ${faq("b")}
+      <div class="questions"><b>What was tested?</b>${works("b")}</div>
+    </div>
     <div id="credits" class="card" hidden>
       <div class="heading"><button id="back-from-credits">‹ Back</button><b>Credits</b></div>
       ${CREDITS}
@@ -127,6 +133,7 @@ export function showRideControls(
       <div class="stack">
         <button id="open-rides">My rides</button>
         <button id="open-data">Profiles</button>
+        <button id="open-faq">Questions and answers</button>
         <button id="save-log">Save the log</button>
         <button id="open-credits">Credits</button>
       </div>
@@ -147,13 +154,15 @@ export function showRideControls(
   const rideMenu = find("#rides");
   const dataMenu = find("#data");
   const credits = find("#credits");
+  const questions = find("#answers");
   const showRider = () => {
     const rider = start.rider();
     find(".me b").textContent = nameOf(rider);
     find(".me span").textContent = `${rider.riderKg} kg · bike ${rider.bikeKg} kg · FTP ${rider.ftpW ? `${rider.ftpW} W` : "not set"}`;
   };
   /** Shows one of the menus, or none. */
-  const show = (open: "settings" | "devices" | "routes" | "workouts" | "rides" | "data" | "credits" | undefined) => {
+  const show = (open: "settings" | "devices" | "routes" | "workouts" | "rides" | "data" | "faq" | "credits" | undefined) => {
+    questions.hidden = open !== "faq";
     credits.hidden = open !== "credits";
     rideMenu.hidden = open !== "rides";
     dataMenu.hidden = open !== "data";
@@ -164,8 +173,8 @@ export function showRideControls(
     menu.setAttribute("aria-expanded", String(open !== undefined));
   };
   show("settings");
-  menu.addEventListener("click", () => show(settings.hidden && deviceMenu.hidden && routeMenu.hidden && workoutMenu.hidden && rideMenu.hidden && dataMenu.hidden && credits.hidden ? "settings" : undefined));
-  for (const [menuName, openMenu, back] of [["devices", openDevices, button("#back")], ["routes", button("#open-routes"), button("#back-from-routes")], ["workouts", button("#open-workouts"), button("#back-from-workouts")], ["rides", button("#open-rides"), button("#back-from-rides")], ["data", button("#open-data"), button("#back-from-data")], ["credits", button("#open-credits"), button("#back-from-credits")]] as const) {
+  menu.addEventListener("click", () => show(settings.hidden && deviceMenu.hidden && routeMenu.hidden && workoutMenu.hidden && rideMenu.hidden && dataMenu.hidden && questions.hidden && credits.hidden ? "settings" : undefined));
+  for (const [menuName, openMenu, back] of [["devices", openDevices, button("#back")], ["routes", button("#open-routes"), button("#back-from-routes")], ["workouts", button("#open-workouts"), button("#back-from-workouts")], ["rides", button("#open-rides"), button("#back-from-rides")], ["data", button("#open-data"), button("#back-from-data")], ["faq", button("#open-faq"), button("#back-from-faq")], ["credits", button("#open-credits"), button("#back-from-credits")]] as const) {
     openMenu.addEventListener("click", () => {
       if (menuName === "routes") actions.openRoutes();
       if (menuName === "workouts") actions.openWorkouts();

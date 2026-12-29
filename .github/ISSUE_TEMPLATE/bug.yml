@@ -1,0 +1,41 @@
+name: Report a problem
+description: Something does not work, or looks wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everybody can read this.** Please leave out your address, your health and your ride files.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you see, and what did you expect? A picture of the screen helps.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where do you play?
+      options: [Chrome, Edge, The app for Mac, The app for Windows, Safari or Firefox, Something else]
+    validations:
+      required: true
+  - type: input
+    id: computer
+    attributes:
+      label: Which computer?
+      placeholder: For example a MacBook Air M2, or a PC with Windows 11
+  - type: input
+    id: trainer
+    attributes:
+      label: Which trainer or sensors?
+      description: The model is enough. Please do not give a serial number.
+  - type: input
+    id: route
+    attributes:
+      label: Which route or training program?
+  - type: textarea
+    id: log
+    attributes:
+      label: The log, if you want to share it
+      description: '"Save the log" in the menu of the game makes a file. It has your FTP, power and heart rate, so look at it first. You can drag it here.'

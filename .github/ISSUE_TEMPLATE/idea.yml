@@ -1,0 +1,15 @@
+name: Suggest something
+description: An idea to make the game better
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everybody can read this.** Please leave out your address, your health and your ride files.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: Tell what you want to do, and why it would be good. No need to know how to build it.
+    validations:
+      required: true

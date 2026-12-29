@@ -50,8 +50,6 @@ body { margin: 0; }
 .works .no { --mark: #ff7a6b; }
 .works ul { display: grid; gap: 0.55rem; margin: 0.8rem 0 0; padding-left: 1.1rem; color: var(--soft); }
 .works li::marker { color: var(--mark); }
-.facts { max-width: 48rem; margin: 1rem 0 0; padding-left: 1.2rem; }
-.facts li + li { margin-top: 0.6rem; }
 .start footer { padding-top: 4rem; padding-bottom: 3rem; color: var(--soft); font-size: 0.85rem; }
 .start footer p { margin-top: 0.8rem; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
@@ -61,3 +59,7 @@ body { margin: 0; }
 #app .go { margin-top: 1rem; }
 #app ol { max-width: 44rem; margin: 1rem 0; }
 #app li { margin-bottom: 0.4rem; }
+section#faq { font-size: 1rem; }
+section#faq .questions { max-width: 48rem; margin-top: 2.2rem; }
+section#faq summary { font-size: 1.05rem; font-weight: 600; }
+section#faq li { margin-top: 0.3rem; }

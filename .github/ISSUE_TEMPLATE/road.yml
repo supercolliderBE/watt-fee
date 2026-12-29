@@ -1,0 +1,33 @@
+name: Ask for a road
+description: A climb, a stage or a nice road that should come with the game
+labels: [road request]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everybody can read this.** Please leave out your address, your health and your ride files.
+        Please do not ask for a road that begins at your own front door. You can add that one yourself in the game, with a GPX file, and it stays on your computer.
+  - type: input
+    id: name
+    attributes:
+      label: Which road?
+      placeholder: For example the Col de la Madeleine
+    validations:
+      required: true
+  - type: input
+    id: country
+    attributes:
+      label: In which country?
+    validations:
+      required: true
+  - type: textarea
+    id: line
+    attributes:
+      label: Where does it start and end?
+      description: Names of villages are fine. A link to a public map helps.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why this one?

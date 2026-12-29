@@ -12,6 +12,10 @@ Made by [supercolliderBE](https://github.com/supercolliderBE), because indoor cy
 
 Open **https://supercolliderbe.github.io/watt-fee/** in Chrome or Edge on a computer. Nothing to install, and no account.
 
+## Questions, problems and ideas
+
+The [questions and answers](https://supercolliderbe.github.io/watt-fee/#faq) say what is sent to the internet, how to save things, and what does not work yet. They are in the menu of the game too. [Report a problem, suggest something, ask for a road, or tell how your trainer did](https://github.com/supercolliderBE/watt-fee/issues/new/choose).
+
 ## Commands
 
 You need [Node.js](https://nodejs.org) 22.18 or newer (even-numbered versions). Run these in the project folder:

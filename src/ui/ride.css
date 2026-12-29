@@ -133,8 +133,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 .big button { min-height: calc(var(--buttons) / 5.6); padding: 0; font-size: calc(var(--buttons) / 16.5); border-radius: calc(var(--buttons) / 21); }
 .big button { box-shadow: var(--raised); }
 .big button:not(.primary) { background: var(--card); }
-#settings, #devices, #routes, #workouts, #rides, #data, #credits, #message { position: static; margin-top: 0.6rem; padding: 0.8rem; }
-#settings, #devices, #routes, #workouts, #rides, #data, #credits { max-height: 70vh; overflow-y: auto; }
+#settings, #devices, #routes, #workouts, #rides, #data, #answers, #credits, #message { position: static; margin-top: 0.6rem; padding: 0.8rem; }
+#settings, #devices, #routes, #workouts, #rides, #data, #answers, #credits { max-height: 70vh; overflow-y: auto; }
 #settings > :first-child { margin-top: 0; }
 .choice { display: grid; gap: 0.15rem; text-align: left; }
 div.choice { margin-top: 0.8rem; }
@@ -151,7 +151,7 @@ div.training { padding-left: 0.7rem; }
 .choice .level { padding: 0.1rem 0.55rem; border-radius: 1rem; background: var(--level); color: #1b1408; font-size: 0.75rem; font-weight: 700; }
 .choice.wide { width: 100%; margin-top: 0.8rem; }
 .choice[aria-current="true"] { border-color: var(--accent); }
-#routes p, #workouts p, #rides p, #data p, #credits p { line-height: 1.4; }
+#routes p, #workouts p, #rides p, #data p, #answers p, #credits p { line-height: 1.4; }
 #credits { font-size: 0.8rem; }
 #credits a { color: inherit; }
 #credits ul { padding-left: 1.1rem; }
@@ -246,7 +246,7 @@ label.choice { gap: 0.3rem; }
   .progress .unit { font-size: calc(1.8 * var(--u)); }
   /* Messages and menus go below that */
   .big { margin-bottom: calc(9.5 * var(--u)); }
-  #settings, #devices, #routes, #workouts, #rides, #data, #credits { max-height: 60vh; }
+  #settings, #devices, #routes, #workouts, #rides, #data, #answers, #credits { max-height: 60vh; }
   #message { max-width: var(--buttons); margin-left: auto; }
   .note { white-space: normal; text-align: center; font-size: calc(2.4 * var(--u)); }
   .title { max-width: 80vw; }
@@ -284,3 +284,15 @@ label.choice { gap: 0.3rem; }
 .choice .go { justify-self: stretch; margin-top: 0.3rem; padding: 0.45rem; border-radius: 0.6rem; background: var(--green); color: #0b1a14; font-size: 0.95rem; font-weight: 700; text-align: center; }
 #workouts h3 { margin: 1.1rem 0 0; font-size: 0.95rem; }
 #next-ride { display: block; color: var(--soft); font-size: 0.8rem; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Questions and answers, here and on the start page */
+.questions { margin-top: 1.2rem; }
+.questions details { margin: 0; padding: 0.65rem 0; border-bottom: 1px solid var(--line); }
+.questions summary { color: var(--text); }
+.questions details p { margin: 0.5rem 0 0; }
+.questions details div { color: var(--soft); }
+.questions a { color: var(--text); }
+.contact { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.contact a { padding: 0.5rem 0.9rem; border-radius: 0.8rem; background: var(--button); font-weight: 600; text-decoration: none; }
+.contact a:hover { filter: brightness(1.15); }
+#answers { font-size: 0.9rem; }
+#answers .works ul { margin: 0.3rem 0 0.9rem; padding-left: 1.1rem; color: var(--soft); }
