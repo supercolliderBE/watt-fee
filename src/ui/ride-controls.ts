@@ -100,9 +100,9 @@ export function showRideControls(
         <button id="open-devices"></button>
         <button id="pretend">Try without any sensors</button>
       </div>
-      <p id="feel-part"><label class="slider">Hill feel <input id="feel" type="range" min="0" max="100" step="10" /> <span id="feel-value"></span></label></p>
-      <p id="road-part"><label class="slider">Road feel <input id="road" type="range" min="0" max="100" step="10" /> <span id="road-value"></span></label></p>
-      <p><label class="slider">Sound <input id="volume" type="range" min="0" max="100" step="10" /> <span id="volume-value"></span></label></p>
+      <p id="feel-part"><label class="slider"><span>Hill feel</span> <input id="feel" type="range" min="0" max="100" step="10" /> <span id="feel-value"></span></label></p>
+      <p id="road-part"><label class="slider"><span>Road feel</span> <input id="road" type="range" min="0" max="100" step="10" /> <span id="road-value"></span></label></p>
+      <p><label class="slider"><span>Sound</span> <input id="volume" type="range" min="0" max="100" step="10" /> <span id="volume-value"></span></label></p>
       <p><label class="choice">Time of day <select id="time-of-day">${TIMES_OF_DAY.map((time) => `<option value="${time}">${TIME_NAMES[time]}</option>`).join("")}</select></label></p>
       <p><label class="choice">Weather <select id="weather">${WEATHERS.map((weather) => `<option value="${weather}">${WEATHER_NAMES[weather]}</option>`).join("")}</select></label></p>
       <p id="steady-part"><label class="slider"><span>Your power at <span id="steady-at"></span></span> <input id="steady" type="range" min="${start.steadyPower.min}" max="${start.steadyPower.max}" step="10" /> <span id="steady-value"></span></label></p>

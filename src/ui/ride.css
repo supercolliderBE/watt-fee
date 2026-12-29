@@ -231,13 +231,15 @@ details li + li { margin-top: 0.4rem; }
 #message, .warning { color: var(--power); }
 #workouts .result { margin: 0.2rem 0; color: var(--accent); font-size: 3rem; font-weight: 700; line-height: 1.1; }
 #message:empty { display: none; }
-.slider { display: flex; align-items: center; gap: 0.6rem; }
+/* Each slider has the same length, whatever stands beside it, so that 50 % is in the same place */
+.slider { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr) 3.2rem; align-items: center; gap: 0.6rem; }
+.slider > :last-child { text-align: right; white-space: nowrap; }
 /* The name goes above the menu, so that what is chosen has the whole width and is never cut off */
 label.choice { gap: 0.3rem; }
 .choice select { width: 100%; text-overflow: ellipsis; padding: 0.4rem 0.5rem; font: inherit; color: #fff; color-scheme: dark; background: #44546f; border: 1px solid rgb(255 255 255 / 0.2); border-radius: 0.5rem; }
-#steady-part .slider { flex-wrap: wrap; }
-#steady-part .slider > :first-child { flex: 1 0 100%; margin-bottom: -0.4rem; }
-.slider input { flex: 1; min-width: 0; accent-color: var(--accent); }
+#steady-part .slider > :first-child { grid-column: 1 / -1; margin-bottom: -0.4rem; }
+#steady-part .slider > input { grid-column: 1 / 3; }
+.slider input { width: 100%; min-width: 0; margin: 0; accent-color: var(--accent); }
 
 /* A narrow window: speed, distance and time go below the buttons */
 @media (max-width: 760px) {
