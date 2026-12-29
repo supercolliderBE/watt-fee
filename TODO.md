@@ -70,7 +70,6 @@ The others are suggestions. Names of races are often protected, so collections g
 - [x] Training collections: the menu with levels (easy, medium, advanced), and Raise the Roof as the first
 - [x] A 20-minute FTP test, for riders above 300 W and for those who like it better
 - [x] Celebrations: snacks from the sky, daft prizes, trophies and people who cheer
-- [ ] Listen to the cheering at a finish: is it mellow enough?
 - [x] The other eight training collections (the list is in SPEC.md, under Milestone 4)
 - [ ] Try the 20-minute test on the real trainer: can you set any power with your gears on the 1 % slope?
 - [ ] Ride some of the training collections, and correct what is too hard, too easy or boring. Perhaps ask a coach to look at them
