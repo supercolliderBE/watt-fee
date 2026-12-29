@@ -94,6 +94,15 @@ export function clock(elapsedS: number): string {
   return minutes < 60 ? `${minutes}:${two(seconds % 60)}` : `${Math.floor(minutes / 60)}:${two(minutes % 60)}:${two(seconds % 60)}`;
 }
 
+/** The way back to the list that a page came from. Always at the top, where it stays in the same place. */
+export function addBack(page: HTMLElement, to: string, act: () => void): void {
+  const back = document.createElement("button");
+  back.className = "back";
+  back.textContent = `‹ ${to}`; // never as HTML: names come from files
+  back.addEventListener("click", act);
+  page.prepend(back);
+}
+
 export function addPart(parent: HTMLElement, className: string, tag = "div"): HTMLElement {
   const part = document.createElement(tag);
   part.className = className;

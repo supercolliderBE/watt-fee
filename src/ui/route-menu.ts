@@ -4,7 +4,7 @@ import { Elevation } from "../core/route/elevation.ts";
 import { Road, type Route } from "../core/route/route.ts";
 import { cleanRouteName, LONGEST_ROUTE_NAME, RouteProblem } from "../core/route/track.ts";
 import { reasonOf } from "./connect-error.ts";
-import { heightsAlong, profileLine } from "./ride-screen.ts";
+import { addBack, heightsAlong, profileLine } from "./ride-screen.ts";
 
 interface Actions {
   /** Makes a route of a ride file. Saves nothing yet. */
@@ -79,14 +79,15 @@ export function showRouteMenu(panel: HTMLElement, builtIn: RouteSummary[], stand
   const showCollections = (shown?: RouteSummary) => {
     showTabs("Collections");
     for (const { name, about, routes } of collections) {
-      addGroup(name, about, routes, shown !== undefined && routes.includes(shown), (item, route) => describe(item, route, [route.country, hereNote(route)].filter(Boolean).join(" · ")), (route) => showSummary(route, "Back to the collection", showCollections));
+      addGroup(name, about, routes, shown !== undefined && routes.includes(shown), (item, route) => describe(item, route, [route.country, hereNote(route)].filter(Boolean).join(" · ")), (route) => showSummary(route, "All collections", showCollections));
     }
   };
 
   const showSummary = (route: RouteSummary, back: string, goBack: (shown: RouteSummary) => void) => {
     body.replaceChildren();
     describe(add(body, "div", "", "choice"), route, hereNote(route));
-    add(addRideButton(route), "button", back).addEventListener("click", () => goBack(route));
+    addRideButton(route);
+    addBack(body, back, () => goBack(route));
   };
 
   /** Adds the place for the buttons of a route, with the first of them unless the rider is on it already. */
@@ -160,7 +161,7 @@ export function showRouteMenu(panel: HTMLElement, builtIn: RouteSummary[], stand
     describeRoute(add(body, "div", "", "choice"), route, noteOn(route));
     const buttons = addRideButton(route);
     add(buttons, "button", "Delete this route", "delete").addEventListener("click", () => showDelete(route));
-    add(buttons, "button", "All routes").addEventListener("click", () => showOwn());
+    addBack(body, "All routes", () => showOwn());
   };
 
   const showDelete = (route: Route) => {

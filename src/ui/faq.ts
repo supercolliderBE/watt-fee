@@ -63,7 +63,7 @@ export const FAQ: { id: string; title: string; questions: [question: string, ans
     ["Does the game send my rides to Garmin or Strava?", "<p>No. You save a ride as a file, and add it there yourself if you want to. From then on, their rules apply to it.</p>"],
     ["Can you see my data, or get it back if I lose it?", "<p>No, neither. It never reaches us. So save your profile to a file now and then.</p>"],
     ["How do I delete everything?", `
-      ${list("One ride, route or training program: open it in the menu, and delete it there. Deleting a route also deletes all saved maps.", "A whole rider: Menu, Profiles, Change rider, and then Remove.", "Everything in a browser: clear the data of this website in the settings of the browser.", "In the app, or with a shared folder: removing a rider leaves their files in the folder <b>watt-fee</b> in your Documents. Delete those yourself.")}`],
+      ${list("One ride, route or training program: open it in the menu, and delete it there. Deleting a route also deletes all saved maps.", "A whole rider: Menu, Profiles, Switch or remove a rider, and then Remove.", "Everything in a browser: clear the data of this website in the settings of the browser.", "In the app, or with a shared folder: removing a rider leaves their files in the folder <b>watt-fee</b> in your Documents. Delete those yourself.")}`],
   ] },
   { id: "saving", title: "Saving and moving", questions: [
     ["How do I save a ride?", "<p>You do not have to. Every ride is kept by itself, also if you stop halfway. If something crashes, you lose 10 seconds at most. Look under Menu, My rides.</p>"],
@@ -75,7 +75,7 @@ export const FAQ: { id: string; title: string; questions: [question: string, ans
       <p>The file is not locked, and shows your weight, your heart rate and where your routes are. Keep it to yourself.</p>`],
     ["Can I lose my data?", `
       <p>Yes, if it is only in a browser: when you clear the data of the browser, or use a private window. Safari also throws it away if you do not use the page for a week. Save your profile to a file, or use the app or the shared folder.</p>`],
-    ["Can more people ride on one computer?", "<p>Yes. Each has their own profile, routes, training programs and rides: Menu, Profiles, Change rider. There are no passwords, so it keeps riders apart, but not secret.</p>"],
+    ["Can more people ride on one computer?", "<p>Yes. Each has their own profile, routes, training programs and rides: Menu, Profiles, Switch or remove a rider. There are no passwords, so it keeps riders apart, but not secret.</p>"],
   ] },
   { id: "riding", title: "Riding", questions: [
     ["What do I need?", `

@@ -214,6 +214,8 @@ let isPretendRide = false;
 let savedAt = -Infinity;
 let savedSamples = 0;
 let couldNotSave = false;
+/** The rider deleted the ride of this moment, so it must not be saved again. */
+let isDeleted = false;
 let sharedAt = -Infinity;
 let sharedSamples = 0;
 /** The ride of this moment, also if the browser does not keep it. */
@@ -221,6 +223,7 @@ const rideNow = () => recorder.samples.length < SHORTEST_RIDE_S ? undefined
   : { id: recordedId, routeName: route.name, workoutName: recordedWorkout, isPretend: isPretendRide, summary: summaryOf(recorder.samples), fit: writeFitRide(recorder.samples) };
 /** Keeps the ride so far, in place of what was kept of it before. */
 const keepRide = async (isEnd = false) => {
+  if (isDeleted) return;
   const { samples } = recorder;
   if (sync && samples.length >= SHORTEST_RIDE_S && samples.length !== sharedSamples && (isEnd || performance.now() - sharedAt >= SHARE_RIDE_EVERY_MS)) {
     sharedAt = performance.now();
@@ -314,6 +317,8 @@ const controls = showRideControls(document.body, { rider: riderNow, hillFeel, ro
     return pretend.connect();
   },
   changeRider: () => {
+    void keepRide(true);
+    ride.isPaused = true;
     void askProfile(document.body, riderNow(), { title: "User settings" }, (page) => {
       const cancel = addPart(page, "wide", "button");
       cancel.textContent = "Cancel";
@@ -323,7 +328,8 @@ const controls = showRideControls(document.body, { rider: riderNow, hillFeel, ro
       location.reload();
     });
   },
-  switchRider: () => {
+  switchRider: async () => {
+    await keepRide(true);
     trySaving(() => riders.askAgain());
     location.reload();
   },
@@ -559,9 +565,19 @@ const showRides = showRideList(controls.rideMenu, {
   isShared: sync !== undefined,
   save: (saved) => saveFile(rideFileName(saved), saved.fit, "application/vnd.ant.fit"),
   remove: async ({ id }) => {
-    await rideStore.remove(id);
+    const isNow = id === recordedId;
+    if (isNow) isDeleted = true;
+    try {
+      await rideStore.remove(id);
+    } catch (error) {
+      isDeleted = false;
+      throw error;
+    }
     share();
-    void sync?.rides(slot).catch(notShared);
+    const shared = sync?.rides(slot).catch(notShared);
+    if (!isNow) return;
+    await shared;
+    location.reload();
   },
 });
 /** Shows the ride that was just done, with the button for its file. */

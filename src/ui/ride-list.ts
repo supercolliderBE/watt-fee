@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { SavedRide } from "../core/ride/ride-recorder.ts";
 import { reasonOf } from "./connect-error.ts";
-import { addPart, clock } from "./ride-screen.ts";
+import { addBack, addPart, clock } from "./ride-screen.ts";
 import { fileNameOf } from "./save-file.ts";
 
 interface Actions {
   /** All rides, with the one of this moment. */
   list(): Promise<SavedRide[]>;
-  /** The ride that is going on, which cannot be deleted. */
+  /** The ride that is going on. Deleting it ends it, and starts the game again. */
   currentId: string;
   /** Whether they are also in the folder that the app and browsers share. */
   isShared: boolean;
@@ -69,8 +69,8 @@ export function showRideList(parent: HTMLElement, actions: Actions): (id?: strin
       actions.save(ride);
       message.textContent = "Saved. The FIT file is in your downloads folder.";
     });
-    if (ride.id !== actions.currentId) add(buttons, "button", "Delete this ride", "delete").addEventListener("click", () => showDelete(ride, rides));
-    add(buttons, "button", "All rides").addEventListener("click", () => void open());
+    add(buttons, "button", "Delete this ride", "delete").addEventListener("click", () => showDelete(ride, rides));
+    addBack(body, "All rides", () => void open());
     const help = add(body, "details");
     add(help, "summary", "How do I add it to Garmin or Strava?");
     const steps = add(help, "ul");
@@ -85,6 +85,7 @@ export function showRideList(parent: HTMLElement, actions: Actions): (id?: strin
   const showDelete = (ride: SavedRide, rides: SavedRide[]) => {
     body.replaceChildren();
     add(body, "p", `Delete your ride on ${ride.routeName} of ${when(ride)}? This cannot be undone.`);
+    if (ride.id === actions.currentId) add(body, "p", "This is the ride that you are doing now. It ends, you go back to the start, and you will have to connect your sensors again.");
     const buttons = add(body, "div", "", "stack");
     add(buttons, "button", "Yes, delete it", "delete").addEventListener("click", () => {
       actions.remove(ride).then(() => showList(rides.filter((other) => other !== ride)), (error: unknown) => showList(rides, `The ride could not be deleted: ${reasonOf(error)}`));

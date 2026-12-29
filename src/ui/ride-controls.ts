@@ -125,7 +125,12 @@ export function showRideControls(
           <div class="me"><b></b><span></span></div>
           <div class="stack">
             <button id="change-rider">User settings</button>
-            <button id="switch-rider">Change rider</button>
+            <button id="switch-rider">Switch or remove a rider</button>
+          </div>
+          <div id="leave" class="stack" hidden>
+            <p></p>
+            <button id="leave-yes"></button>
+            <button id="leave-no"></button>
           </div>
         </div>
         <div id="answers"><h2>${SECTIONS.answers}</h2>
@@ -138,7 +143,7 @@ export function showRideControls(
   root.append(panel);
   const find = <T extends HTMLElement = HTMLElement>(selector: string) => panel.querySelector<T>(selector)!;
   const button = (id: string) => find<HTMLButtonElement>(id);
-  const [release, pretend, pause, changeRider, menu] = [button("#release"), button("#pretend"), button("#pause"), button("#change-rider"), button("#menu")];
+  const [release, pretend, pause, menu] = [button("#release"), button("#pretend"), button("#pause"), button("#menu")];
   const setMessage = (text: string) => (find("#message").textContent = text);
   let isReleased = false;
   let isPaused = false;
@@ -175,6 +180,7 @@ export function showRideControls(
     if (name === "rides") actions.openRides();
     if (name === "data") {
       showRider();
+      find("#leave").hidden = true;
       actions.openData();
     }
     show(name);
@@ -260,8 +266,22 @@ export function showRideControls(
     setTimeout(() => find("#message").textContent === hint && setMessage(""), 8000);
     void actions.pretend();
   });
-  changeRider.addEventListener("click", actions.changeRider);
-  find("#switch-rider").addEventListener("click", actions.switchRider);
+  /** Both start the page again, so during a ride they ask first. */
+  let isBusy = false;
+  let leave = () => {};
+  for (const [id, act] of [["#change-rider", actions.changeRider], ["#switch-rider", actions.switchRider]] as const) {
+    button(id).addEventListener("click", () => {
+      if (!isBusy) return act();
+      leave = act;
+      find("#leave p").textContent = hadStarted ? "This ends your ride. What you rode so far is saved, and you will have to connect your sensors again." : "You will have to connect your sensors again.";
+      button("#leave-yes").textContent = hadStarted ? "Yes, end my ride" : "Yes, that is fine";
+      button("#leave-no").textContent = hadStarted ? "No, keep riding" : "No, stay here";
+      find("#leave").hidden = false;
+      button("#leave-no").focus();
+    });
+  }
+  button("#leave-yes").addEventListener("click", () => leave());
+  button("#leave-no").addEventListener("click", () => (find("#leave").hidden = true));
   find("#save-log").addEventListener("click", actions.saveLog);
 
   return {
@@ -314,7 +334,7 @@ export function showRideControls(
       }
       const isIdle = KINDS.every((kind) => kind === "heartRate" || devices[kind].connection === "disconnected");
       pretend.hidden = !isIdle;
-      changeRider.hidden = find("#switch-rider").hidden = !isIdle || hasStarted; // it starts the page again
+      isBusy = hasStarted || KINDS.some((kind) => devices[kind].connection !== "disconnected");
       // Only what makes a difference with these devices.
       find("#feel-part").hidden = !(isIdle || (devices.main.connection !== "disconnected" && hasHills));
       find("#road-part").hidden = !state.hasRoadFeel;

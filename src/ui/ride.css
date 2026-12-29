@@ -178,6 +178,8 @@ div.training { padding-left: 0.7rem; }
 .facts-of-ride div { display: grid; }
 .facts-of-ride dt { color: var(--soft); font-size: 0.8rem; }
 .facts-of-ride dd { margin: 0; font-size: 1.1rem; font-weight: 700; }
+/* Goes back to a list: a quiet button at the top of a page */
+.back { justify-self: start; margin: 0.6rem 0 0.2rem; padding: 0.35rem 0.9rem 0.35rem 0.7rem; font-size: 0.9rem; }
 .me { display: grid; gap: 0.1rem; margin-top: 0.8rem; }
 .me b { font-size: 1.15rem; }
 .me span { color: var(--soft); font-size: 0.9rem; }

@@ -5,7 +5,7 @@ import { highestFtp, isFtpTest } from "../core/workout/ftp-test.ts";
 import { durationOf, FTP_W, LONGEST_WORKOUT_NAME, needsFtp, WorkoutProblem, type Workout } from "../core/workout/workout.ts";
 import { reasonOf } from "./connect-error.ts";
 import { showFtpResult, showFtpTest, type FtpResult } from "./ftp-test.ts";
-import { addPart, clock } from "./ride-screen.ts";
+import { addBack, addPart, clock } from "./ride-screen.ts";
 import { workoutGraph } from "./workout-graph.ts";
 
 interface Actions {
@@ -118,7 +118,7 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections:
     const test = add(body, "button", "", "choice wide");
     add(test, "b", "Find your FTP");
     add(test, "span", `A test of 20 or 50 minutes. Your FTP is ${actions.ftpW() ? `${actions.ftpW()} W` : "not set yet"}`);
-    test.addEventListener("click", () => showTest((chosen) => showWorkout(chosen), () => showCollections()));
+    test.addEventListener("click", () => showTest((chosen) => showWorkout(chosen), "All collections", () => showCollections()));
     if (training) add(body, "h3", "Other collections");
     const list = add(body, "div", "", "stack");
     for (const of of collections) {
@@ -163,7 +163,7 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections:
     if (isFollowed) add(last, "button", "Stop following this training").addEventListener("click", () => follow(undefined, (problem) => showCollections(problem ?? `You no longer follow ${of.name}. Your ticks are kept, so you can go on later.`)));
     else if (next) add(last, "button", "Make this my training").addEventListener("click", () => follow(of, showCollections));
     if (count(of, done) > 0) add(last, "button", "Start this collection again").addEventListener("click", () => showRestart(of));
-    add(last, "button", "All collections").addEventListener("click", () => showCollections());
+    addBack(body, "All collections", () => showCollections());
   };
 
   const count = (of: TrainingCollection, done: ReadonlySet<string>) => ridesOf(of).filter(({ id }) => done.has(id)).length;
@@ -186,19 +186,18 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections:
     add(buttons, "button", "No, go back").addEventListener("click", () => showCollection(of));
   };
 
-  const showTest = (start: (test: Workout) => void, back: () => void, about = "") => showFtpTest(body, { riderKg: actions.riderKg, ftpW: actions.ftpW() }, start, back, about);
+  const showTest = (start: (test: Workout) => void, backTo: string, back: () => void, about = "") => showFtpTest(body, { riderKg: actions.riderKg, ftpW: actions.ftpW() }, start, backTo, back, about);
 
   const showRide = (of: TrainingCollection, ride: TrainingRide) => {
-    const back = () => showCollection(of);
     const current = actions.current();
     const { workout } = ride;
     const program = current && isCurrent(ride) ? current : workout;
-    const buttons = program ? showWorkout(program) : showTest((test) => showWorkout(testFor(ride, test)), back, ride.about);
+    const buttons = program ? showWorkout(program) : showTest((test) => showWorkout(testFor(ride, test)), of.name, () => showCollection(of), ride.about);
     const isDone = actions.done().has(ride.id);
     const toggle = document.createElement("button");
     toggle.textContent = isDone ? "Mark as not done" : "Mark as done";
     toggle.addEventListener("click", () => mark(of, [ride], !isDone));
-    buttons.insertBefore(toggle, buttons.lastElementChild);
+    buttons.append(toggle);
   };
 
   const showOwn = (message = "") => {
@@ -231,7 +230,7 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections:
     }
   };
 
-  /** Shows one program. Returns the place of its buttons, of which the last goes back. */
+  /** Shows one program. Returns the place of its buttons. */
   const showWorkout = (workout: Workout): HTMLElement => {
     body.replaceChildren();
     describe(add(body, "div", "", "choice"), workout);
@@ -269,9 +268,9 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections:
     }
     body.append(buttons);
     if (own.includes(workout)) add(buttons, "button", "Delete this program", "delete").addEventListener("click", () => showDelete(workout));
-    if (found) add(buttons, "button", `Back to ${found.collection.name}`).addEventListener("click", () => showCollection(found.collection));
-    else if (own.includes(workout)) add(buttons, "button", "All programs").addEventListener("click", () => showOwn());
-    else add(buttons, "button", "All collections").addEventListener("click", () => showCollections());
+    if (found) addBack(body, found.collection.name, () => showCollection(found.collection));
+    else if (own.includes(workout)) addBack(body, "All programs", () => showOwn());
+    else addBack(body, "All collections", () => showCollections());
     return buttons;
   };
 

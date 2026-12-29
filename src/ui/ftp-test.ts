@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { highestFtp, LIGHT_RAMP_TEST, RAMP_TEST, suitableTest, TWENTY_MINUTE_TEST } from "../core/workout/ftp-test.ts";
 import type { Workout } from "../core/workout/workout.ts";
-import { addPart } from "./ride-screen.ts";
+import { addBack, addPart } from "./ride-screen.ts";
 
 const add = (parent: HTMLElement, tag: string, text: string, className = "") => {
   const part = addPart(parent, className, tag);
@@ -10,7 +10,7 @@ const add = (parent: HTMLElement, tag: string, text: string, className = "") => 
 };
 
 /** Explains the test before the rider starts it. `about` tells why it is in a collection. Returns the place of its buttons. */
-export function showFtpTest(body: HTMLElement, rider: { riderKg: number; ftpW: number | undefined }, start: (test: Workout) => void, back: () => void, about = ""): HTMLElement {
+export function showFtpTest(body: HTMLElement, rider: { riderKg: number; ftpW: number | undefined }, start: (test: Workout) => void, backTo: string, back: () => void, about = ""): HTMLElement {
   body.replaceChildren();
   if (about) add(body, "p", about);
   add(body, "p", "This test finds your FTP: the power you can hold for about an hour. Training programs use it to choose the right power for you.");
@@ -35,7 +35,7 @@ export function showFtpTest(body: HTMLElement, rider: { riderKg: number; ftpW: n
     button.setAttribute("aria-current", String(test === best));
     button.addEventListener("click", () => start(test));
   }
-  add(buttons, "button", "‹ Go back").addEventListener("click", back);
+  addBack(body, backTo, back);
   return buttons;
 }
 
