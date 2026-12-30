@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Opens the Windows app of a release on a real Windows computer of GitHub, and rides a little: gh workflow run try-app.yml -f release=desktop-0.1.6
+# Opens the Windows app of a release on a real Windows computer of GitHub, and rides a little: gh workflow run try-app.yml -f release=desktop-0.1.7
 name: Try the app
 on:
   workflow_dispatch:
