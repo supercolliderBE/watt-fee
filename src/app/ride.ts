@@ -13,6 +13,7 @@ import { writeBackup } from "../adapters/storage/backup.ts";
 import { loadFoundGraphics, loadGraphics, saveFoundGraphics, saveGraphics } from "../adapters/storage/graphics-choice.ts";
 import { Riders } from "../adapters/storage/riders.ts";
 import { useMapsFrom } from "../adapters/terrain/map-pictures.ts";
+import { forgetMaps } from "../adapters/terrain/saved-maps.ts";
 import { streetMapAround } from "../adapters/terrain/street-map.ts";
 import { CoverTiles } from "../adapters/terrain/cover-tiles.ts";
 import { TerrainTiles } from "../adapters/terrain/terrain-tiles.ts";
@@ -59,6 +60,7 @@ import { COLLECTIONS, loadStage } from "./collections.ts";
 import { DEFAULT_ROUTE_ID, FAMOUS_ROUTES, loadFamous } from "./famous-routes.ts";
 import { openFolder } from "./folder.ts";
 import { dataReader, findRider } from "./find-rider.ts";
+import { keepGame, offlineRoutes } from "./offline.ts";
 import { World } from "../world/generate.ts";
 import { Ground } from "../world/ground.ts";
 import { treatsOf } from "../world/roadside.ts";
@@ -73,6 +75,7 @@ const SHORTEST_RIDE_S = 10;
 const PRIZE_MS: Record<Occasion, number> = { route: 12_000, ride: 12_000, test: 12_000, week: 14_000, collection: 18_000 };
 const SPECIAL_SURFACE = 0.15; // so much of a road has to be cobbles or gravel to be known for it
 
+const isGameKept = keepGame();
 const riders = new Riders(localStorage, sessionStorage);
 /** Riding also works if the browser does not allow saving. */
 const trySaving = (save: () => void) => {
@@ -112,7 +115,9 @@ const ownRoutes = await routeStore.list().catch((error: unknown): Route[] => {
 });
 const routeId = store.loadRouteId();
 const loadBuiltIn = async (id: string | undefined) => (await loadStage(id)) ?? (await loadFamous(id));
+let isRouteMissing = false;
 const chosen = ownRoutes.find(({ id }) => id === routeId) ?? await loadBuiltIn(routeId).catch((error: unknown) => {
+  isRouteMissing = true;
   log.add(`The route could not be loaded: ${error}`);
   return undefined;
 });
@@ -542,7 +547,7 @@ const showAllRoutes = showRouteMenu(controls.routeMenu, FAMOUS_ROUTES, FAMOUS_RO
   remove: async ({ id }) => {
     await routeStore.remove(id);
     share();
-    await TerrainTiles.forgetSaved().catch((error: unknown) => log.add(`Saved land was not deleted: ${error}`));
+    await forgetMaps([id]).catch((error: unknown) => log.add(`Saved land was not deleted: ${error}`));
   },
   countryOf,
   ride: ({ id }) => {
@@ -550,6 +555,7 @@ const showAllRoutes = showRouteMenu(controls.routeMenu, FAMOUS_ROUTES, FAMOUS_RO
     location.reload();
   },
   isBusy,
+  offline: offlineRoutes(async (id) => ownRoutes.find((own) => own.id === id) ?? loadBuiltIn(id), (id) => [FAMOUS_ROUTES, ...COLLECTIONS.map(({ routes }) => routes)].some((all) => all.some((one) => one.id === id)), isGameKept),
 });
 const showRides = showRideList(controls.rideMenu, {
   list: async () => {
@@ -604,7 +610,8 @@ const showData = showDataMenu(controls.dataMenu, {
   read: dataReader(riders),
   isBusy,
 });
-if (route.location && !ground) controls.setMessage("The real hills could not be loaded, so the land is made up. Check the internet connection and reload the page to try again.");
+if (isRouteMissing) controls.setMessage(`Your route could not be loaded, so this is ${route.name}. Without internet, you can ride the routes that you rode before or saved for offline. With internet, reload the page to try again.`);
+else if (route.location && !ground) controls.setMessage("The real hills could not be loaded, so the land is made up. Check the internet connection and reload the page to try again.");
 const updateScreenLock = keepScreenOn(() => [current.trainer, ...Object.values(sensors ?? {})].some(({ state }) => state !== "disconnected"), (error) => log.add(`The screen may turn off: ${error}`));
 // May not complete while the page closes, so nothing relies on it.
 window.addEventListener("pagehide", () => {

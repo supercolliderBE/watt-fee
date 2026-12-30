@@ -4,6 +4,7 @@ import { Elevation } from "../core/route/elevation.ts";
 import { Road, type Route } from "../core/route/route.ts";
 import { cleanRouteName, LONGEST_ROUTE_NAME, RouteProblem } from "../core/route/track.ts";
 import { reasonOf } from "./connect-error.ts";
+import { type Offline, showOffline } from "./offline.ts";
 import { addBack, heightsAlong, profileLine } from "./ride-screen.ts";
 
 interface Actions {
@@ -17,6 +18,7 @@ interface Actions {
   ride(route: { id: string }): void;
   /** Whether that would end a ride or a connection. */
   isBusy(): boolean;
+  offline: Offline;
 }
 
 const UNKNOWN = "Country unknown";
@@ -58,13 +60,14 @@ export function showRouteMenu(panel: HTMLElement, builtIn: RouteSummary[], stand
   };
 
   /** A name that folds open to show its routes. These are drawn only then: drawing the hills of very many routes takes time. */
-  const addGroup = <T extends { id: string }>(name: string, about: string, routes: T[], isOpen: boolean, describeIn: (item: HTMLElement, route: T) => void, choose: (route: T) => void) => {
+  const addGroup = <T extends { id: string }>(name: string, about: string, routes: T[], isOpen: boolean, describeIn: (item: HTMLElement, route: T) => void, choose: (route: T) => void, canSaveAll = false) => {
     const group = add(body, "details", "", "group") as HTMLDetailsElement;
     add(group, "summary", `${name} (${routes.length})`);
     const list = add(group, "div", "", "stack");
     group.addEventListener("toggle", () => {
       if (!group.open || list.childElementCount > 0) return;
       if (about) add(list, "p", about);
+      if (canSaveAll) showOffline(list, routes.map(({ id }) => id), actions.offline);
       for (const route of routes) {
         const item = add(list, "button", "", "choice");
         item.setAttribute("aria-current", String(route.id === current.id));
@@ -79,7 +82,7 @@ export function showRouteMenu(panel: HTMLElement, builtIn: RouteSummary[], stand
   const showCollections = (shown?: RouteSummary) => {
     showTabs("Collections");
     for (const { name, about, routes } of collections) {
-      addGroup(name, about, routes, shown !== undefined && routes.includes(shown), (item, route) => describe(item, route, [route.country, hereNote(route)].filter(Boolean).join(" · ")), (route) => showSummary(route, "All collections", showCollections));
+      addGroup(name, about, routes, shown !== undefined && routes.includes(shown), (item, route) => describe(item, route, [route.country, hereNote(route)].filter(Boolean).join(" · ")), (route) => showSummary(route, "All collections", showCollections), true);
     }
   };
 
@@ -87,6 +90,7 @@ export function showRouteMenu(panel: HTMLElement, builtIn: RouteSummary[], stand
     body.replaceChildren();
     describe(add(body, "div", "", "choice"), route, hereNote(route));
     addRideButton(route);
+    showOffline(body, [route.id], actions.offline);
     addBack(body, back, () => goBack(route));
   };
 
@@ -146,7 +150,7 @@ export function showRouteMenu(panel: HTMLElement, builtIn: RouteSummary[], stand
       "Saved in this browser: the name, the shape of the road, its heights and where it is.",
       "Never saved: dates, times, heart rate, power, and which device you used.",
       "One thing goes out: to show the real land, the game asks for maps of the area: hills from Amazon, woods and water from Microsoft, and buildings and roads from OpenFreeMap. All three can then see your internet address and roughly where the route is, but not the ride itself.",
-      "Deleting a route deletes it from this browser, together with all saved maps.",
+      "Deleting a route deletes it from this browser, together with its maps, and all other maps that you did not save for offline.",
       "If sharing with other riders is added later, nothing of yours is shared unless you choose to.",
     ]) add(facts, "li", fact);
     const help = add(upload, "details");
@@ -161,6 +165,7 @@ export function showRouteMenu(panel: HTMLElement, builtIn: RouteSummary[], stand
     describeRoute(add(body, "div", "", "choice"), route, noteOn(route));
     const buttons = addRideButton(route);
     add(buttons, "button", "Delete this route", "delete").addEventListener("click", () => showDelete(route));
+    if (route.location) showOffline(body, [route.id], actions.offline);
     addBack(body, "All routes", () => showOwn());
   };
 

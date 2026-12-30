@@ -17,7 +17,9 @@ What is left, in the order that seems best. Details and decisions are in [SPEC.m
 - [x] Graphics that adjust themselves
 - [ ] Better graphics, step 1 (light like a camera): built, look at it by day, at sunset and at night
 - [ ] Better graphics, step 2 (the ground beside the road): built, look at it on some known roads
-- [ ] Better graphics, steps 3 to 5: surfaces, trees and woods, houses and rider
+- [ ] Better graphics, step 3 (surfaces that react to light): built, look at it in the rain and at sunset, and watch for flicker
+- [ ] Better graphics, steps 4 and 5: trees and woods, houses and rider
+- [ ] Save for offline: save a route online, turn off Wi-Fi, and ride it. Also in Safari and Firefox
 
 ## 2. More browsers
 

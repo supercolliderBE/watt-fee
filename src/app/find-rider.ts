@@ -3,7 +3,7 @@ import { BackupProblem, LARGEST_BACKUP_BYTES, readBackup } from "../adapters/sto
 import { workoutsIn } from "../adapters/storage/browser-storage.ts";
 import type { FolderSync } from "../adapters/storage/folder-sync.ts";
 import type { Riders } from "../adapters/storage/riders.ts";
-import { TerrainTiles } from "../adapters/terrain/terrain-tiles.ts";
+import { forgetMaps } from "../adapters/terrain/saved-maps.ts";
 import { cleanName, isProfile, type RiderProfile } from "../core/profile.ts";
 import { DEFAULT_WEIGHT } from "../core/trainer.ts";
 import { showFolder, type FolderView } from "../ui/folder-menu.ts";
@@ -33,8 +33,9 @@ export async function findRider(riders: Riders, { sync, view }: { sync?: FolderS
   if (slot === undefined && all.length > 0) {
     const isShared = sync !== undefined;
     slot = await askRider(document.body, all, isShared, async (removed) => {
+      const routes = await riders.routes(removed).list().catch(() => undefined);
       await (sync ? sync.removeRider(removed) : riders.remove(removed));
-      await TerrainTiles.forgetSaved().catch(() => {}); // the maps show where their routes are; without a place to save them there are none
+      await forgetMaps(routes?.map(({ id }) => id)).catch(() => {}); // the maps show where their routes are; without a place to save them there are none
     }, async (into, from) => {
       if (sync) await sync.combine(into, from);
       else {

@@ -37,7 +37,6 @@ export const WORKS: { title: string; className: string; items: string[] }[] = [
     "A trainer or sensors in Safari or Firefox, on any computer. They do not let web pages use Bluetooth. The app for Mac or Windows is a way around it",
     "Sensors with only ANT+, and trainers without Bluetooth",
     "A trainer that another app is using. Close Zwift and the like first",
-    "Riding without internet in a browser: the game comes from there. The app can do it, on the routes that come with the game",
     "Riding with others. For now, it is just you and the croissant",
   ] },
 ];
@@ -51,7 +50,7 @@ export const FAQ: { id: string; title: string; questions: [question: string, ans
     ["What do the map services get to know?", `
       <p>Not your GPX file, and not its GPS points. The game works out on your computer which square pieces of map lie around the road, and asks for those. The smallest are 1 to 2.5 km wide. So the services can tell roughly where the route is, and not who you are, when you rode there or how fast.</p>
       ${list("Hills: Terrain Tiles, kept by Amazon", "Woods, fields and water: Microsoft Planetary Computer", "Buildings, roads and rivers: OpenFreeMap")}
-      <p>The maps are then kept on your computer, so the same route normally does not ask again. In the app, the maps of all routes that come with the game are already inside, and it only asks for routes that you add yourself.</p>`],
+      <p>The maps are then kept on your computer, so the same route normally does not ask again. If you save a route or a collection for offline, the game asks for its maps at that moment. In the app, the maps of all routes that come with the game are already inside, and it only asks for routes that you add yourself.</p>`],
     ["I add my own ride (GPX). What happens with it?", `
       <p>The file is read on your computer, and is not uploaded. The game keeps the name, the shape of the road, its heights and where it is. It does not keep the dates, times, heart rate, power or device that are in the file.</p>
       <p>Then it asks for the maps around that road, as explained above.</p>`],
@@ -91,7 +90,7 @@ export const FAQ: { id: string; title: string; questions: [question: string, ans
       <p>Only add files that you may use. They stay on your computer.</p>`],
     ["What is FTP, and do I need it?", "<p>Roughly the highest power that you can hold for an hour. Training programs use it to fit you. You can ride without it. Do not know yours? Menu, Training programs, has three tests to find it. They are hard: only do one when you are healthy and rested.</p>"],
     ["Were the training programs made by a coach?", "<p>No. We made them ourselves, from what is generally known about training, and no coach has checked them. Skip what does not feel right, and ask a doctor first if you have a health problem.</p>"],
-    ["Can I ride without internet?", "<p>In the app: yes, on all routes that come with the game, and on your own routes once their maps are saved. In a browser: no, because the game itself comes from the internet.</p>"],
+    ["Can I ride without internet?", "<p>Yes. Open the game once with internet, and the browser keeps it. Then choose <b>Save for offline</b> at a route or a whole collection: Menu, then Routes. Routes that you rode before normally work too. In the app, all routes that come with the game are already inside, and you only save your own.</p><p>A browser can throw saved things away when the disk gets full, or when you clear its data. Safari also does it when you have not opened the game for a week. So look before you go: a saved route says so.</p>"],
   ] },
   { id: "limits", title: "What it cannot do yet", questions: [
     ["What are the limits?", `

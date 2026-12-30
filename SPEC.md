@@ -353,7 +353,7 @@ The app is a set of static files. A web host only delivers them; the game, Bluet
 
 - Serve over HTTPS, which Web Bluetooth requires outside `localhost`.
 - Use a custom domain before inviting riders. Browser storage belongs to the web address. The data folder (below) lets riders move if it changes, but those who never chose a folder or made a backup would have to export from the old address, so keep that running for a while.
-- After the first load, cache the app so that riding works offline.
+- After the first load, cache the app so that riding works offline. Built on the owner's request in December 2026: a service worker (`src/app/offline-worker.js`, made into `sw.js` by `vite.config.ts`) keeps the game, about 3 MB, and every route that was opened. It takes pages from the internet first, so a new version is seen at once, and cleans up old files when no page uses them. It does not work with `npm run dev`. In the routes menu, **Save for offline** downloads the maps of a route, or of a whole collection (`src/adapters/terrain/saved-maps.ts`): 2 to 10 MB for most routes, up to about 35 for a long stage, and about 300 for the French Grand Tour. It can be stopped, and goes on from there. Deleting an own route deletes its maps, and all others that were not saved for offline. The desktop app has its maps inside, so there the button is only at own routes.
 - If the community server is down, local riding, workouts and file import must still work.
 - Keep the build independent of any one host, so it can be moved.
 

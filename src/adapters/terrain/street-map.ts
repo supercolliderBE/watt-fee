@@ -88,8 +88,8 @@ function insideOf(line: Shape["parts"][number]): Shape["parts"] {
   return pieces;
 }
 
-/** The map is renewed every week, at a new address. What was saved before stays in use. */
-function tileLoader(): LoadTile {
+/** The files of this map: under which name each is kept, and how to get it. The map is renewed every week, at a new address. What was saved before stays in use. */
+export function streetFiles(mustKeep = false): (zoom: number, x: number, y: number) => { url: string; load: () => Promise<Response | undefined> } {
   let address: Promise<string> | undefined;
   const findAddress = async () => {
     const answer = await fetch(STREETS, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(20_000) });
@@ -98,9 +98,22 @@ function tileLoader(): LoadTile {
     if (!tiles[0]?.startsWith(`${STREETS}/`)) throw new Error("The map of buildings has an unknown address");
     return tiles[0];
   };
+  return (zoom, x, y) => {
+    const url = `${STREETS}/${zoom}/${x}/${y}.pbf`;
+    return { url, load: () => loadSaved(url, async () => {
+      address ??= findAddress().catch((error: unknown) => {
+        address = undefined; // so that it is asked again
+        throw error;
+      });
+      return (await address).replace("{z}", String(zoom)).replace("{x}", String(x)).replace("{y}", String(y));
+    }, mustKeep) };
+  };
+}
+
+function tileLoader(): LoadTile {
+  const files = streetFiles();
   return async (zoom, x, y) => {
-    const answer = await loadSaved(`${STREETS}/${zoom}/${x}/${y}.pbf`, async () =>
-      (await (address ??= findAddress())).replace("{z}", String(zoom)).replace("{x}", String(x)).replace("{y}", String(y)));
+    const answer = await files(zoom, x, y).load();
     return answer && new Uint8Array(await answer.arrayBuffer());
   };
 }

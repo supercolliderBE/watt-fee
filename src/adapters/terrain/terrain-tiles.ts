@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { HeightMap, RouteLocation } from "../../core/route/location.ts";
-import { forgetPictures, inParallel, keyOf, loadPicture, onMap, PIXELS, tilesAround, wrapped, type Level } from "./map-pictures.ts";
+import { inParallel, keyOf, loadPicture, onMap, PIXELS, tilesAround, wrapped, type Level } from "./map-pictures.ts";
 
 // Terrain Tiles: the heights of the whole earth as small square pictures, free and without a key.
 // See https://registry.opendata.aws/terrain-tiles. The credits it asks for are in src/ui/credits.ts.
@@ -26,11 +26,6 @@ export class TerrainTiles implements HeightMap {
       map.tiles.set(keyOf(zoom, x, y), await load(`${SOURCE}/${zoom}/${x}/${y}.png`));
     }, onProgress);
     return map;
-  }
-
-  /** Deletes the saved pictures, which show where someone's routes are. They are loaded again when needed. */
-  static async forgetSaved(): Promise<void> {
-    await forgetPictures();
   }
 
   heightAt(latitude: number, longitude: number): number {

@@ -3,7 +3,7 @@ import { toDegrees, type RouteLocation } from "../../core/route/location.ts";
 
 // Maps of the whole earth, cut into small square pictures. All services number them in the same way.
 
-const SAVED_IN = "watt-fee-terrain";
+export const SAVED_IN = "watt-fee-terrain";
 export const PIXELS = 256; // each way in a picture
 const AT_ONCE = 8;
 const LONGEST_WAIT_MS = 20_000;
@@ -76,26 +76,31 @@ export function useMapsFrom(folder: string): void {
   ownMaps = folder;
 }
 
-/** Gets a file from the maps that come with the game, from this browser, or else from its service, and then keeps it under the name `url`. */
-export async function loadSaved(url: string, addressOf: () => Promise<string> = async () => url): Promise<Response | undefined> {
+/**
+ * Gets a file from the maps that come with the game, from this browser, or else from its service, and then keeps it under the name `url`.
+ * With `mustKeep`, it fails if it cannot be kept.
+ */
+export async function loadSaved(url: string, addressOf: () => Promise<string> = async () => url, mustKeep = false): Promise<Response | undefined> {
   const own = ownMaps === undefined ? undefined : await fetch(ownMaps + fileOfMap(url)).catch(() => undefined);
   if (own?.ok) {
     const file = await own.blob();
     return file.size > 0 ? new Response(file) : undefined;
   }
-  const saved = await caches.open(SAVED_IN).catch(() => undefined); // some browsers do not allow saving
+  const saved = await caches.open(SAVED_IN).catch((error: unknown) => {
+    if (mustKeep) throw error;
+    return undefined; // some browsers do not allow saving
+  });
   let answer = await saved?.match(url);
   if (!answer) {
     // No cookies and no address of this page are sent along.
     answer = await fetch(await addressOf(), { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(LONGEST_WAIT_MS) });
-    if (NOT_THERE.includes(answer.status)) return undefined;
+    // That there is no map is kept too, as an empty file. Otherwise a route along the sea would not work without internet.
+    if (NOT_THERE.includes(answer.status)) answer = new Response("");
     if (!answer.ok) throw new Error(`The map service answered ${answer.status}`);
-    await saved?.put(url, answer.clone()).catch(() => {});
+    await saved?.put(url, answer.clone()).catch((error: unknown) => {
+      if (mustKeep) throw error;
+    });
   }
-  return answer;
-}
-
-/** Deletes all saved pictures. */
-export async function forgetPictures(): Promise<void> {
-  await caches.delete(SAVED_IN);
+  const file = await answer.blob();
+  return file.size > 0 ? new Response(file) : undefined;
 }
