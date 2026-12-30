@@ -12,6 +12,7 @@ const at = (x: number, y: number, z: number) => new Vector3(x, y, z);
 
 const TWIG_PIXELS = 256;
 const SOLID = 0.004; // the corner of the picture that is fully filled, for trunks and other solid parts
+const INSIDE = 0.02; // a little further up in the same corner, for the inside of a crown: it is not bark
 /** Where the two twigs are in the picture: from left to right. */
 const [LEAFY, NEEDLES] = [[0.025, 0.475], [0.505, 0.995]] as const;
 
@@ -27,7 +28,7 @@ export function twigTexture(): DataTexture {
   };
   drawLeaves(dot);
   drawNeedles(dot);
-  for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) dot(x, y, 255);
+  for (let y = 0; y < 12; y++) for (let x = 0; x < 12; x++) dot(x, y, 255);
   const texture = new DataTexture(pixels, width, height);
   texture.colorSpace = SRGBColorSpace;
   texture.magFilter = LinearFilter;
@@ -101,6 +102,13 @@ class Shape {
     this.uvs.push(u, v);
   }
 
+  /** The lowest part of a trunk, which gets wider where the roots begin. */
+  trunk(top: Vector3, startRadius: number, endRadius: number, color: Color, endColor = color): void {
+    const foot = at(0, 0.045, 0);
+    this.stick(at(0, -0.03, 0), foot, startRadius * 1.75, startRadius, color);
+    this.stick(foot, top, startRadius, endRadius, color, endColor);
+  }
+
   /** A trunk or branch. */
   stick(from: Vector3, to: Vector3, startRadius: number, endRadius: number, color: Color, endColor = color): void {
     const SIDES = 7;
@@ -120,17 +128,18 @@ class Shape {
 
   /**
    * A part of a crown: a dark inside, covered by twigs that lie over each other like tiles.
-   * Light and colour follow the whole crown (`crown` is its middle), so that its parts grow together.
+   * Light and colour follow the whole crown (`crown` is its middle), so that its parts grow together. With `crownSize`, that
+   * of a tree, the outline is more uneven, and it is darker inside.
    */
-  leaves(middle: Vector3, radius: Vector3, crown: Vector3, twigs: number, twigSize: number, dark: Color, light: Color, random: () => number, isRound = true): void {
+  leaves(middle: Vector3, radius: Vector3, crown: Vector3, twigs: number, twigSize: number, dark: Color, light: Color, random: () => number, isRound = true, crownSize?: number): void {
     const [from, to] = LEAFY;
-    const inside = dark.clone().multiplyScalar(twigs > 0 ? 0.75 : 1.15);
-    const ball = new IcosahedronGeometry(1, isRound ? 1 : 0).getAttribute("position"); // forests have thousands of these
+    const inside = crownSize ? dark.clone().lerp(light, 0.13) : dark.clone().multiplyScalar(twigs > 0 ? 0.75 : 1.15);
+    const ball = new IcosahedronGeometry(1, isRound && !(crownSize && twigs > 0) ? 1 : 0).getAttribute("position"); // forests have thousands of these
     const softened = (out: Vector3, place: Vector3) => out.clone().multiplyScalar(0.7).add(place.clone().sub(crown).normalize()).normalize();
     for (let i = 0; i < ball.count; i++) {
       const out = new Vector3().fromBufferAttribute(ball, i).normalize();
-      const place = out.clone().multiply(radius).multiplyScalar(twigs > 0 ? 0.66 : isRound ? 1.05 : 1.14).add(middle);
-      this.corner(place, softened(out, place), twigs > 0 ? inside : dark.clone().lerp(light, 0.4 + 0.35 * out.y));
+      const place = out.clone().multiply(radius).multiplyScalar(twigs > 0 ? (crownSize ? 0.72 : 0.66) : isRound ? 1.05 : 1.14).add(middle);
+      this.corner(place, softened(out, place), twigs > 0 ? inside : dark.clone().lerp(light, 0.4 + 0.35 * out.y), SOLID, crownSize ? INSIDE : SOLID);
     }
     for (let i = 0; i < twigs; i++) {
       // Spread evenly over the ball, because gaps would show the inside.
@@ -138,33 +147,40 @@ class Shape {
       const around = i * 2.39996 + random() * 0.5;
       const flat = Math.sqrt(1 - up * up);
       const out = at(flat * Math.cos(around), up, flat * Math.sin(around));
-      const place = out.clone().multiply(radius).multiplyScalar(0.84 + 0.2 * random()).add(middle);
+      const place = out.clone().multiply(radius).multiplyScalar(crownSize ? 0.82 + 0.28 * random() : 0.84 + 0.2 * random()).add(middle);
       const faces = out.clone().addScaledVector(randomDirection(random), 0.55).normalize();
       const side = faces.clone().cross(randomDirection(random)).normalize().multiplyScalar(twigSize * (0.8 + 0.45 * random()));
       const other = faces.clone().cross(side);
       const normal = softened(out, place);
       const color = dark.clone().lerp(light, Math.min(1, Math.max(0, 0.45 + 0.4 * normal.y + 0.35 * (random() - 0.5))));
+      // Less light comes to twigs that lie deep between the others.
+      if (crownSize) color.multiplyScalar(Math.min(1.08, 0.5 + 0.62 * (place.distanceTo(crown) / crownSize)));
       for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]] as const) {
         this.corner(place.clone().addScaledVector(side, u * 2 - 1).addScaledVector(other, v * 2 - 1), normal, color, from + (to - from) * u, 0.05 + 0.9 * v);
       }
     }
   }
 
-  /** A ring of hanging branches with needles. */
-  branches(topY: number, tipY: number, radius: number, count: number, dark: Color, light: Color, random: () => number): void {
+  /** A ring of branches with needles. They hang, and those that `bend` lift their tips again. No two are as long. */
+  branches(topY: number, tipY: number, radius: number, count: number, dark: Color, light: Color, random: () => number, bend: boolean): void {
     const start = random() * 6;
     for (let i = 0; i < count; i++) {
-      const angle = start + ((i + (random() - 0.5) * 0.4) / count) * 2 * Math.PI;
+      const angle = start + ((i + (random() - 0.5) * 0.7) / count) * 2 * Math.PI;
       const out = at(Math.cos(angle), 0, Math.sin(angle));
-      const long = radius * (0.88 + 0.24 * random());
-      const wide = at(-out.z, (random() - 0.5) * 0.7, out.x).normalize().multiplyScalar(Math.max(long * 0.5, (radius * 3.4) / count));
-      const [foot, tip] = [at(0, topY, 0), out.clone().multiplyScalar(long).setY(tipY + (random() - 0.5) * 0.012)];
-      const color = light.clone().multiplyScalar(0.85 + 0.3 * random());
-      const corners = [[foot, wide, -1, 0], [tip, wide, -1, 1], [tip, wide, 1, 1], [foot, wide, 1, 0]] as const;
-      for (const c of [0, 1, 2, 0, 2, 3]) {
-        const [place, beside, side, end] = corners[c]!;
-        const normal = out.clone().addScaledVector(beside.clone().normalize(), side * 0.5).setY(0.65).normalize();
-        this.corner(place.clone().addScaledVector(beside, side), normal, end === 1 ? color : dark, NEEDLES[0] + (NEEDLES[1] - NEEDLES[0]) * end, 0.5 + 0.5 * side);
+      const long = radius * (0.72 + 0.46 * random());
+      const wide = at(-out.z, (random() - 0.5) * 0.9, out.x).normalize().multiplyScalar(Math.max(long * 0.46, (radius * 2.9) / count));
+      const [foot, tip] = [at(0, topY, 0), out.clone().multiplyScalar(long).setY(tipY + (random() - 0.5) * 0.03)];
+      const color = light.clone().multiplyScalar(0.78 + 0.42 * random());
+      const half = foot.clone().lerp(tip, 0.6);
+      half.y -= 0.16 * long;
+      const places = bend ? [foot, half, tip] : [foot, tip];
+      const ends = bend ? [0, 0.6, 1] : [0, 1];
+      for (let part = 1; part < places.length; part++) {
+        for (const [c, side] of [[part - 1, -1], [part, -1], [part, 1], [part - 1, -1], [part, 1], [part - 1, 1]] as const) {
+          const end = ends[c]!;
+          const normal = out.clone().addScaledVector(wide.clone().normalize(), side * 0.5).setY(0.65).normalize();
+          this.corner(places[c]!.clone().addScaledVector(wide, side), normal, dark.clone().lerp(color, end ** 1.4), NEEDLES[0] + (NEEDLES[1] - NEEDLES[0]) * end, 0.5 + 0.5 * side);
+        }
       }
     }
   }
@@ -202,54 +218,71 @@ function randomDirection(random: () => number): Vector3 {
   return at(random() - 0.5, random() - 0.5, random() - 0.5).normalize();
 }
 
-/** A tree of one kind. `detail` is 2 from close by, 1 for further away and 0 for the horizon. */
+/**
+ * A tree of one kind. `detail` is 2 from close by, 1 for further away and 0 for the horizon. Each seed gives another tree,
+ * with the same outline at every distance.
+ */
 export function treeShape(kind: TreeKind, detail: 0 | 1 | 2, seed: number, isRound = detail === 2): BufferGeometry {
-  const random = randomNumbers(seed);
+  const outline = randomNumbers(seed); // for what can be seen from far away
+  const random = randomNumbers(seed + 100);
   const shape = new Shape();
   /** Further away, fewer but larger twigs cover the same crown. */
   const twigs = (count: number) => Math.round(count * [0, 0.45, 1][detail]!);
   const twigSize = (size: number) => size * (detail === 1 ? 1.4 : 1);
   if (kind === "spruce") {
-    const [dark, light] = [new Color(0x1d3d25), new Color(0x5f8f50)];
-    shape.stick(at(0, -0.03, 0), at(0, 0.9, 0), 0.022, 0.004, new Color(0x5a4232));
-    const layers = [4, 10, 17][detail]!;
+    const [dark, light] = [new Color(0x1a3822), new Color(0x6a9a55)];
+    shape.trunk(at(0, 0.9, 0), 0.018, 0.004, new Color(0x5a4232));
+    const wide = 0.185 + 0.045 * outline();
+    const layers = [4, 11, 19][detail]!;
     for (let i = 0; i < layers; i++) {
       const up = i / layers;
-      const bottom = 0.09 + 0.86 * up;
-      const radius = 0.2 * (1 - up) ** 0.85 + 0.012;
+      const bottom = 0.085 + 0.87 * up + (detail > 0 ? (random() - 0.5) * 0.022 : 0);
+      const radius = wide * (1 - up) ** 0.8 * (detail > 0 ? 0.86 + 0.3 * random() : 1) + 0.012;
       if (detail === 0) shape.skirt(Math.min(1, bottom + 0.3 - 0.12 * up), bottom, radius, 4, dark, light, random);
       else {
-        shape.skirt(Math.min(0.97, bottom + 0.12), bottom + 0.02, radius * 0.5, 4, dark, dark, random); // so that one cannot look through it
-        shape.branches(Math.min(1, bottom + 0.05 + 0.05 * (1 - up)), bottom, radius, detail === 2 ? 9 : 7, dark, light, random);
+        shape.skirt(Math.min(0.97, bottom + 0.12), bottom + 0.025, radius * 0.45, 4, dark, dark, random); // so that one cannot look through it
+        // Low branches hang, and high ones reach up.
+        shape.branches(Math.min(1, bottom + 0.055 - 0.02 * up), bottom + 0.03 * up, radius, detail === 2 ? 9 : 7, dark, light, random, detail === 2);
       }
     }
   } else if (kind === "pine") {
-    const [dark, light] = [new Color(0x2d5033), new Color(0x7ba05c)];
-    shape.stick(at(0, -0.03, 0), at(0.02, 0.5, 0.01), 0.026, 0.018, new Color(0x5e463a), new Color(0xa0643f));
-    shape.stick(at(0.02, 0.5, 0.01), at(0, 0.9, 0), 0.018, 0.006, new Color(0xa0643f));
-    for (let i = 0; i < 8; i++) {
-      const up = 0.52 + 0.4 * (i / 7);
-      const angle = i * 2.4 + random();
-      const reach = 0.15 * (1 - ((i / 7) ** 2) * 0.85);
-      const end = at(Math.cos(angle) * reach, up + 0.03, Math.sin(angle) * reach);
-      if (detail > 0) shape.stick(at(0.01, up - 0.03, 0), end, 0.007, 0.003, new Color(0x8a5a3c));
-      shape.leaves(end, at(0.115, 0.055, 0.115).multiplyScalar(0.8 + 0.4 * random()), at(0, 0.62, 0), twigs(34), twigSize(0.045), dark, light, random, isRound);
+    const [dark, light] = [new Color(0x2a4b31), new Color(0x86aa60)];
+    const [leansX, leansZ] = [0.09 * (outline() - 0.5), 0.09 * (outline() - 0.5)];
+    const bend = at(leansX, 0.5, leansZ);
+    const top = at(leansX * 0.4, 0.92, leansZ * 0.4);
+    shape.trunk(bend, 0.022, 0.016, new Color(0x5e463a), new Color(0xa0643f));
+    shape.stick(bend, top, 0.016, 0.005, new Color(0xa0643f));
+    const parts = Array.from({ length: 9 }, (_, i) => {
+      const [high, angle] = [i / 8, i * 2.4 + outline() * 1.4];
+      const reach = (0.12 + 0.09 * outline()) * (1 - high ** 2 * 0.9);
+      const foot = bend.clone().lerp(top, high * 0.95);
+      return { foot, end: at(foot.x + Math.cos(angle) * reach, foot.y + 0.035 + 0.02 * outline(), foot.z + Math.sin(angle) * reach), size: 0.68 + 0.55 * outline() };
+    });
+    for (const { foot, end, size } of parts) {
+      if (detail > 0) shape.stick(foot, end, 0.007, 0.003, new Color(0x8a5a3c));
+      shape.leaves(end, at(0.112, 0.045, 0.112).multiplyScalar(size), at(0, 0.62, 0), twigs(34), twigSize(0.043), dark, light, random, isRound, 0.26);
     }
   } else {
     const isOak = kind === "oak";
-    const [dark, light] = isOak ? [new Color(0x38592a), new Color(0x93b556)] : [new Color(0x55782f), new Color(0xb5cd6a)];
-    const bark = new Color(isOak ? 0x5d4a3a : 0xd9d6cc);
-    const [crownY, wide, blobs] = isOak ? [0.6, 0.27, 10] : [0.62, 0.14, 15];
-    shape.stick(at(0, -0.03, 0), at(0.01, crownY - 0.12, 0), isOak ? 0.042 : 0.02, isOak ? 0.028 : 0.014, bark);
-    if (!isOak && detail > 0) for (let i = 0; i < 6; i++) shape.stick(at(0, 0.05 + i * 0.065, 0), at(0, 0.058 + i * 0.065, 0), 0.0215 - i * 0.0009, 0.0213 - i * 0.0009, new Color(0x3a3733));
-    for (let i = 0; i < blobs; i++) {
-      const angle = i * 2.4 + random() * 0.8;
-      const up = isOak ? -0.12 + 0.34 * (i / (blobs - 1)) : -0.26 + 0.58 * (i / (blobs - 1));
-      const reach = wide * (i === blobs - 1 ? 0.1 : 0.62) * Math.sqrt(Math.max(0.1, 1 - (up / 0.42) ** 2));
-      const middle = at(Math.cos(angle) * reach, crownY + up, Math.sin(angle) * reach);
-      if (detail === 2) shape.stick(at(0.005, crownY - 0.17 + (isOak ? 0 : up * 0.7), 0), middle, isOak ? 0.018 : 0.008, 0.004, bark);
-      const size = (isOak ? 0.155 : 0.085) * (0.85 + 0.35 * random());
-      shape.leaves(middle, at(size, size * (isOak ? 0.82 : 1.15), size), at(0, crownY - 0.05, 0), twigs(isOak ? 56 : 38), twigSize(isOak ? 0.062 : 0.045), dark, light, random, isRound);
+    const [dark, light] = isOak ? [new Color(0x2f5024), new Color(0x9dbd59)] : [new Color(0x4d702b), new Color(0xbfd670)];
+    const bark = new Color(isOak ? 0x65523f : 0xd9d6cc);
+    const [crownY, wide, count] = isOak ? [0.62, 0.27 + 0.05 * outline(), detail === 0 ? 9 : 14] : [0.62, 0.13 + 0.03 * outline(), detail === 0 ? 9 : 16];
+    const fork = at(0.03 * (outline() - 0.5), isOak ? 0.34 : 0.5, 0.03 * (outline() - 0.5));
+    shape.trunk(fork, isOak ? 0.034 : 0.017, isOak ? 0.025 : 0.012, bark);
+    if (!isOak) shape.stick(fork, at(0, 0.86, 0), 0.012, 0.003, bark);
+    const crown = at(0, crownY - 0.05, 0);
+    // An uneven crown: large parts and small ones, with dark gaps where they meet.
+    const leansTo = outline() * 6.28;
+    for (let i = 0; i < count; i++) {
+      const high = i / (count - 1);
+      const angle = i * 2.4 + outline() * 1.1;
+      const up = isOak ? -0.17 + 0.4 * high : -0.3 + 0.62 * high;
+      const reach = wide * (i === count - 1 ? 0.15 : 0.5 + 0.38 * outline()) * Math.sqrt(Math.max(0.08, 1 - (up / (isOak ? 0.3 : 0.4)) ** 2)) * (1 + 0.2 * Math.cos(angle - leansTo));
+      const middle = at(Math.cos(angle) * reach, crownY + up + 0.05 * (outline() - 0.5), Math.sin(angle) * reach);
+      const size = (isOak ? 0.105 + 0.07 * outline() : 0.058 + 0.034 * outline()) * (detail === 0 ? 1.2 : 1);
+      if (detail === 2) shape.stick(isOak ? fork : at(0, middle.y - 0.1, 0), middle, isOak ? 0.014 : 0.005, 0.003, bark);
+      // The twigs of a birch hang.
+      shape.leaves(middle, at(size, size * (isOak ? 0.78 : 1.55), size), crown, twigs(isOak ? 54 : 38), twigSize(isOak ? 0.057 : 0.041), dark, light, random, isRound, isOak ? wide * 1.05 : wide * 1.5);
     }
   }
   return shape.build();

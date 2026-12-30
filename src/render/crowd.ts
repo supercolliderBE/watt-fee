@@ -40,13 +40,15 @@ export class Crowd {
   private part = 1;
   private onlyInView: boolean;
   private shrinks: boolean;
+  private varies: boolean;
 
-  constructor(group: Group, shape: BufferGeometry, material: Material, fromM: number, toM: number, { casts = false, receives = false, onlyInView = true, shrinks = false } = {}) {
+  constructor(group: Group, shape: BufferGeometry, material: Material, fromM: number, toM: number, { casts = false, receives = false, onlyInView = true, shrinks = false, varies = false } = {}) {
     this.group = group;
     this.fromM = fromM;
     this.toM = toM;
     this.onlyInView = onlyInView;
     this.shrinks = shrinks; // so that they do not appear suddenly at the end of what is drawn
+    this.varies = varies; // some are slender, and others wide
     this.mesh = this.makeMesh(shape, material, 64);
     this.mesh.castShadow = casts;
     this.mesh.receiveShadow = receives;
@@ -83,7 +85,7 @@ export class Crowd {
         const [cos, sin, size] = [spots[i + 3]! * part, spots[i + 4]! * part, spots[i + 5]! * part];
         const m = count * 16;
         matrices[m] = cos; matrices[m + 1] = 0; matrices[m + 2] = -sin; matrices[m + 3] = 0;
-        matrices[m + 4] = 0; matrices[m + 5] = size; matrices[m + 6] = 0; matrices[m + 7] = 0;
+        matrices[m + 4] = 0; matrices[m + 5] = this.varies ? size * (1 + 0.15 * (spots[i + 3]! / spots[i + 5]!)) : size; matrices[m + 6] = 0; matrices[m + 7] = 0;
         matrices[m + 8] = sin; matrices[m + 9] = 0; matrices[m + 10] = cos; matrices[m + 11] = 0;
         matrices[m + 12] = x - originX; matrices[m + 13] = spots[i + 1]!; matrices[m + 14] = z - originZ; matrices[m + 15] = 1;
         colors[count * 3] = spots[i + 6]!; colors[count * 3 + 1] = spots[i + 7]!; colors[count * 3 + 2] = spots[i + 8]!;

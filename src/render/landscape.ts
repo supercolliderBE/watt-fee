@@ -52,23 +52,49 @@ vec3 meadow(vec3 base, vec2 p) {
 /** Leaves and blades are thin: both sides get the light that their plant gets there. */
 const SOFT_LIGHT = "normal = normalize(vNormal);\nnonPerturbedNormal = normal;";
 
-/** Bark has deep furrows from top to bottom. Trunks use the corner of the picture of leaves, and are only that. */
-const BARK = {
-  vertex: { common: "varying vec3 vTree;", begin_vertex: "vTree = mat3(instanceMatrix) * position;" },
+/** The sun shines through leaves, most for who looks towards it. */
+const throughLeaves = (where: string) => `
+  #if NUM_DIR_LIGHTS > 0
+    if (${where}) {
+      float through = pow(max(0.0, dot(-geometryViewDir, directLight.direction)), 3.0) + 0.12;
+      reflectedLight.directDiffuse += 0.19 * through * directLight.color * diffuseColor.rgb * vec3(1.05, 1.0, 0.55);
+    }
+  #endif`;
+
+/**
+ * Trunks use the corner of the picture of leaves, and are only that. Bark has deep furrows from top to bottom, and that of a
+ * birch dark stripes across. Leaves let the sun through, and everything moves a little in the wind, most at the top.
+ */
+const TREE = {
+  vertex: {
+    common: "uniform float time;\nvarying vec3 vTree;",
+    begin_vertex: `
+      vTree = mat3(instanceMatrix) * position;
+      vec2 stands = instanceMatrix[3].xz + modelMatrix[3].xz;
+      float gust = 0.6 + 0.4 * sin(time * 0.31 + stands.x * 0.02 + stands.y * 0.03);
+      transformed.xz += 0.011 * gust * position.y * position.y * vec2(sin(time * 1.1 + stands.x * 0.3), sin(time * 0.9 + stands.y * 0.3));
+      if (max(uv.x, uv.y) > 0.01) transformed.y += 0.0035 * gust * sin(time * 2.7 + dot(position, vec3(31.0, 17.0, 23.0)) + stands.x);`,
+  },
   fragment: {
     common: `varying vec3 vTree;\n${SPOTS}`,
     color_fragment: `
       float furrows = 0.0;
-      if (max(vMapUv.x, vMapUv.y) < 0.01) {
+      bool isBark = max(vMapUv.x, vMapUv.y) < 0.01;
+      if (isBark) {
         float close = 1.0 - smoothstep(12.0, 45.0, vFogDepth);
-        if (close > 0.0) {
-          float around = vTree.x + 0.7 * vTree.z + 0.05 * spots(vTree.zy * 2.0);
+        bool isBirch = min(diffuseColor.r, diffuseColor.b) > 0.4;
+        float around = vTree.x + 0.7 * vTree.z + 0.05 * spots(vTree.zy * 2.0);
+        if (isBirch) {
+          float stripes = smoothstep(0.25, 0.5, spots(vec2(around * 5.0, vTree.y * 6.5)) - 0.12 * spots(vec2(around * 20.0, vTree.y * 9.0)));
+          diffuseColor.rgb *= 1.0 - 0.8 * max(stripes, 1.0 - smoothstep(0.1, 0.9, vTree.y + 0.3 * spots(vec2(around * 9.0, 1.0))));
+        } else if (close > 0.0) {
           furrows = close * (spots(vec2(around * 13.0, vTree.y * 2.2)) + 0.5 * spots(vec2(around * 31.0, vTree.y * 5.0)));
           diffuseColor.rgb *= 1.0 + 0.3 * furrows;
         }
       }
       float barkRelief = 0.018 * furrows;`,
     normal_fragment_maps: bend("barkRelief", 0.8),
+    lights_fragment_begin: throughLeaves("!isBark"),
   },
 };
 
@@ -114,26 +140,27 @@ export class Landscape {
     // Shadows come from the simplest form of a tree. Leaves get no shadows themselves: that would be slow, and
     // too dark. Their light depends on where in the crown they are.
     const unseen = new MeshLambertMaterial({ colorWrite: false, depthWrite: false });
-    const leaves = weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, map: twigTexture(), alphaTest: 0.4, alphaToCoverage: true }), {}, BARK.vertex, { ...BARK.fragment, normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.85;");
+    const leaves = weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, map: twigTexture(), alphaTest: 0.4, alphaToCoverage: true }), { time: this.time }, TREE.vertex, { ...TREE.fragment, normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.85;");
+    const bushes = weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, map: leaves.map, alphaTest: 0.4, alphaToCoverage: true }), {}, {}, { normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.85;");
     // Further away there are no twigs, only solid shapes: a graphics card does much less for what is hidden behind them.
-    const solid = weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), {}, {}, { normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.85;");
+    const solid = weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), {}, {}, { normal_fragment_begin: SOFT_LIGHT, lights_fragment_begin: throughLeaves("true") }), "snowHere *= 0.85;");
     // How far away each is drawn, is up to setDetail().
     const casts = { casts: true, onlyInView: false };
     for (const kind of ["spruce", "pine", "oak", "birch"] as const) {
       // Two forms of each kind, so that neighbours differ.
       for (const form of [0, 1]) {
         this.crowds.set(`${kind}${form}`, [
-          new Crowd(this.group, treeShape(kind, 2, 11 + form), leaves, 0, 0),
-          new Crowd(this.group, treeShape(kind, 1, 11 + form), leaves, 0, 0),
-          new Crowd(this.group, treeShape(kind, 0, 11), solid, 0, 0, { shrinks: true }),
-          new Crowd(this.group, treeShape(kind, 0, 11, true), unseen, 0, 0, casts),
-          new Crowd(this.group, treeShape(kind, 0, 11), unseen, 0, 0, casts),
+          new Crowd(this.group, treeShape(kind, 2, 11 + form), leaves, 0, 0, { varies: true }),
+          new Crowd(this.group, treeShape(kind, 1, 11 + form), leaves, 0, 0, { varies: true }),
+          new Crowd(this.group, treeShape(kind, 0, 11 + form), solid, 0, 0, { shrinks: true, varies: true }),
+          new Crowd(this.group, treeShape(kind, 0, 11 + form, true), unseen, 0, 0, { ...casts, varies: true }),
+          new Crowd(this.group, treeShape(kind, 0, 11 + form), unseen, 0, 0, { ...casts, varies: true }),
         ]);
       }
     }
     this.crowds.set("bush", [
-      new Crowd(this.group, bushShape(true, 21), leaves, 0, 0),
-      new Crowd(this.group, bushShape(false, 21), leaves, 0, 0),
+      new Crowd(this.group, bushShape(true, 21), bushes, 0, 0),
+      new Crowd(this.group, bushShape(false, 21), bushes, 0, 0),
       new Crowd(this.group, bushShape(false, 21), unseen, 0, 0, casts),
     ]);
     const stone = lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true, flatShading: true }), {},
