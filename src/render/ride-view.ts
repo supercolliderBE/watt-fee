@@ -13,6 +13,7 @@ import { daylightAt, overcast, type Daylight } from "./daylight.ts";
 import { DETAIL, type Detail } from "./detail.ts";
 import { FarLand } from "./far-land.ts";
 import { FAR_M, landMaterial, Landscape } from "./landscape.ts";
+import { Lens } from "./lens.ts";
 import { Party, type PartyPlan } from "./party.ts";
 import { Precipitation } from "./precipitation.ts";
 import { RiderModel } from "./rider-model.ts";
@@ -34,13 +35,13 @@ const WIDER = 9; // more at full speed
 const [CALM_MPS, FAST_MPS] = [6, 18]; // between these speeds, the view gets wider and its sides blur
 const BEND_M = 5; // a bend is measured this far before and after the rider
 const SHAKE_M = { tarmac: 0, gravel: 0.004, cobbles: 0.008 };
-const CLEAR_AIR = 1 / 13_000; // the haze over real land: mountains far away are pale
+const CLEAR_AIR = 1 / 7_500; // the haze over real land: mountains far away are pale
 
 const GLIDE_MS = 5000; // to another time of day
 const WEATHER_S = 7; // for the weather to go from one kind to another
 const SNOWS_BELOW_TREE_LINE_M = 500;
 const EVERYWHERE_M = -1000;
-const RAIN_HAZE = 7; // times more than on a clear day
+const RAIN_HAZE = 4.5; // times more than on a clear day
 const ANCHOR_M = 200;
 const UP = new Vector3(0, 1, 0);
 
@@ -78,6 +79,7 @@ export class RideView {
   private cameraHeading: number;
   private party = new Party();
   private blur = new SpeedBlur();
+  private lens: Lens | undefined;
   /** From 0 to 1. It follows the speed slowly, so that the view never jumps. */
   private rush = 0;
 
@@ -117,6 +119,7 @@ export class RideView {
       model.group.traverse((part) => (part.castShadow = true));
     }
     this.setSteps();
+    this.setLens();
     this.resize();
     window.addEventListener("resize", this.resize);
   }
@@ -131,6 +134,11 @@ export class RideView {
   private setSteps(): void {
     this.farLand?.setStep(this.detail.farStep);
     for (const { model } of this.riders) model.setStep(this.detail.riderStep);
+  }
+
+  private setLens(): void {
+    this.lens?.dispose();
+    this.lens = this.detail.contactSamples > 0 ? new Lens(this.detail.contactSamples) : undefined;
   }
 
   private sizeShadows(): void {
@@ -149,6 +157,7 @@ export class RideView {
     this.sizeShadows();
     this.landscape.setDetail(this.detail);
     this.setSteps();
+    this.setLens();
     this.resize();
   }
 
@@ -258,6 +267,7 @@ export class RideView {
     this.snowPart = Math.min(1, Math.max(0, (here.height - this.snowFromM + 90) / 180));
     const seen = daylight.haze.clone().lerp(daylight.above, 0.5).multiplyScalar(1.15);
     this.precipitation.update(this.camera, weather.falling * this.outside, this.snowPart, seen, this.renderer.domElement.height, passedS);
+    this.lens?.open(this.renderer);
     this.renderer.clear();
     this.sky.draw(this.renderer, this.camera, daylight, (-sun.towards * Math.PI) / 180, elapsedS);
     this.renderer.clearDepth();
@@ -265,7 +275,9 @@ export class RideView {
       this.farLand.draw(this.renderer, this.camera, VIEW_M, daylight.from);
       this.renderer.clearDepth();
     }
+    this.lens?.focus();
     this.renderer.render(this.scene, this.camera);
+    this.lens?.show(this.renderer, this.camera);
     if (this.detail.hasBlur) this.blur.draw(this.renderer, this.rush);
   }
 

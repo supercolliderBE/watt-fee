@@ -60,6 +60,7 @@ export class Sky {
     uniforms.glowPower!.value = light.glowPower;
     uniforms.night!.value = light.night;
     uniforms.clouds!.value = light.clouds;
+    uniforms.hasLens!.value = renderer.getRenderTarget() !== null;
     this.stars.visible = light.night > 0.01;
     this.stars.quaternion.setFromAxisAngle(POLE, turn);
     this.stars.updateMatrix();
@@ -88,12 +89,13 @@ function domeMaterial(): ShaderMaterial {
   const color = () => ({ value: new Color() });
   return new ShaderMaterial({
     side: BackSide, depthWrite: false,
-    uniforms: { haze: color(), middle: color(), high: color(), glow: color(), sun: { value: new Vector3() }, moon: { value: new Vector3() }, glowPower: { value: 0 }, night: { value: 0 }, clouds: { value: 0 }, starry: { value: new Matrix3() } },
+    uniforms: { haze: color(), middle: color(), high: color(), glow: color(), sun: { value: new Vector3() }, moon: { value: new Vector3() }, glowPower: { value: 0 }, night: { value: 0 }, clouds: { value: 0 }, starry: { value: new Matrix3() }, hasLens: { value: false } },
     vertexShader: "varying vec3 vTo; void main() { vTo = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
     fragmentShader: `
       uniform vec3 haze, middle, high, glow, sun, moon;
       uniform float glowPower, night, clouds;
       uniform mat3 starry;
+      uniform bool hasLens;
       varying vec3 vTo;
       ${SPOTS}
       void main() {
@@ -108,7 +110,7 @@ function domeMaterial(): ShaderMaterial {
         color = mix(color, glow, 0.8 * low * glowPower * along * along * exp(-up * 7.0));
         float sunDisc = smoothstep(0.99955, 0.99972, dot(to, sun));
         color += vec3(1.0, 0.8, 0.55) * glowPower * (0.35 * pow(towards, 300.0) + 0.25 * pow(towards, 60.0)) * smoothstep(-0.12, 0.02, sun.y);
-        color = mix(color, vec3(1.0, 0.96, 0.86), sunDisc * (1.0 - smoothstep(0.1, 0.6, clouds)));
+        color = mix(color, (hasLens ? 5.0 : 1.0) * vec3(1.0, 0.96, 0.86), sunDisc * (1.0 - smoothstep(0.1, 0.6, clouds)));
         if (clouds > 0.0) {
           // Heavy clouds, seen from below: they get smaller towards the horizon.
           vec2 on = to.xz / (up + 0.16);
@@ -140,7 +142,10 @@ function domeMaterial(): ShaderMaterial {
         gl_FragColor = vec4(color, 1.0);
         #include <colorspace_fragment>
         // A dark sky has few colours to go through. Without this, their borders would show as rings.
-        gl_FragColor.rgb += (chance(gl_FragCoord.xy) - 0.5) / 255.0;
+        // The picture in the lens has the largest steps in blue: 1 in 32.
+        float grain = chance(gl_FragCoord.xy) - 0.5;
+        if (hasLens) gl_FragColor.rgb *= 1.0 + grain * vec3(0.016, 0.016, 0.032);
+        else gl_FragColor.rgb += grain / 255.0;
       }`,
   });
 }

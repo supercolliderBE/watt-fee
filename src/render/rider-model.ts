@@ -242,7 +242,7 @@ export class RiderModel {
     const [beamAhead, beamUp] = [at(1, 0), at(0, 1)].map((way) => way.transformDirection(matrixWorld)) as [Vector3, Vector3];
     shineLamps(on, { beamFrom, beamAhead, beamUp, redFrom: this.bike.localToWorld(RED_FROM.clone()) }, view);
     LENS.emissiveIntensity = on;
-    LIGHT.emissiveIntensity = 0.6 + 0.9 * on;
+    LIGHT.emissiveIntensity = 0.6 + 2.4 * on;
     this.redGlow.material.opacity = 0.75 * on;
     this.redGlow.visible = on > 0;
   }

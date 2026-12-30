@@ -23,7 +23,7 @@ export class StreetLamps {
 
   /** `on` goes from 0 to 1. */
   light(on: number): void {
-    this.glass.emissiveIntensity = 1.4 * on;
+    this.glass.emissiveIntensity = 4 * on;
     this.glow.opacity = 0.8 * on;
   }
 

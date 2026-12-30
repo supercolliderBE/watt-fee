@@ -52,7 +52,7 @@ test("a hiccup or a hidden window changes nothing", () => {
 
 test("each level draws more than the one before", () => {
   const levels = GRAPHICS.map((name) => DETAIL[name]);
-  for (const part of ["mostPixels", "shadowPixels", "shadowM", "treeDetail", "grassM", "grassPart"] as const) {
+  for (const part of ["mostPixels", "shadowPixels", "shadowM", "treeDetail", "grassM", "grassPart", "contactSamples"] as const) {
     expect(levels.map((level) => level[part]), part).toEqual(levels.map((level) => level[part]).sort((a, b) => a - b));
     expect(new Set(levels.map((level) => level[part])).size, part).toBe(3);
   }

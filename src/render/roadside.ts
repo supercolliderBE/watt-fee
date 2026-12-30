@@ -267,7 +267,7 @@ vec3 openings(vec3 color, vec2 on, inout float relief, inout vec3 lamp) {
     // At dusk the lamps go on one by one, in a bit more than half of the rooms.
     float turn = 0.05 + 1.55 * chance(cell + 77.0);
     vec3 warm = mix(vec3(1.0, 0.56, 0.2), vec3(1.0, 0.78, 0.46), chance(cell + 12.0));
-    lamp = warm * smoothstep(turn, turn + 0.05, lit) * (0.75 + 0.3 * up - 0.4 * curtain) * shade;
+    lamp = warm * smoothstep(turn, turn + 0.05, lit) * (1.3 + 0.5 * up - 0.7 * curtain) * shade;
     return mix(glass, vec3(0.42, 0.4, 0.36) * (0.85 + 0.15 * sin(p.x * 60.0)), 0.6 * curtain) * shade;
   }
   if (hasShutters && side > 0.52 && side < 0.98 && abs(up) < 0.67) {
