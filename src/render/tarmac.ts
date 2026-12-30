@@ -2,6 +2,7 @@
 import { DoubleSide, MeshLambertMaterial, type Texture } from "three";
 import { lampLit } from "./lamps.ts";
 import { extend, SPOTS } from "./shading.ts";
+import { bend, shiny } from "./shine.ts";
 import { weathered } from "./weathered.ts";
 
 /**
@@ -12,14 +13,15 @@ import { weathered } from "./weathered.ts";
  * `roofed` is 1 in a tunnel, where it stays dry.
  */
 export function tarmacMaterial(widthM: number, lengthM: number, grain: Texture): MeshLambertMaterial {
-  return lampLit(weathered(extend(new MeshLambertMaterial({ side: DoubleSide }), { grain: { value: grain } }, {
+  return shiny(lampLit(weathered(extend(new MeshLambertMaterial({ side: DoubleSide }), { grain: { value: grain } }, {
     common: "attribute vec2 road;\nattribute vec3 surface;\nattribute float roofed;\nvarying vec2 vRoad;\nvarying vec3 vSurface;\nvarying float vRoofed;",
     begin_vertex: "vRoad = road;\nvSurface = surface;\nvRoofed = roofed;",
   }, {
     common: SURFACE,
     emissivemap_fragment: WET,
+    normal_fragment_maps: bend("roadRelief"),
     map_fragment: `diffuseColor.rgb = surfaceOf(vRoad, vSurface, ${(widthM / 2).toFixed(2)}, ${lengthM.toFixed(1)});`,
-  }), WEATHER.replace("HALF", (widthM / 2).toFixed(2))));
+  }), WEATHER.replace("HALF", (widthM / 2).toFixed(2)))), GLOSS);
 }
 
 /** Wheels keep the middle of the road free of snow. A wet road is darker, and shows the sky in its puddles. */
@@ -31,18 +33,22 @@ const WET = /* glsl */ `
   if (wetHere > 0.0) {
     float puddle = smoothstep(0.25, 0.7, spots(vRoad * vec2(0.55, 0.22) + 11.0) + 0.35 * spots(vRoad * 1.9)) * smoothstep(0.2, 0.9, wetHere);
     diffuseColor.rgb *= 1.0 - wetHere * (0.42 + 0.2 * puddle);
-    vec3 toEye = normalize(vViewPosition);
-    float low = pow(1.0 - clamp(dot(normalize(vNormal), toEye), 0.0, 1.0), 4.0);
-    totalEmissiveRadiance += wetHere * shine * low * mix(0.32, 0.75, puddle);
     glossHere = wetHere * mix(0.45, 1.0, puddle);
   }`;
+
+/** Dry tarmac only shines a little, towards the sun. Cobbles are polished by wheels, and gravel is dull. */
+const GLOSS = /* glsl */ `
+  float dry = (1.0 - vRoofed) * (1.0 - snowHere);
+  mirrors = dry * mix(mix(0.3, 0.55, vSurface.y) * (1.0 - vSurface.x), 1.0, glossHere);
+  rough = mix(mix(0.62, 0.5, vSurface.y), 0.16, glossHere);`;
 
 const SURFACE = /* glsl */ `
 uniform sampler2D grain;
 varying vec2 vRoad;
 varying vec3 vSurface;
 varying float vRoofed;
-float glossHere = 0.0; // how much it mirrors lamps
+float glossHere = 0.0; // how wet it shines
+float roadRelief = 0.0; // metres that a place sticks out
 
 ${SPOTS}
 // 1 on a thin wandering line, which gets fainter where it is too thin to draw.
@@ -129,6 +135,7 @@ vec3 cobbles(vec2 p, vec2 pixel, float halfWidth) {
   float near = 1.0 - smoothstep(0.07, 0.24, max(pixel.x, pixel.y));
   float joint = 1.0 - smoothstep(0.004, 0.022 + 0.5 * max(pixel.x, pixel.y), edge);
 
+  roadRelief = near * 0.012 * smoothstep(0.0, 0.045, edge);
   float tone = 0.45 + 0.04 * spots(p * vec2(0.5, 0.13)) + 0.02 * spots(p * 1.3 + 50.0);
   tone += 0.07 * (1.0 - near) * spots(p * vec2(2.6, 0.9) + 12.0) * (1.0 - smoothstep(0.3, 1.2, pixel.y)); // uneven, also where the stones are too small to see
   tone += near * (0.13 * (chance(stone) - 0.5) + 0.1 * inside.y - 0.06 * inside.x); // each stone is round, so one side catches the light

@@ -23,6 +23,7 @@ import { LIT } from "./roadside.ts";
 import { grainTexture } from "./shading.ts";
 import { Sky } from "./sky.ts";
 import { SpeedBlur } from "./speed-blur.ts";
+import { mirrorSky } from "./shine.ts";
 import { OUTSIDE } from "./weathered.ts";
 
 // The world uses east, north and height. In Three.js, x is east, y is up and z is south.
@@ -262,6 +263,7 @@ export class RideView {
     const weather = this.changeWeather(passedS);
     const daylight = overcast(daylightAt(sun), weather.clouds);
     LIT.value = daylight.lamps;
+    mirrorSky(daylight);
     this.landscape.streetLamps.light(daylight.lamps);
     shineStreetLamps(daylight.lamps > 0 ? this.landscape.lampHeads : [], this.camera);
     this.riders[0]!.model.setLamps(daylight.lamps, this.camera.matrixWorldInverse);
@@ -321,7 +323,6 @@ export class RideView {
     this.around.groundColor.copy(below);
     this.around.intensity = aroundPower;
     this.fog.color.copy(haze);
-    OUTSIDE.shine.value.copy(haze);
     // It moves in whole shadow pixels, or the shadows' edges would shimmer. They are counted from close by, because the
     // sun turns: from far away, that would shift them a lot.
     const place = new Vector3(east, height, -north);

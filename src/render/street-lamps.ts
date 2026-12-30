@@ -3,6 +3,7 @@ import { AdditiveBlending, BufferGeometry, CylinderGeometry, Group, InstancedMes
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Place } from "../world/generate.ts";
 import { glowPicture, lampLit, STREET_COLOR } from "./lamps.ts";
+import { shiny } from "./shine.ts";
 
 const [HIGH_M, ARM_M] = [5.9, 2.1];
 const HEAD = new Vector3(ARM_M + 0.2, HIGH_M - 0.02, 0);
@@ -17,7 +18,7 @@ export class StreetLamps {
     new SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.42, 0.13, 0.17).translate(HEAD.x, HIGH_M, 0),
   ]);
   private lens = new SphereGeometry(1, 14, 5, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(0.36, 0.07, 0.14).translate(HEAD.x, HIGH_M, 0);
-  private metal = lampLit(new MeshLambertMaterial({ color: 0x3c4a4c }));
+  private metal = shiny(lampLit(new MeshLambertMaterial({ color: 0x3c4a4c })), "rough = 0.35;");
   private glass = new MeshPhongMaterial({ color: 0xdfe3e0, emissive: STREET_COLOR, emissiveIntensity: 0 });
   private glow = new PointsMaterial({ map: glowPicture(), color: STREET_COLOR, size: 1.9, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 });
 

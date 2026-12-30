@@ -20,6 +20,7 @@ import { extend, SPOTS } from "./shading.ts";
 import { tarmacMaterial } from "./tarmac.ts";
 import { vergeMaterial } from "./verge.ts";
 import { holesFor, stoneworks, wayMaterial, wayMeshes, type Hole } from "./ways.ts";
+import { bend, shiny } from "./shine.ts";
 import { weathered } from "./weathered.ts";
 
 // In Three.js, x is east, y is up and z is south.
@@ -50,6 +51,26 @@ vec3 meadow(vec3 base, vec2 p) {
 
 /** Leaves and blades are thin: both sides get the light that their plant gets there. */
 const SOFT_LIGHT = "normal = normalize(vNormal);\nnonPerturbedNormal = normal;";
+
+/** Bark has deep furrows from top to bottom. Trunks use the corner of the picture of leaves, and are only that. */
+const BARK = {
+  vertex: { common: "varying vec3 vTree;", begin_vertex: "vTree = mat3(instanceMatrix) * position;" },
+  fragment: {
+    common: `varying vec3 vTree;\n${SPOTS}`,
+    color_fragment: `
+      float furrows = 0.0;
+      if (max(vMapUv.x, vMapUv.y) < 0.01) {
+        float close = 1.0 - smoothstep(12.0, 45.0, vFogDepth);
+        if (close > 0.0) {
+          float around = vTree.x + 0.7 * vTree.z + 0.05 * spots(vTree.zy * 2.0);
+          furrows = close * (spots(vec2(around * 13.0, vTree.y * 2.2)) + 0.5 * spots(vec2(around * 31.0, vTree.y * 5.0)));
+          diffuseColor.rgb *= 1.0 + 0.3 * furrows;
+        }
+      }
+      float barkRelief = 0.018 * furrows;`,
+    normal_fragment_maps: bend("barkRelief", 0.8),
+  },
+};
 
 /** One stretch of the road with everything beside it, ready to be drawn. */
 interface Piece {
@@ -93,7 +114,7 @@ export class Landscape {
     // Shadows come from the simplest form of a tree. Leaves get no shadows themselves: that would be slow, and
     // too dark. Their light depends on where in the crown they are.
     const unseen = new MeshLambertMaterial({ colorWrite: false, depthWrite: false });
-    const leaves = weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, map: twigTexture(), alphaTest: 0.4, alphaToCoverage: true }), {}, {}, { normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.85;");
+    const leaves = weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, map: twigTexture(), alphaTest: 0.4, alphaToCoverage: true }), {}, BARK.vertex, { ...BARK.fragment, normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.85;");
     // Further away there are no twigs, only solid shapes: a graphics card does much less for what is hidden behind them.
     const solid = weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), {}, {}, { normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.85;");
     // How far away each is drawn, is up to setDetail().
@@ -115,7 +136,14 @@ export class Landscape {
       new Crowd(this.group, bushShape(false, 21), leaves, 0, 0),
       new Crowd(this.group, bushShape(false, 21), unseen, 0, 0, casts),
     ]);
-    const stone = lampLit(weathered(new MeshLambertMaterial({ vertexColors: true, flatShading: true })));
+    const stone = lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true, flatShading: true }), {},
+      { common: "varying vec3 vStone;", begin_vertex: "vStone = mat3(instanceMatrix) * position;" }, {
+        common: `varying vec3 vStone;\n${SPOTS}`,
+        color_fragment: `
+          float stoneRelief = (1.0 - smoothstep(15.0, 60.0, vFogDepth)) * (0.03 * spots(vStone.xy * 3.0 + vStone.z * 2.0) + 0.012 * spots(vStone.zy * 9.0 + vStone.x * 7.0));
+          diffuseColor.rgb *= 1.0 + 6.0 * stoneRelief;`,
+        normal_fragment_maps: bend("stoneRelief"),
+      })));
     for (const form of [0, 1, 2]) this.crowds.set(`rock${form}`, [new Crowd(this.group, rockShape(31 + form), stone, 0, 500, { casts: true, receives: true })]);
 
     // Small plants grow out of the ground as the rider comes closer, and move in the wind.
@@ -399,17 +427,18 @@ function cutOut({ corners: hole, topM }: Hole, corner: Flat, positions: number[]
 
 /**
  * Also used for land further away, where its small patches cannot be seen: they would flicker. Where `water` is 1 it
- * is water: dark from above, and the colour of the sky when seen from low.
+ * is water, with small waves, which mirrors the sky.
  */
 export function landMaterial(grain: Texture, time: IUniform<number>): MeshLambertMaterial {
-  return lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true }), { grain: { value: grain }, time, sky: { value: new Color(0xa9cbe2) } }, {
+  return shiny(lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true }), { grain: { value: grain }, time }, {
     common: "attribute float water;\nvarying float vWater;\nvarying vec3 vAway;\nvarying vec2 vPlace;",
     begin_vertex: "vPlace = vec2(position.x + modelMatrix[3].x, -position.z - modelMatrix[3].z);\nvWater = water;\nvAway = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition;",
   }, {
-    common: `uniform sampler2D grain;\nuniform float time;\nuniform vec3 sky;\nvarying float vWater;\nvarying vec3 vAway;\n${MEADOW}`,
+    common: `uniform sampler2D grain;\nuniform float time;\nvarying float vWater;\nvarying vec3 vAway;\n${MEADOW}`,
     color_fragment: `
       diffuseColor.rgb *= 1.0 + 0.1 * spots(vPlace / 170.0) + 0.1 * spots(vPlace / 610.0 + 20.0);
       vec3 plain = diffuseColor.rgb;
+      float landRelief = 0.0; // metres that a place sticks out
       if (vFogDepth < 1000.0) {
         diffuseColor.rgb = meadow(diffuseColor.rgb, vPlace);
         diffuseColor.rgb *= 1.0 + 1.1 * (texture2D(grain, vPlace / 9.0).r - 0.5) + 0.9 * (texture2D(grain, vPlace.yx / 31.0).r - 0.5) + 0.1 * spots(vPlace / 0.7);
@@ -431,6 +460,7 @@ export function landMaterial(grain: Texture, time: IUniform<number>): MeshLamber
         float bent = highM + 2.5 * spots(side / 23.0);
         float layers = 0.6 * spots(vec2(side.x / 31.0, bent / 2.6));
         if (fine > 0.0) layers += 0.4 * fine * spots(vec2(side.x / 7.0, bent / 0.7));
+        landRelief = 0.3 * fine * smoothstep(0.15, 0.4, steep) * (layers + 0.35 * bare);
         diffuseColor.rgb *= 1.0 + 0.32 * smoothstep(0.2, 0.42, steep) * layers * (1.0 - smoothstep(700.0, 2500.0, awayM));
       }
       float wet = smoothstep(0.42, 0.58, vWater);
@@ -438,9 +468,9 @@ export function landMaterial(grain: Texture, time: IUniform<number>): MeshLamber
         float away = length(vAway);
         // Small waves, which cannot be seen from far away.
         float waves = (spots(vPlace / vec2(1.9, 3.3) + time * 0.55) + spots(vPlace / vec2(4.1, 2.3) - time * 0.4)) * (1.0 - smoothstep(60.0, 500.0, away));
-        float low = pow(1.0 - clamp(abs(vAway.y) / away, 0.0, 1.0), 4.0);
-        vec3 surface = mix(vec3(0.035, 0.13, 0.19), sky, clamp(0.12 + 0.75 * low + 0.09 * waves, 0.0, 1.0));
-        diffuseColor.rgb = mix(diffuseColor.rgb, surface * 0.8, wet);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.025, 0.085, 0.115), wet);
+        landRelief = mix(landRelief, 0.035 * waves, wet);
       }`,
-  }), "snowHere *= 1.0 - smoothstep(0.42, 0.58, vWater);"));
+    normal_fragment_maps: bend("landRelief"),
+  }), "snowHere *= 1.0 - smoothstep(0.42, 0.58, vWater);")), "mirrors = wet; rough = mix(0.17, 0.3, smoothstep(50.0, 600.0, vFogDepth));");
 }

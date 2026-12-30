@@ -7,6 +7,7 @@ import { HOUSE_SIZES, type Post, type Roadside, type Sign } from "../world/roads
 import { lampLit } from "./lamps.ts";
 import { picture, write } from "./picture.ts";
 import { extend, randomNumbers, SPOTS } from "./shading.ts";
+import { bend, shiny } from "./shine.ts";
 import { weathered } from "./weathered.ts";
 import { treatModel } from "./treats.ts";
 import { villageShape } from "./village.ts";
@@ -124,7 +125,7 @@ function signModel(sign: Sign): Group {
     }
   });
   const group = new Group();
-  const metal = lampLit(new MeshLambertMaterial({ color: 0x9aa1a6 }));
+  const metal = shiny(lampLit(new MeshLambertMaterial({ color: 0x9aa1a6 })), "front = 0.25; rough = 0.45;");
   const middle = sign.kind === "bend" ? 1.35 : 1.6 + height / 2;
   const board = new Mesh(new BoxGeometry(0.04, height, width), [metal, front, metal, metal, metal, metal]);
   board.position.y = middle;
@@ -222,6 +223,7 @@ vec3 wall(vec3 color, vec2 q, float kind, inout float relief) {
   return color * mix(1.0, 0.68 + 0.36 * body, near);
 }
 
+float glass = 0.0; // how much of it is here
 // A window in each column on each floor, and here and there a door. \`on\` counts columns across, and metres up.
 vec3 openings(vec3 color, vec2 on, inout float relief, inout vec3 lamp) {
   float floorAt = floor(on.y / ${FLOOR_M.toFixed(1)});
@@ -246,7 +248,11 @@ vec3 openings(vec3 color, vec2 on, inout float relief, inout vec3 lamp) {
     // Two panels, and glass above them.
     vec2 panel = vec2(side - 0.24, abs(p.y - (p.y < 0.95 ? 0.52 : 1.3)) - (p.y < 0.95 ? 0.3 : 0.22));
     float inPanel = 1.0 - smoothstep(-0.03, 0.01, max(abs(panel.x) - 0.15, panel.y));
-    if (p.y > 1.68 && p.y < 2.02 && side < 0.4) return vec3(0.04, 0.06, 0.08);
+    if (p.y > 1.68 && p.y < 2.02 && side < 0.4) {
+      glass = 1.0;
+      relief = 0.0;
+      return vec3(0.04, 0.06, 0.08);
+    }
     relief = -near * 0.025 * inPanel;
     return paint * (1.25 - 0.25 * inPanel) * (1.0 - 0.45 * smoothstep(1.95, 2.12, p.y)) + 0.5 * (1.0 - smoothstep(0.02, 0.035, length(p - vec2(0.41, 1.02))));
   }
@@ -264,13 +270,14 @@ vec3 openings(vec3 color, vec2 on, inout float relief, inout vec3 lamp) {
     }
     relief = -near * 0.05;
     // Rooms are dark, some have curtains, and the sky shows in the glass.
-    vec3 glass = mix(vec3(0.02, 0.03, 0.04), vec3(0.2, 0.29, 0.37), clamp(0.3 + 0.45 * up + 0.35 * spots(vec2(p.x * 1.3 + some * 40.0, up * 0.8)), 0.0, 0.8));
+    vec3 room = mix(vec3(0.02, 0.03, 0.04), vec3(0.12, 0.17, 0.22), clamp(0.3 + 0.45 * up + 0.35 * spots(vec2(p.x * 1.3 + some * 40.0, up * 0.8)), 0.0, 0.8));
     float curtain = chance(cell + 31.0) > 0.45 ? smoothstep(0.2, 0.26, side + 0.05 * up) : 0.0;
     // At dusk the lamps go on one by one, in a bit more than half of the rooms.
     float turn = 0.05 + 1.55 * chance(cell + 77.0);
     vec3 warm = mix(vec3(1.0, 0.56, 0.2), vec3(1.0, 0.78, 0.46), chance(cell + 12.0));
     lamp = warm * smoothstep(turn, turn + 0.05, lit) * (1.3 + 0.5 * up - 0.7 * curtain) * shade;
-    return mix(glass, vec3(0.42, 0.4, 0.36) * (0.85 + 0.15 * sin(p.x * 60.0)), 0.6 * curtain) * shade;
+    glass = (1.0 - 0.6 * curtain) * shade;
+    return mix(room, vec3(0.42, 0.4, 0.36) * (0.85 + 0.15 * sin(p.x * 60.0)), 0.6 * curtain) * shade;
   }
   if (hasShutters && side > 0.52 && side < 0.98 && abs(up) < 0.67) {
     float rim = max(abs(side - 0.75) - 0.17, max(abs(up) - 0.6, 0.04 - abs(up)));
@@ -291,9 +298,16 @@ vec3 openings(vec3 color, vec2 on, inout float relief, inout vec3 lamp) {
 /** How many lamps are on behind the windows, from 0 to 1. The same for all buildings. */
 export const LIT: IUniform<number> = { value: 0 };
 
+/** Glass mirrors, and roofs and painted lines do when they are wet. */
+const GLOSS = /* glsl */ `
+  float wetTop = made > 19.5 || (made > 0.5 && made < 1.5) ? wetness * (1.0 - snowHere) : 0.0;
+  mirrors = max(glass, 0.7 * wetTop);
+  front = mix(0.04, 0.11, glass);
+  rough = mix(0.3, 0.1, glass);`;
+
 /** For things with stones, planks or tiles, given by `surface`: metres across and up, and what it is made of. */
 export function builtMaterial(side: Side = FrontSide): MeshLambertMaterial {
-  return lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true, side }), { lit: LIT }, {
+  return shiny(lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true, side }), { lit: LIT }, {
     common: "attribute vec3 surface;\nvarying vec3 vSurface;",
     begin_vertex: "vSurface = surface;",
   }, {
@@ -343,14 +357,8 @@ export function builtMaterial(side: Side = FrontSide): MeshLambertMaterial {
         relief = sharp * (0.035 * (1.0 - fract(tile.y)) + 0.02 * sin(3.14 * fract(tile.x)));
       }
       totalEmissiveRadiance += lamp;`,
-    normal_fragment_maps: `
-      // Turns the light on what sticks out, as if it were really there.
-      vec3 toRight = dFdx(-vViewPosition), toTop = dFdy(-vViewPosition);
-      vec3 r1 = cross(toTop, normal), r2 = cross(normal, toRight);
-      float turned = dot(toRight, r1);
-      vec3 bent = abs(turned) * normal - sign(turned) * (dFdx(relief) * r1 + dFdy(relief) * r2);
-      if (dot(bent, bent) > 0.0) normal = normalize(mix(normal, normalize(bent), 0.75));`,
-  })));
+    normal_fragment_maps: bend("relief", 0.75),
+  }))), GLOSS);
 }
 
 /** Collects flat surfaces. */

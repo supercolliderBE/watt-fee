@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   AdditiveBlending, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Mesh,
-  MeshPhongMaterial, Object3D, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, TubeGeometry, Uint16BufferAttribute, Vector3, type Material, type Matrix4,
+  MeshLambertMaterial, MeshPhongMaterial, Object3D, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, TubeGeometry, Uint16BufferAttribute, Vector3, type Material, type Matrix4,
 } from "three";
 import type { Look } from "../core/profile.ts";
 import { PostureChoice, type Posture } from "../core/ride/posture.ts";
 import { glowPicture, lampLit, shineLamps } from "./lamps.ts";
 import { extend, glsl, SPOTS } from "./shading.ts";
+import { bend, shiny } from "./shine.ts";
 
 // The model faces along x, y is up and z is to the right. All sizes are in metres.
 
@@ -25,12 +26,15 @@ const BAR = at(0.43, 0.92);
 const [LYCRA, LYCRA_SIDE] = [new Color(0x1b1f27), new Color(0x2c3440)];
 const SOCK = new Color(0xeef3f4);
 const GAP = new Color(0x14161a);
-const plain = (color: number, shininess = 8) => lampLit(new MeshPhongMaterial({ color, shininess, specular: shininess > 20 ? 0x777777 : 0x111111 }));
+const plain = (color: number) => lampLit(new MeshPhongMaterial({ color, shininess: 8, specular: 0x111111 }));
+const glossy = (color: number, how: string) => shiny(lampLit(new MeshLambertMaterial({ color })), how);
+/** Lacquer over paint. */
+const LACQUER = "mirrors = 0.4; front = 0.1; rough = 0.17;";
 const SKIN = plain(0xc58f6c);
-const WHITE = plain(0xf1f3f5, 40);
-const BLACK = plain(0x17191d, 40);
+const WHITE = glossy(0xf1f3f5, "rough = 0.4;");
+const BLACK = glossy(0x17191d, "mirrors = 0.4; rough = 0.35;");
 const RUBBER = plain(0x1d1d1f);
-const METAL = plain(0xaeb4bb, 90);
+const METAL = glossy(0x70757b, "front = 0.55; rough = 0.25; tint = vec3(0.95, 0.97, 1.0);");
 const HAIR = plain(0x3a2a20);
 /** Cloth with fine folds, which are only light and shade. */
 const cloth = (shininess: number, foldM: number, print = "") => lampLit(extend(
@@ -42,10 +46,7 @@ const cloth = (shininess: number, foldM: number, print = "") => lampLit(extend(
     normal_fragment_maps: /* glsl */ `
       vec2 onCloth = vec2(vCloth.x * 9.0 + vCloth.y * 26.0, vCloth.z * 11.0 + vCloth.y * 7.0);
       float fold = ${foldM.toFixed(5)} * (spots(onCloth) + 0.5 * spots(onCloth * 2.3 + 7.0));
-      vec3 seenX = dFdx(-vViewPosition), seenY = dFdy(-vViewPosition);
-      vec3 sideX = cross(seenY, normal), sideY = cross(normal, seenX);
-      float size = dot(seenX, sideX);
-      normal = normalize(abs(size) * normal - sign(size) * (dFdx(fold) * sideX + dFdy(fold) * sideY));
+      ${bend("fold")}
     `,
   },
 ));
@@ -70,7 +71,7 @@ function kit({ main, dark, band, pale, shell, paint }: KitColors, pattern: (colo
     print = mix(print, ${paleText}, step(0.35, back) * BETWEEN(along, 0.225, 0.234));
     diffuseColor.rgb = print;
   `);
-  return { ...colors, paint: plain(paint, 90), jersey };
+  return { ...colors, paint: glossy(paint, LACQUER), jersey };
 }
 
 const KITS: Record<Look, Kit> = {
@@ -93,7 +94,7 @@ const KITS: Record<Look, Kit> = {
     print = mix(print, ${pale}, BETWEEN(sash, 0.53, 0.565));`),
 };
 const SHORTS = cloth(26, 0.0012);
-const PAINTED = lampLit(new MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0x666666 }));
+const PAINTED = shiny(lampLit(new MeshLambertMaterial({ vertexColors: true })), LACQUER);
 const LIGHT = new MeshPhongMaterial({ color: 0xff2020, emissive: 0xcc0000 });
 const LENS = new MeshPhongMaterial({ color: 0xf4f6ff, emissive: 0xfff4dc, emissiveIntensity: 0 });
 const [TAIL, LAMP] = [at(-0.24, 0.825), at(0.5, 0.93)];
