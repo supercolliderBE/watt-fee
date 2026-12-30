@@ -10,6 +10,7 @@ import type { Ride, Rider } from "../core/ride/ride.ts";
 import type { RoadPoint } from "../core/route/route.ts";
 import type { World } from "../world/generate.ts";
 import { daylightAt, overcast, type Daylight } from "./daylight.ts";
+import { useLayer } from "./depth-layers.ts";
 import { DETAIL, type Detail } from "./detail.ts";
 import { FarLand } from "./far-land.ts";
 import { FAR_M, landMaterial, Landscape } from "./landscape.ts";
@@ -49,6 +50,7 @@ const UP = new Vector3(0, 1, 0);
 export class RideView {
   private renderer = new WebGLRenderer({ antialias: true });
   private scene = new Scene();
+  private nothing = new Scene();
   private detail: Detail;
   private sky: Sky;
   private farLand: FarLand | undefined;
@@ -95,6 +97,8 @@ export class RideView {
     parent.append(this.renderer.domElement);
     this.renderer.autoClear = false; // the sky is drawn first, and the world over it
     this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.autoUpdate = false; // see drawShadows()
+    this.scene.matrixWorldAutoUpdate = false;
     this.renderer.shadowMap.type = PCFShadowMap;
     const { shadow } = this.sun;
     Object.assign(shadow.camera, { near: 1, far: 600 });
@@ -267,18 +271,33 @@ export class RideView {
     this.snowPart = Math.min(1, Math.max(0, (here.height - this.snowFromM + 90) / 180));
     const seen = daylight.haze.clone().lerp(daylight.above, 0.5).multiplyScalar(1.15);
     this.precipitation.update(this.camera, weather.falling * this.outside, this.snowPart, seen, this.renderer.domElement.height, passedS);
+    this.drawShadows();
     this.lens?.open(this.renderer);
     this.renderer.clear();
+    useLayer(this.renderer, "sky");
     this.sky.draw(this.renderer, this.camera, daylight, (-sun.towards * Math.PI) / 180, elapsedS);
-    this.renderer.clearDepth();
-    if (this.farLand) {
-      this.farLand.draw(this.renderer, this.camera, VIEW_M, daylight.from);
-      this.renderer.clearDepth();
-    }
+    useLayer(this.renderer, "farLand");
+    this.farLand?.draw(this.renderer, this.camera, VIEW_M, daylight.from);
     this.lens?.focus();
+    useLayer(this.renderer, "landscape");
     this.renderer.render(this.scene, this.camera);
+    useLayer(this.renderer, "all");
     this.lens?.show(this.renderer, this.camera);
     if (this.detail.hasBlur) this.blur.draw(this.renderer, this.rush);
+  }
+
+  /**
+   * Before anything else. Three.js would do it halfway through the picture, and a graphics card then has to put the large
+   * picture away and take it back. It only can while it draws something, so it draws an empty scene.
+   */
+  private drawShadows(): void {
+    const { scene, camera, renderer, sun, nothing } = this;
+    scene.updateMatrixWorld();
+    nothing.onAfterRender = () => {
+      renderer.shadowMap.needsUpdate = true;
+      renderer.shadowMap.render([sun], scene, camera);
+    };
+    renderer.render(nothing, camera);
   }
 
   private changeWeather(passedS: number): Weather {

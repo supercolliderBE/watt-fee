@@ -5,7 +5,7 @@ import {
   type WebGLRenderer,
 } from "three";
 import { DAY_HAZE, type Daylight } from "./daylight.ts";
-import { randomNumbers, SPOTS } from "./shading.ts";
+import { randomNumbers, SPOT_UNIFORMS, SPOTS } from "./shading.ts";
 
 const CLOUDS = 26;
 const DRIFT = 0.0015; // radians a second
@@ -89,7 +89,7 @@ function domeMaterial(): ShaderMaterial {
   const color = () => ({ value: new Color() });
   return new ShaderMaterial({
     side: BackSide, depthWrite: false,
-    uniforms: { haze: color(), middle: color(), high: color(), glow: color(), sun: { value: new Vector3() }, moon: { value: new Vector3() }, glowPower: { value: 0 }, night: { value: 0 }, clouds: { value: 0 }, starry: { value: new Matrix3() }, hasLens: { value: false } },
+    uniforms: { haze: color(), middle: color(), high: color(), glow: color(), sun: { value: new Vector3() }, moon: { value: new Vector3() }, glowPower: { value: 0 }, night: { value: 0 }, clouds: { value: 0 }, starry: { value: new Matrix3() }, hasLens: { value: false }, ...SPOT_UNIFORMS },
     vertexShader: "varying vec3 vTo; void main() { vTo = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
     fragmentShader: `
       uniform vec3 haze, middle, high, glow, sun, moon;

@@ -2,6 +2,7 @@
 import {
   BufferGeometry, Color, DataTexture, Float32BufferAttribute, IcosahedronGeometry, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace, Vector3,
 } from "three";
+import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { GRASS_REACH, type FlowerKind, type TreeKind } from "../world/generate.ts";
 import { randomNumbers } from "./shading.ts";
 
@@ -193,7 +194,7 @@ class Shape {
     geometry.setAttribute("normal", new Float32BufferAttribute(this.normals, 3));
     geometry.setAttribute("color", new Float32BufferAttribute(this.colors, 3));
     geometry.setAttribute("uv", new Float32BufferAttribute(this.uvs, 2));
-    return geometry;
+    return mergeVertices(geometry); // most corners belong to several triangles
   }
 }
 

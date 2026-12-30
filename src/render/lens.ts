@@ -3,7 +3,8 @@ import {
   DepthTexture, HalfFloatType, Mesh, NearestFilter, OrthographicCamera, PlaneGeometry, RedFormat, ShaderMaterial, RGBFormat, UnsignedByteType, UnsignedInt101111Type,
   UnsignedIntType, Vector2, WebGLRenderTarget, type IUniform, type PerspectiveCamera, type WebGLRenderer,
 } from "three";
-import { SPOTS } from "./shading.ts";
+import { LAYERS } from "./depth-layers.ts";
+import { SPOT_UNIFORMS, SPOTS } from "./shading.ts";
 
 const SMOOTH_EDGES = 4; // samples for each pixel
 const CONTACT_PART = 2; // contact shadows are made in a picture that is this many times smaller, in both directions
@@ -17,7 +18,7 @@ vec3 placeAt(vec2 at) {
   // Always the middle of a pixel: exactly between two, flat ground would get stripes.
   vec2 size = vec2(textureSize(depth, 0));
   vec2 cell = clamp(floor(at * size + 0.01), vec2(0.0), size - 1.0);
-  float away = distances.x * distances.y / (distances.y - texelFetch(depth, ivec2(cell), 0).r * (distances.y - distances.x));
+  float away = distances.x * distances.y / (distances.y - min(1.0, texelFetch(depth, ivec2(cell), 0).r / ${LAYERS.landscape[1]}) * (distances.y - distances.x));
   return vec3(((cell + 0.5) / size * 2.0 - 1.0) * slopes * away, -away);
 }
 float awayAt(vec2 at) {
@@ -146,7 +147,7 @@ const DEVELOP = /* glsl */ `
 /** Draws one of the steps above over a whole picture. */
 const step = (fragmentShader: string, names: readonly string[]) => new ShaderMaterial({
   depthTest: false, depthWrite: false, toneMapped: false,
-  uniforms: Object.fromEntries(names.map((name): [string, IUniform] => [name, { value: null }])),
+  uniforms: { ...Object.fromEntries(names.map((name): [string, IUniform] => [name, { value: null }])), ...SPOT_UNIFORMS },
   vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
   fragmentShader,
 });
@@ -186,13 +187,17 @@ export class Lens {
       for (const target of this.contacts) smaller(target, CONTACT_PART);
       this.glows.forEach((pair, i) => pair.forEach((target) => smaller(target, GLOW_PARTS[i]!)));
     }
-    this.world.resolveDepthBuffer = false;
+    this.world.samples = SMOOTH_EDGES;
     renderer.setRenderTarget(this.world);
+    this.world.samples = 0; // see focus()
   }
 
-  /** Only what is drawn from now on can get contact shadows. To know the distances of the sky too would take time. */
+  /**
+   * Only one more thing will be drawn. After everything that it draws, Three.js mixes the samples of each pixel, if there
+   * are any. For a large picture that takes long, so until now it was told that there are none.
+   */
   focus(): void {
-    this.world.resolveDepthBuffer = true;
+    this.world.samples = SMOOTH_EDGES;
   }
 
   /** `view` is the camera that was used since `focus`. */

@@ -94,6 +94,8 @@ export class Landscape {
     // too dark. Their light depends on where in the crown they are.
     const unseen = new MeshLambertMaterial({ colorWrite: false, depthWrite: false });
     const leaves = weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, map: twigTexture(), alphaTest: 0.4, alphaToCoverage: true }), {}, {}, { normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.85;");
+    // Further away there are no twigs, only solid shapes: a graphics card does much less for what is hidden behind them.
+    const solid = weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), {}, {}, { normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.85;");
     // How far away each is drawn, is up to setDetail().
     const casts = { casts: true, onlyInView: false };
     for (const kind of ["spruce", "pine", "oak", "birch"] as const) {
@@ -102,7 +104,7 @@ export class Landscape {
         this.crowds.set(`${kind}${form}`, [
           new Crowd(this.group, treeShape(kind, 2, 11 + form), leaves, 0, 0),
           new Crowd(this.group, treeShape(kind, 1, 11 + form), leaves, 0, 0),
-          new Crowd(this.group, treeShape(kind, 0, 11), leaves, 0, 0, { shrinks: true }),
+          new Crowd(this.group, treeShape(kind, 0, 11), solid, 0, 0, { shrinks: true }),
           new Crowd(this.group, treeShape(kind, 0, 11, true), unseen, 0, 0, casts),
           new Crowd(this.group, treeShape(kind, 0, 11), unseen, 0, 0, casts),
         ]);
