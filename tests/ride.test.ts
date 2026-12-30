@@ -5,7 +5,7 @@ import { FIRST_ROUTE } from "./first-route.ts";
 import { Elevation } from "../src/core/route/elevation.ts";
 import { Road } from "../src/core/route/route.ts";
 import { LIMITS } from "../src/core/trainer.ts";
-import { GRASS_FIELDS, ROAD_WIDTH_M, World } from "../src/world/generate.ts";
+import { GRASS_FIELDS, GRASS_REACH, ROAD_WIDTH_M, World } from "../src/world/generate.ts";
 import { CELL_M, TILE_CELLS, TILE_ROW } from "../src/world/land.ts";
 
 const road = new Road(FIRST_ROUTE.segments[0]!.points);
@@ -118,6 +118,16 @@ describe("the world", () => {
         const distance = Math.min(...road.samples.map((s) => Math.hypot(s.east - east, s.north - north)));
         expect(distance).toBeGreaterThan(ROAD_WIDTH_M / 2 + 0.5);
         expect(Math.abs(height - world.land.heightAt(east, north))).toBeLessThan(0.01);
+      }
+    }
+  });
+
+  test("patches of grass do not reach over the road", () => {
+    for (const grass of world.grass) {
+      for (let i = 0; i < grass.length; i += GRASS_FIELDS * 20) {
+        const [east, north, , sizeM] = grass.subarray(i) as unknown as [number, number, number, number];
+        const distance = Math.min(...road.samples.map((s) => Math.hypot(s.east - east, s.north - north)));
+        expect(distance).toBeGreaterThan(ROAD_WIDTH_M / 2 + GRASS_REACH * sizeM * 0.9);
       }
     }
   });

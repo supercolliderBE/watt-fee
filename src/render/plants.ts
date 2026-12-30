@@ -2,7 +2,7 @@
 import {
   BufferGeometry, Color, DataTexture, Float32BufferAttribute, IcosahedronGeometry, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace, Vector3,
 } from "three";
-import type { FlowerKind, TreeKind } from "../world/generate.ts";
+import { GRASS_REACH, type FlowerKind, type TreeKind } from "../world/generate.ts";
 import { randomNumbers } from "./shading.ts";
 
 // Every plant is one shape with its colours in it. It stands at zero and, unless noted, is 1 high.
@@ -287,22 +287,32 @@ export function rockShape(seed: number): BufferGeometry {
   return geometry;
 }
 
-/** Bent blades of grass. Their colour only says how light they are, because each tuft gets the colour of the ground. */
-export function tuftShape(): BufferGeometry {
+/**
+ * A patch of bent blades of grass, thinner towards its edge so that patches grow together. Further away, fewer but wider
+ * blades look the same. Their colour only says how light they are, because each patch gets the colour of the ground.
+ */
+export function tuftShape(isDetailed: boolean): BufferGeometry {
   const random = randomNumbers(3);
   const shape = new Shape();
   const up = at(0, 1, 0);
-  const [low, high, tip] = [new Color(0.72, 0.72, 0.72), new Color(1.12, 1.12, 1.05), new Color(1.5, 1.45, 1.25)];
-  for (let i = 0; i < 9; i++) {
-    const angle = (i / 9) * 2 * Math.PI + random();
-    const out = at(Math.cos(angle), 0, Math.sin(angle));
-    const wide = at(-out.z, 0, out.x).multiplyScalar(0.05 + 0.03 * random());
-    const foot = out.clone().multiplyScalar(0.05 + 0.4 * random());
-    const height = 0.6 + 0.5 * random();
-    const middle = foot.clone().addScaledVector(out, 0.1).addScaledVector(up, height * 0.6);
-    const end = foot.clone().addScaledVector(out, 0.2 + 0.3 * random()).addScaledVector(up, height);
+  const [low, high, tip] = [new Color(0.62, 0.66, 0.6), new Color(1.05, 1.08, 1), new Color(1.42, 1.4, 1.15)];
+  const dry = new Color(1.5, 1.25, 0.95);
+  const blades = isDetailed ? 38 : 13;
+  for (let i = 0; i < blades; i++) {
+    const away = Math.sqrt((i + 0.5) / blades);
+    const around = i * 2.39996 + random();
+    const foot = at(Math.cos(around), 0, Math.sin(around)).multiplyScalar(away * (GRASS_REACH - 0.3));
+    const leans = random() * 2 * Math.PI;
+    const out = at(Math.cos(leans), 0, Math.sin(leans));
+    const wide = at(-out.z, 0, out.x).multiplyScalar((isDetailed ? 0.045 : 0.1) * (0.8 + 0.5 * random()));
+    const height = (0.45 + 0.65 * random()) * (1.1 - 0.45 * away);
+    foot.y = -0.25; // on a slope, too, they come out of the ground
+    const middle = foot.clone().addScaledVector(out, 0.1).setY(height * 0.6);
+    const end = foot.clone().addScaledVector(out, 0.18 + 0.32 * random()).setY(height);
     const corners = [foot.clone().sub(wide), foot.clone().add(wide), middle.clone().addScaledVector(wide, -0.7), middle.clone().addScaledVector(wide, 0.7), end];
-    const colors = [low, low, high, high, tip];
+    const top = random() < 0.12 ? dry : tip;
+    const light = 0.88 + 0.24 * random();
+    const colors = [low, low, high, high, top].map((color) => color.clone().multiplyScalar(light));
     for (const c of [0, 1, 2, 2, 1, 3, 2, 3, 4]) shape.corner(corners[c]!, up, colors[c]!);
   }
   return shape.build();

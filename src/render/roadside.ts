@@ -173,6 +173,8 @@ function fenceModel(posts: Post[], wood: MeshLambertMaterial): InstancedMesh {
 
 // What a surface is made of. The material below draws it.
 export const [PLAIN, TILES, PLANKS, PLASTER, STONES] = [0, 1, 2, 3, 4];
+/** Lines on a road: metres along it, and beside its middle. */
+export const PAINTED = 20;
 /** Walls of real buildings: these with windows, and 5 more without. */
 export const WALLS = { plaster: 5, brick: 6, wood: 7, stone: 8 };
 export const NO_WINDOWS = 5;
@@ -303,7 +305,14 @@ export function builtMaterial(side: Side = FrontSide): MeshLambertMaterial {
       float made = vSurface.z;
       float relief = 0.0; // metres that a place sticks out
       vec3 lamp = max(vec3(0.0), diffuseColor.rgb - 1.0) * 0.3; // what is brighter than white gives light itself
-      if (made > 13.5) {
+      if (made > 19.5) {
+        // Paint wears off in small flakes, more in some places than in others.
+        float flakes = 0.5 * spots(on * vec2(19.0, 27.0)) + 0.35 * spots(on * vec2(47.0, 60.0));
+        float worn = 0.1 + 0.36 * spots(vec2(on.x / 13.0, 3.0)) + 0.16 * spots(on * vec2(0.9, 5.0));
+        float seen = clamp(1.4 - 14.0 * max(fwidth(on.x) * 0.3, fwidth(on.y)), 0.0, 1.0);
+        float gone = mix(clamp(worn, 0.0, 0.5) * 0.4, smoothstep(-0.08, 0.12, flakes + worn - 0.55), seen);
+        diffuseColor.rgb = mix(diffuseColor.rgb * (0.93 + 0.07 * spots(on * vec2(0.4, 3.0))), vec3(0.085, 0.086, 0.09), 0.85 * gone);
+      } else if (made > 13.5) {
         diffuseColor.rgb *= 0.95 + 0.1 * spots(on * 0.4) + 0.3 * sharp * (chance(floor(on * 14.0)) - 0.5);
       } else if (made > 4.5) {
         bool hasWindows = made < 9.5;

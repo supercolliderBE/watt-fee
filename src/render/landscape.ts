@@ -18,6 +18,7 @@ import { RoadsideModels } from "./roadside.ts";
 import { StreetLamps } from "./street-lamps.ts";
 import { extend, SPOTS } from "./shading.ts";
 import { tarmacMaterial } from "./tarmac.ts";
+import { vergeMaterial } from "./verge.ts";
 import { holesFor, stoneworks, wayMaterial, wayMeshes, type Hole } from "./ways.ts";
 import { weathered } from "./weathered.ts";
 
@@ -26,6 +27,7 @@ import { weathered } from "./weathered.ts";
 const NEAR_M = 130; // trees closer than this have all their twigs
 const MIDDLE_M = 400; // and further away than this, they are very simple
 const ROUND_SHADOW_M = 60; // closer by, shadows of trees are as round as the trees
+const BLADES_M = 20; // closer than this, patches of grass have all their blades
 const CASTS_M = 150; // things this far outside the place with shadows can still cast one into it
 export const FAR_M = 1100; // nothing beside the road is drawn further away
 const STRETCH_M = FAR_M + 100;
@@ -64,6 +66,7 @@ export class Landscape {
   private roadside: RoadsideModels;
   private tarmac: MeshLambertMaterial;
   private painted = roadsideMaterial();
+  private verge: MeshLambertMaterial;
   private landMaterial: MeshLambertMaterial;
   /** For what lies on the land. */
   private wayMaterial: MeshLambertMaterial;
@@ -82,6 +85,7 @@ export class Landscape {
     this.world = world;
     this.roadside = new RoadsideModels(ROAD_WIDTH_M, routeName, world.country);
     this.tarmac = tarmacMaterial(ROAD_WIDTH_M, world.road.isLoop ? world.road.lengthM : 1e9, grain);
+    this.verge = vergeMaterial(grain);
     this.landMaterial = landMaterial(grain, this.time);
     this.wayMaterial = onLand(wayMaterial(grain));
     this.riverMaterial = onLand(landMaterial(grain, this.time));
@@ -124,7 +128,7 @@ export class Landscape {
     const blades = lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { time: this.time, grassM: this.grassM }, small,
       { common: MEADOW, color_fragment: "diffuseColor.rgb = meadow(diffuseColor.rgb, vPlace);", normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.8;"));
     const petals = lampLit(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { time: this.time, grassM: this.grassM }, small, { normal_fragment_begin: SOFT_LIGHT }));
-    this.crowds.set("tuft", [new Crowd(this.group, tuftShape(), blades, 0, 0, { receives: true })]);
+    this.crowds.set("tuft", [true, false].map((isDetailed) => new Crowd(this.group, tuftShape(isDetailed), blades, 0, 0, { receives: true })));
     for (const kind of ["daisy", "buttercup", "poppy", "bellflower"] as const) {
       this.crowds.set(kind, [new Crowd(this.group, flowerShape(kind), petals, 0, 0, { receives: true })]);
     }
@@ -136,11 +140,12 @@ export class Landscape {
     // A real forest has many more trees, which hide each other: simpler ones will do closer by.
     const part = treeDetail * (this.world.land.ground?.hasCovers ? 0.5 : 1);
     const [near, middle, castsM] = [NEAR_M * part, MIDDLE_M * part, shadowM + CASTS_M];
+    const bladesM = BLADES_M * treeDetail;
     const roundM = ROUND_SHADOW_M * treeDetail;
     for (const [kind, crowds] of this.crowds) {
       const reaches = /^(spruce|pine|oak|birch)/.test(kind) ? [[0, near], [near, middle], [middle, FAR_M], [0, roundM], [roundM, castsM]]
         : kind === "bush" ? [[0, NEAR_M * treeDetail], [NEAR_M * treeDetail, 500], [0, Math.min(NEAR_M, castsM)]]
-          : kind.startsWith("rock") ? [[0, 500]] : [[0, grassM, grassPart]];
+          : kind.startsWith("rock") ? [[0, 500]] : kind === "tuft" ? [[0, bladesM, grassPart], [bladesM, grassM, grassPart]] : [[0, grassM, grassPart]];
       crowds.forEach((crowd, i) => crowd.setReach(...(reaches[i] as [number, number, number?])));
     }
     this.grassM.value = grassM;
@@ -230,7 +235,7 @@ export class Landscape {
     const { world, color } = this;
     const stretch = world.stretch(index);
     const group = new Group();
-    for (const mesh of roadMeshes(world, stretch, this.tarmac, this.painted)) group.add(mesh);
+    for (const mesh of roadMeshes(world, stretch, this.tarmac, this.painted, this.verge)) group.add(mesh);
     const origin = world.stretches[index]!;
     for (const mesh of wayMeshes(world, index, origin, this.wayMaterial, this.riverMaterial)) group.add(mesh);
     for (const mesh of stoneworks(world, index, stretch.from, stretch.to, origin, this.painted)) group.add(mesh);
@@ -403,9 +408,29 @@ export function landMaterial(grain: Texture, time: IUniform<number>): MeshLamber
     color_fragment: `
       diffuseColor.rgb *= 1.0 + 0.1 * spots(vPlace / 170.0) + 0.1 * spots(vPlace / 610.0 + 20.0);
       vec3 plain = diffuseColor.rgb;
-      diffuseColor.rgb = meadow(diffuseColor.rgb, vPlace);
-      diffuseColor.rgb *= 1.0 + 1.1 * (texture2D(grain, vPlace / 9.0).r - 0.5) + 0.9 * (texture2D(grain, vPlace.yx / 31.0).r - 0.5) + 0.1 * spots(vPlace / 0.7);
-      diffuseColor.rgb = mix(diffuseColor.rgb, plain, smoothstep(300.0, 1000.0, vFogDepth));
+      if (vFogDepth < 1000.0) {
+        diffuseColor.rgb = meadow(diffuseColor.rgb, vPlace);
+        diffuseColor.rgb *= 1.0 + 1.1 * (texture2D(grain, vPlace / 9.0).r - 0.5) + 0.9 * (texture2D(grain, vPlace.yx / 31.0).r - 0.5) + 0.1 * spots(vPlace / 0.7);
+        diffuseColor.rgb = mix(diffuseColor.rgb, plain, smoothstep(300.0, 1000.0, vFogDepth));
+      }
+      // Steep land: earth and stones come through the grass, and rock lies in layers.
+      vec3 skyward_ = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+      float steep = 1.0 - dot(normalize(vNormal), skyward_);
+      if (steep > 0.06 && length(vAway) < 2500.0) {
+        float highM = vAway.y + cameraPosition.y;
+        float awayM = length(vAway);
+        float fine = 1.0 - smoothstep(60.0, 260.0, awayM);
+        vec2 side = vec2(vPlace.x + 0.6 * vPlace.y, highM);
+        float bare = 0.35 * spots(vPlace / 9.0 + 11.0) + 0.35 * spots(vec2(side.x / 3.0, highM / 1.1));
+        if (fine > 0.0) bare += 0.35 * fine * spots(vec2(side.x / 1.1, highM / 0.5));
+        float shown = smoothstep(0.06, 0.3, steep) * (1.0 - smoothstep(500.0, 1500.0, awayM));
+        vec3 earth = vec3(0.24, 0.2, 0.145) * (1.0 + 0.9 * fine * (texture2D(grain, vPlace / 5.0).r - 0.5));
+        diffuseColor.rgb = mix(diffuseColor.rgb, earth, 0.55 * shown * smoothstep(-0.1, 0.7, bare + 0.5 * steep));
+        float bent = highM + 2.5 * spots(side / 23.0);
+        float layers = 0.6 * spots(vec2(side.x / 31.0, bent / 2.6));
+        if (fine > 0.0) layers += 0.4 * fine * spots(vec2(side.x / 7.0, bent / 0.7));
+        diffuseColor.rgb *= 1.0 + 0.32 * smoothstep(0.2, 0.42, steep) * layers * (1.0 - smoothstep(700.0, 2500.0, awayM));
+      }
       float wet = smoothstep(0.42, 0.58, vWater);
       if (wet > 0.0) {
         float away = length(vAway);

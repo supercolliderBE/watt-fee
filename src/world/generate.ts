@@ -47,9 +47,11 @@ const TREES_PER_M_IN_WOODS = 2.3; // where real woods are known, all other place
 const BUSHES_PER_M = 0.63;
 const ROCKS_PER_M = 0.36;
 const FLOWERS_PER_M = 6.3;
-const TUFTS_PER_M = 26;
+const TUFTS_PER_M = 42;
 const GRASS_FROM_M = 4.1; // from the middle of the road
 const GRASS_WIDTH_M = 24;
+/** Each place with grass is a patch, that reaches this far for each metre of its size. */
+export const GRASS_REACH = 1.9;
 const SIZES: Record<TreeKind, [min: number, more: number]> = { spruce: [7, 10], pine: [8, 7], oak: [6, 6], birch: [6, 5] };
 /** Where the real cover of the land is known: which part of the places that are tried gets one. */
 const GROWS: Record<"trees" | "bushes" | "rocks" | "flowers" | "grass", Partial<Record<Cover, number>>> = {
@@ -79,7 +81,7 @@ export class World {
   /** The middle of each stretch. */
   readonly stretches: readonly { east: number; north: number }[];
   private seed: number;
-  private finder: RoadFinder;
+  readonly finder: RoadFinder;
   private roadsides: RoadsideBuilder;
   private village: Village | undefined;
   /** Where the road is on a bridge or in a tunnel, and what else goes through the land, if that is known. */
@@ -194,11 +196,20 @@ export class World {
       made.flowers.push({ ...place, kind, sizeM: 0.25 + 0.2 * random() });
     }
     const grass: number[] = [];
+    const growGrass = (place: Place, sizeM: number) => {
+      if (random() > chance("grass", place, 1) || !(this.ways?.isFree(place.east, place.north, GRASS_REACH * sizeM * 0.7) ?? true)) return;
+      grass.push(place.east, place.north, place.height, sizeM, place.turn);
+    };
     for (let i = tries(TUFTS_PER_M); i > 0; i--) {
-      const place = beside(GRASS_FROM_M, GRASS_WIDTH_M * random() ** 1.6);
-      if (!place || random() > chance("grass", place, 1)) continue;
-      const lush = 1 + 0.5 * noise(seed + 10, place.east / 7, place.north / 7);
-      grass.push(place.east, place.north, place.height, (0.16 + 0.2 * random()) * lush, place.turn);
+      // Low right beside the road, where it is mown, and in the end higher.
+      const isEdge = random() < 0.2;
+      const sizeM = isEdge ? 0.09 + 0.07 * random() : 0.17 + 0.2 * random();
+      const place = beside(Math.max(GRASS_FROM_M, ROAD_WIDTH_M / 2 + 0.2 + GRASS_REACH * sizeM), isEdge ? 0.8 * random() : GRASS_WIDTH_M * random() ** 1.35);
+      if (place) growGrass(place, sizeM * (isEdge ? 1 : 1 + 0.4 * noise(seed + 10, place.east / 7, place.north / 7)));
+    }
+    // Where no mower comes, at the posts of a fence, it grows high.
+    for (const { east, north } of roadside.fences.flat()) {
+      if (this.finder.isClear(east, north, GRASS_FROM_M + 0.5)) growGrass({ east, north, height: land.heightAt(east, north), sizeM: 1, turn: random() * 6 }, 0.32 + 0.16 * random());
     }
     made.grass = new Float32Array(grass);
     return made;

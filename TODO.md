@@ -16,7 +16,8 @@ What is left, in the order that seems best. Details and decisions are in [SPEC.m
 - [ ] Graphics: look at Automatic and Simple on an old or slow computer
 - [x] Graphics that adjust themselves
 - [ ] Better graphics, step 1 (light like a camera): built, look at it by day, at sunset and at night
-- [ ] Better graphics, steps 2 to 5: ground beside the road, surfaces, trees and woods, houses and rider
+- [ ] Better graphics, step 2 (the ground beside the road): built, look at it on some known roads
+- [ ] Better graphics, steps 3 to 5: surfaces, trees and woods, houses and rider
 
 ## 2. More browsers
 
