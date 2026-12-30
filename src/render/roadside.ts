@@ -185,6 +185,13 @@ export const FLOOR_M = 2.8;
 
 const COLUMN_M_GLSL = COLUMN_M.toFixed(1);
 const WALL = /* glsl */ `
+// How well a pattern that comes back every \`size\` metres can be seen, across and up. With fewer than two pixels for each,
+// a screen shows large curved stripes that are not there.
+float shown(vec2 size) {
+  vec2 part = fwidth(vSurface.xy * vec2(vSurface.z > 4.5 && vSurface.z < 9.5 ? ${COLUMN_M_GLSL} : 1.0, 1.0)) / size;
+  return 1.0 - smoothstep(0.2, 0.5, max(part.x, part.y));
+}
+
 // The wall of a building, at \`q\` metres across and up: plaster, bricks, boards or rough stones.
 vec3 wall(vec3 color, vec2 q, float kind, inout float relief) {
   float pixel = max(fwidth(q.x), fwidth(q.y));
@@ -198,21 +205,29 @@ vec3 wall(vec3 color, vec2 q, float kind, inout float relief) {
     return color * (1.0 + near * 0.035 * rough + close * 0.05 * spots(q * 60.0));
   }
   if (kind < 1.5) {
+    // Seen from the side, the rows can be seen for longer than the joints between two bricks.
+    float joints = shown(vec2(0.25, 100.0));
+    near = shown(vec2(100.0, 0.085));
     float row = floor(q.y / 0.085);
     vec2 cell = vec2(q.x / 0.25 + 0.5 * mod(row, 2.0), q.y / 0.085);
     vec2 edge = min(fract(cell), 1.0 - fract(cell)) * vec2(0.25, 0.085);
-    float body = smoothstep(0.003, 0.012, min(edge.x, edge.y));
-    relief = close * 0.008 * body;
-    color *= 1.0 + 0.45 * near * (chance(floor(cell)) - 0.5);
+    // Mortar that is thinner than a pixel gets fainter and wider.
+    vec2 soft = 0.6 * fwidth(q);
+    vec2 inside = smoothstep(0.003 - soft, 0.012 + soft, edge);
+    float body = min(mix(1.0, inside.x, joints), inside.y);
+    relief = min(close, near) * 0.008 * body;
+    color *= 1.0 + 0.45 * near * joints * (chance(floor(cell)) - 0.5);
     return mix(color, vec3(0.42, 0.38, 0.33), mix(0.2, 0.85 * (1.0 - body), near));
   }
   if (kind < 2.5) {
+    near = shown(vec2(1.0, 0.19));
     float board = q.y / 0.19;
     float at = fract(board);
     relief = near * 0.02 * (1.0 - at);
-    color *= 1.0 + near * (0.16 * (chance(vec2(floor(board), 3.0)) - 0.5) + 0.07 * spots(vec2(q.x * 1.2, q.y * 45.0)));
+    color *= 1.0 + near * (0.16 * (chance(vec2(floor(board), 3.0)) - 0.5) + 0.07 * shown(vec2(1.0, 0.04)) * spots(vec2(q.x * 1.2, q.y * 45.0)));
     return color * (1.0 - near * 0.45 * (1.0 - smoothstep(0.0, 0.1, at)));
   }
+  near = shown(vec2(0.4, 0.27));
   vec2 bent = q + 0.07 * vec2(spots(q * 2.3), spots(q * 2.3 + 40.0));
   float row = floor(bent.y / 0.27);
   vec2 cell = vec2(bent.x / (0.36 + 0.2 * chance(vec2(row, 5.0))) + 0.5 * chance(vec2(row, 8.0)), bent.y / 0.27);
@@ -281,7 +296,7 @@ vec3 openings(vec3 color, vec2 on, inout float relief, inout vec3 lamp) {
   }
   if (hasShutters && side > 0.52 && side < 0.98 && abs(up) < 0.67) {
     float rim = max(abs(side - 0.75) - 0.17, max(abs(up) - 0.6, 0.04 - abs(up)));
-    float slat = fract(up / 0.075);
+    float slat = mix(0.5, fract(up / 0.075), shown(vec2(1.0, 0.075)));
     relief = near * (0.05 + (rim > 0.0 ? 0.012 : 0.012 * slat));
     return paint * (rim > 0.0 ? 1.5 : mix(1.25, 0.8 + 0.8 * slat, near));
   }
@@ -340,6 +355,7 @@ export function builtMaterial(side: Side = FrontSide): MeshLambertMaterial {
         if (q.y > 0.0) diffuseColor.rgb *= 0.84 + 0.16 * smoothstep(0.0, 0.8, q.y + 0.2 * spots(vec2(q.x * 1.5, 2.0))); // splashes from the ground
         if (hasWindows && q.y > 0.0) diffuseColor.rgb = openings(diffuseColor.rgb, on, relief, lamp);
       } else if (made > 3.5) {
+        sharp = shown(vec2(0.55, 0.28));
         vec2 cell = vec2(on.x / 0.55 + 0.5 * mod(floor(on.y / 0.28), 2.0), on.y / 0.28);
         vec2 edge = min(fract(cell), 1.0 - fract(cell));
         float body = smoothstep(0.02, 0.16, min(edge.x * 2.0, edge.y));
@@ -349,9 +365,11 @@ export function builtMaterial(side: Side = FrontSide): MeshLambertMaterial {
         diffuseColor.rgb *= 0.97 + 0.05 * spots(on * 1.1) + 0.03 * sharp * spots(on * 9.0);
         diffuseColor.rgb *= 0.86 + 0.14 * smoothstep(0.0, 0.9, on.y); // splashes from the ground
       } else if (made > 1.5) {
+        sharp = shown(vec2(0.22, 1.0));
         float plank = on.x / 0.22;
         diffuseColor.rgb *= 1.0 + sharp * (0.24 * (chance(vec2(floor(plank), 3.0)) - 0.5) - 0.4 * (1.0 - smoothstep(0.0, 0.1, fract(plank))));
       } else if (made > 0.5) {
+        sharp = shown(vec2(0.3, 0.34));
         vec2 tile = vec2(on.x / 0.3 + 0.5 * mod(floor(on.y / 0.34), 2.0), on.y / 0.34);
         diffuseColor.rgb *= 1.0 + 0.08 * spots(on * 0.8) + sharp * (0.26 * (chance(floor(tile)) - 0.5) - 0.38 * (1.0 - smoothstep(0.0, 0.22, fract(tile.y))) - 0.15 * (1.0 - smoothstep(0.0, 0.12, fract(tile.x))));
         relief = sharp * (0.035 * (1.0 - fract(tile.y)) + 0.02 * sin(3.14 * fract(tile.x)));
