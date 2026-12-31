@@ -56,7 +56,7 @@ The game needs the browser to pass on Bluetooth. Chrome, Edge and Opera do; Fire
 ## 4. Ten collections
 
 1. [x] French Grand Tour 2026
-2. [ ] European Divide: from the north of Norway to the south-west of Portugal, about 7,600 km in 37 stages. Its maker has to agree first: the route is marked as theirs. They have a contact form at https://europeandividetrail.com/contact/. If they say no, the EuroVelo routes are open data (ODbL)
+2. [ ] European Divide: from the north of Norway to the south-west of Portugal, about 7,600 km in 37 stages. Its maker has to agree first: the route is marked as theirs. They have a contact form at https://europeandividetrail.com/contact/. Its place was taken by Along the Atlantic (number 12), so this is only for later
 3. [ ] Italian Grand Tour
 4. [ ] Spanish Grand Tour
 5. [x] Cobbled classics of Belgium and northern France: 13 roads
@@ -67,6 +67,8 @@ The game needs the browser to pass on Bluetooth. Chrome, Edge and Opera do; Fire
 10. [x] Coast roads: 13 round the world
     [x] To the ends of the earth: 5 roads in the Arctic and in Antarctica, with polar bears and penguins
 11. [ ] Lunch rides: short routes of 20 to 40 minutes
+12. [x] Along the Atlantic: 30 stages of the official cycle route (EuroVelo 1, open data)
+    [ ] The owner looks at it
 
 The others are suggestions. Names of races are often protected, so collections get names of their own.
 

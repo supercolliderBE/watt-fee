@@ -125,8 +125,8 @@ function agree(heights: number[], line: RoadLine): number[] {
   });
 }
 
-/** Gives a line its heights, and makes a route of it. `topM` is the known height of its end. */
-export async function makeRoute(way: RoadLine, name: string, id: string, { topM, steepest = STEEPEST, smoothM = SMOOTH_M }: { topM?: number | undefined; steepest?: number | undefined; smoothM?: number | undefined }) {
+/** Gives a line its heights, and makes a route of it. `topM` is the known height of its end. By the sea, the map can be a few metres too low: `lowestM` keeps the road dry. */
+export async function makeRoute(way: RoadLine, name: string, id: string, { topM, steepest = STEEPEST, smoothM = SMOOTH_M, lowestM = -Infinity }: { topM?: number | undefined; steepest?: number | undefined; smoothM?: number | undefined; lowestM?: number | undefined }) {
   const even: RoadLine = [];
   let ahead = 0;
   way.slice(1).forEach(({ place: b }, i) => {
@@ -140,7 +140,7 @@ export async function makeRoute(way: RoadLine, name: string, id: string, { topM,
   });
   const location = { latitude: way[0]!.place[0], longitude: way[0]!.place[1], middleLatitude: (way[0]!.place[0] + way.at(-1)!.place[0]) / 2 };
   const map = await TerrainTiles.around(location, even.map(({ place }) => toMetres(location, ...place)), () => {}, loadTile);
-  const rough = even.map(({ place }) => map.heightAt(...place));
+  const rough = even.map(({ place }) => Math.max(lowestM, map.heightAt(...place)));
   // On a bridge and in a tunnel, the road goes straight from one end to the other.
   let builtM = 0;
   for (let i = 0; i < even.length; i++) {
@@ -158,7 +158,7 @@ export async function makeRoute(way: RoadLine, name: string, id: string, { topM,
   const wanted = limit(smoothed.map((height, i) => height + missingM * Math.max(0, 1 - ((even.length - 1 - i) * STEP_M) / spreadM)), steepest);
   let heights = wanted;
   for (let round = 0; round < 6; round++) heights = smooth(agree(heights, even), 50);
-  heights = agree(heights, even);
+  heights = agree(heights, even).map((height) => Math.max(lowestM, height));
   const { route } = routeFromTrack(even.map(({ place }, i) => ({ latitude: place[0], longitude: place[1], heightM: heights[i]! })), name, id, 1);
   route.location = { ...route.location!, latitude: Number(route.location!.latitude.toFixed(7)), longitude: Number(route.location!.longitude.toFixed(7)) };
   Object.assign(route.location, { country: countryAt(...way[0]!.place), flag: flagAt(...way[0]!.place) });

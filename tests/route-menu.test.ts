@@ -117,6 +117,24 @@ test.each(RHINE.routes.map((summary, i) => ({ stage: i + 1, summary })))("stage 
   expect(Math.hypot(before.latitude - ends[0]!.latitude, before.longitude - ends[0]!.longitude)).toBeLessThan(0.05); // sometimes a ferry goes over
 });
 
+const ATLANTIC = COLLECTIONS.find(({ name }) => name === "Along the Atlantic")!;
+
+test("the Atlantic goes through six countries, and its source is credited", async () => {
+  expect(ATLANTIC.routes.map(({ name }) => Number(/^Stage (\d+): /.exec(name)?.[1]))).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
+  expect(ATLANTIC.about).toContain("Contains information from EuroVelo GPX tracks");
+  const countries = await Promise.all(ATLANTIC.routes.map(async ({ id }) => (await loadStage(id))!.location!.country));
+  expect(new Set(countries)).toEqual(new Set(["Norway", "United Kingdom", "Ireland", "France", "Spain", "Portugal"]));
+});
+
+test.each(ATLANTIC.routes)("$name along the Atlantic can be ridden", async (summary) => {
+  const { segments } = (await loadStage(summary.id))!;
+  const road = new Road(segments[0]!.points, segments[0]!.isLoop);
+  expect(segments[0]!.isLoop).toBe(false);
+  expect(Math.abs(road.lengthM - summary.lengthM)).toBeLessThan(1);
+  expect(road.samples.reduce((most, { gradientPercent }) => Math.max(most, Math.abs(gradientPercent)), 0)).toBeLessThan(15);
+  expect(road.samples.reduce((lowest, { height }) => Math.min(lowest, height), Infinity)).toBeGreaterThan(0);
+});
+
 test("only the stages of the tour are loaded as stages", async () => {
   expect(await loadStage(undefined)).toBeUndefined();
   expect(await loadStage("famous-ventoux")).toBeUndefined();

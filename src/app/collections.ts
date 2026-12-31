@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import atlantic from "../../routes/atlantic/collection.json";
 import rhine from "../../routes/rhine/collection.json";
 import tour2026 from "../../routes/tour-2026/collection.json";
 import type { RouteCollection } from "../core/route/collection.ts";
@@ -61,12 +62,18 @@ export const COLLECTIONS: RouteCollection[] = [
     routes: famous(POLES),
   },
   rhine,
+  atlantic,
 ];
 
 const has = ({ routes }: RouteCollection, id: string | undefined) => routes.some((route) => route.id === id);
 
 /** Gets a stage of a long trip. These are long, so each is only loaded when someone rides it. */
 export async function loadStage(id: string | undefined): Promise<Route | undefined> {
-  const file: { default: unknown } | undefined = has(tour2026, id) ? await import(`../../routes/tour-2026/${id}.json`) : has(rhine, id) ? await import(`../../routes/rhine/${id}.json`) : undefined;
-  return unpackRoute(file?.default);
+  const load = (): Promise<{ default: unknown }> | undefined => {
+    if (has(tour2026, id)) return import(`../../routes/tour-2026/${id}.json`);
+    if (has(rhine, id)) return import(`../../routes/rhine/${id}.json`);
+    if (has(atlantic, id)) return import(`../../routes/atlantic/${id}.json`);
+    return undefined;
+  };
+  return unpackRoute((await load())?.default);
 }
