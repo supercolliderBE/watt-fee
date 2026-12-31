@@ -23,7 +23,7 @@ export class TerrainTiles implements HeightMap {
 
   /** Loads all that a road needs. Fails if any part cannot be loaded. */
   static async around(
-    location: RouteLocation, road: readonly { east: number; north: number }[], onProgress: (part: number) => void = () => {}, load: LoadTile = loadTile,
+    location: RouteLocation, road: readonly { east: number; north: number }[], onProgress: (part: number) => void = () => {}, load: LoadTile = (url) => loadTile(url),
   ): Promise<TerrainTiles> {
     const map = new TerrainTiles();
     map.levels = location.latitude < -70 ? POLAR_LEVELS : location.latitude < -60 ? ANTARCTIC_LEVELS : levelsAt(LEVELS, location.latitude);
@@ -59,8 +59,8 @@ export class TerrainTiles implements HeightMap {
   }
 }
 
-async function loadTile(url: string): Promise<Float32Array> {
-  const pixels = await loadPicture(url);
+export async function loadTile(url: string, signal?: AbortSignal): Promise<Float32Array> {
+  const pixels = await loadPicture(url, signal);
   if (!pixels) throw new Error("The terrain service does not have this place");
   return heightsOf(pixels);
 }

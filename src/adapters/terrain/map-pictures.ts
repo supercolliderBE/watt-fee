@@ -59,8 +59,8 @@ export async function inParallel<T>(all: readonly T[], work: (one: T) => Promise
  * Loads the pixels of one picture: red, green, blue and alpha, row by row from the north-west. It is then kept in this
  * browser, so that the same route also works without internet. Undefined if the service has no map of this place.
  */
-export async function loadPicture(url: string): Promise<Uint8ClampedArray | undefined> {
-  const answer = await loadSaved(url);
+export async function loadPicture(url: string, signal?: AbortSignal): Promise<Uint8ClampedArray | undefined> {
+  const answer = await loadSaved(url, undefined, false, signal);
   if (!answer) return undefined;
   const picture = await createImageBitmap(await answer.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
   const pen = new OffscreenCanvas(PIXELS, PIXELS).getContext("2d", { willReadFrequently: true })!;
@@ -81,9 +81,10 @@ export function useMapsFrom(folder: string): void {
 
 /**
  * Gets a file from the maps that come with the game, from this browser, or else from its service, and then keeps it under the name `url`.
- * With `mustKeep`, it fails if it cannot be kept.
+ * With `mustKeep`, it fails if it cannot be kept. After `signal`, nothing is asked or kept any more.
  */
-export async function loadSaved(url: string, addressOf: () => Promise<string> = async () => url, mustKeep = false): Promise<Response | undefined> {
+export async function loadSaved(url: string, addressOf: () => Promise<string> = async () => url, mustKeep = false, signal?: AbortSignal): Promise<Response | undefined> {
+  signal?.throwIfAborted();
   const own = ownMaps === undefined ? undefined : await fetch(ownMaps + fileOfMap(url)).catch(() => undefined);
   if (own?.ok) {
     const file = await own.blob();
@@ -96,10 +97,11 @@ export async function loadSaved(url: string, addressOf: () => Promise<string> = 
   let answer = await saved?.match(url);
   if (!answer) {
     // No cookies and no address of this page are sent along.
-    answer = await fetch(await addressOf(), { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(LONGEST_WAIT_MS) });
+    answer = await fetch(await addressOf(), { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.any([AbortSignal.timeout(LONGEST_WAIT_MS), ...(signal ? [signal] : [])]) });
     // That there is no map is kept too, as an empty file. Otherwise a route along the sea would not work without internet.
     if (NOT_THERE.includes(answer.status)) answer = new Response("");
     if (!answer.ok) throw new Error(`The map service answered ${answer.status}`);
+    signal?.throwIfAborted();
     await saved?.put(url, answer.clone()).catch((error: unknown) => {
       if (mustKeep) throw error;
     });

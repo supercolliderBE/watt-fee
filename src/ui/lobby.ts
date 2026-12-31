@@ -29,6 +29,9 @@ export interface LobbyState {
   ftpW: number | undefined;
   /** What comes next in the training that the rider follows. */
   nextRide: string | undefined;
+  /** How much of the land around the route has loaded, from 0 to 1. Absent before that starts. */
+  landPart: number | undefined;
+  isLandMissing: boolean;
 }
 
 const BASICS = [
@@ -67,6 +70,8 @@ export function showLobby(root: HTMLElement, name: string, actions: Actions): { 
   let isPretend = false;
   const pretend = button(sensors.buttons, "", () => actions.setPretend(!isPretend));
   const route = card("2. Route", "A climb, a coast, a volcano, or a ride of your own.");
+  const land = add(route.content.parentElement!, "p", "", "about land");
+  route.buttons.before(land);
   button(route.buttons, "Choose another route", actions.openRoutes);
   const training = card("3. Training", "Not needed: you can also just ride.");
   const choose = button(training.buttons, "", actions.openWorkouts);
@@ -101,6 +106,12 @@ export function showLobby(root: HTMLElement, name: string, actions: Actions): { 
   let before = "";
   return {
     update(state) {
+      const { landPart = 0, isLandMissing } = state;
+      const isReady = landPart === 1 && !isLandMissing;
+      // Going does not have to wait for it: the rest loads after a click on Ride.
+      const about = isReady ? "The land is ready" : isLandMissing ? "The land could not be loaded yet. Trying it again soon." : `Loading the land: ${Math.floor(landPart * 100)} %`;
+      if (land.textContent !== about) land.textContent = about;
+      land.classList.toggle("ready", isReady);
       const now = JSON.stringify([state.sensors, state.isPretend, state.route.id, state.workout?.id, state.ftpW, state.nextRide]);
       if (now === before) return; // so that nothing is drawn again below the mouse
       before = now;

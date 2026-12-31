@@ -28,7 +28,7 @@ export class CoverTiles implements CoverMap {
   private levels: readonly Level[] = [];
 
   static async around(
-    location: RouteLocation, road: readonly { east: number; north: number }[], onProgress: (part: number) => void = () => {}, load: LoadPicture = loadPicture,
+    location: RouteLocation, road: readonly { east: number; north: number }[], onProgress: (part: number) => void = () => {}, load: LoadPicture = (url) => loadPicture(url),
   ): Promise<CoverTiles> {
     const map = new CoverTiles();
     if (location.latitude > -60) map.levels = levelsAt(LEVELS, location.latitude); // it does not have Antarctica

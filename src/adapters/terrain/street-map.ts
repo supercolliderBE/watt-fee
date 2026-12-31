@@ -89,10 +89,10 @@ function insideOf(line: Shape["parts"][number]): Shape["parts"] {
 }
 
 /** The files of this map: under which name each is kept, and how to get it. The map is renewed every week, at a new address. What was saved before stays in use. */
-export function streetFiles(mustKeep = false): (zoom: number, x: number, y: number) => { url: string; load: () => Promise<Response | undefined> } {
+export function streetFiles(mustKeep = false, signal?: AbortSignal): (zoom: number, x: number, y: number) => { url: string; load: () => Promise<Response | undefined> } {
   let address: Promise<string> | undefined;
   const findAddress = async () => {
-    const answer = await fetch(STREETS, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(20_000) });
+    const answer = await fetch(STREETS, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.any([AbortSignal.timeout(20_000), ...(signal ? [signal] : [])]) });
     if (!answer.ok) throw new Error(`The map of buildings answered ${answer.status}`);
     const { tiles } = (await answer.json()) as { tiles: string[] };
     if (!tiles[0]?.startsWith(`${STREETS}/`)) throw new Error("The map of buildings has an unknown address");
@@ -106,12 +106,12 @@ export function streetFiles(mustKeep = false): (zoom: number, x: number, y: numb
         throw error;
       });
       return (await address).replace("{z}", String(zoom)).replace("{x}", String(x)).replace("{y}", String(y));
-    }, mustKeep) };
+    }, mustKeep, signal) };
   };
 }
 
-function tileLoader(): LoadTile {
-  const files = streetFiles();
+export function tileLoader(signal?: AbortSignal): LoadTile {
+  const files = streetFiles(false, signal);
   return async (zoom, x, y) => {
     const answer = await files(zoom, x, y).load();
     return answer && new Uint8Array(await answer.arrayBuffer());

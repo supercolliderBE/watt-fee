@@ -22,7 +22,7 @@ What is left, in the order that seems best. Details and decisions are in [SPEC.m
 - [ ] Freezes during a ride: the big ones are gone in measurements, check it in a real ride, also in the apps after their next version
 - [ ] Better graphics, step 5 (houses and rider): built, look at some villages, and at the rider while riding
 - [ ] Page before a ride: built. Connect the real trainer there, click Ride, and check that it stays connected while the land loads
-- [ ] Optimisation, step 2 (a shorter first start of a new route) and step 3 (tidier code: `src/app/ride.ts` is very long), after a go-ahead
+- [ ] Optimisation, step 3 (tidier code: `src/app/ride.ts` is very long), after a go-ahead
 - [ ] New loading screen: built, look at it on a few routes, also a long stage
 - [ ] Save for offline: save a route online, turn off Wi-Fi, and ride it. Also in Safari and Firefox
 

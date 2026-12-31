@@ -11,11 +11,7 @@ import { SoundPlayer } from "../adapters/sound/sound-player.ts";
 import { writeBackup } from "../adapters/storage/backup.ts";
 import { loadFoundGraphics, loadGraphics, saveFoundGraphics, saveGraphics } from "../adapters/storage/graphics-choice.ts";
 import { Riders } from "../adapters/storage/riders.ts";
-import { useMapsFrom } from "../adapters/terrain/map-pictures.ts";
 import { forgetMaps } from "../adapters/terrain/saved-maps.ts";
-import { streetMapAround } from "../adapters/terrain/street-map.ts";
-import { CoverTiles } from "../adapters/terrain/cover-tiles.ts";
-import { TerrainTiles } from "../adapters/terrain/terrain-tiles.ts";
 import { estimatePower, STEADY, STEADY_POWER } from "../core/estimated-power.ts";
 import { type Graphics, GraphicsGuide } from "../core/graphics.ts";
 import { LatestValue } from "../core/latest-value.ts";
@@ -64,9 +60,9 @@ import { DEFAULT_ROUTE_ID, FAMOUS_ROUTES, loadFamous } from "./famous-routes.ts"
 import { openFolder } from "./folder.ts";
 import { dataReader, findRider } from "./find-rider.ts";
 import { keepGame, offlineRoutes } from "./offline.ts";
+import { type Land, LandAhead } from "./land.ts";
 import { withCountry } from "./with-country.ts";
 import { World } from "../world/generate.ts";
-import { Ground } from "../world/ground.ts";
 import { treatsOf } from "../world/roadside.ts";
 
 const STEADY_PERCENT = 1; // like an almost flat road, so that gears can set any power
@@ -76,6 +72,7 @@ const SAVE_RIDE_EVERY_MS = 10_000; // a crash loses no more than this
 const SHARE_RIDE_EVERY_MS = 30_000;
 const SHARE_AFTER_MS = 1000; // so that moving a slider is one change
 const SHORTEST_RIDE_S = 10;
+const TRY_LAND_AGAIN_MS = 10_000;
 const PRIZE_MS: Record<Occasion, number> = { route: 12_000, ride: 12_000, test: 12_000, week: 14_000, collection: 18_000 };
 const SPECIAL_SURFACE = 0.15; // so much of a road has to be cobbles or gravel to be known for it
 
@@ -128,6 +125,7 @@ const summaryWith = (id: string | undefined): LobbyState["route"] => {
 };
 /** The route and the training program for the ride. */
 let chosenRoute = summaryWith(store.loadRouteId());
+const ahead = new LandAhead(async (id) => ownRoutes.find((own) => own.id === id) ?? loadBuiltIn(id), (line) => log.add(line));
 let planned: { workout: Workout; ftpW: number | undefined } | undefined;
 /** Before this the start page is shown, and there is no ride, world or view yet. */
 let isRiding = false;
@@ -273,6 +271,9 @@ const player = new SoundPlayer(volume, (error) => log.add(`No sound: ${error}`))
 
 let steadyPowerW = store.loadSteadyPower() ?? STEADY_POWER.usual;
 
+/** The place of the picture and the numbers. Below the buttons, which are there before them. */
+const scene = document.createElement("div");
+document.body.append(scene);
 const controls = showRideControls(document.body, { rider: riderNow, hillFeel, roadFeel, volume, timeOfDay, weather, graphics, steadyPowerW, steadyPower: STEADY_POWER }, {
   connect: bluetoothSetup && sensors && ((kind) => {
     if (kind !== "main") return sensors[kind].connect();
@@ -545,6 +546,7 @@ const showAllRoutes = showRouteMenu(controls.routeMenu, FAMOUS_ROUTES, STANDARD,
   remove: async ({ id }) => {
     await routeStore.remove(id);
     share();
+    if (!isRiding && chosenRoute.id === id) ahead.stop(); // or its maps would still arrive after they are deleted
     await forgetMaps([id]).catch((error: unknown) => log.add(`Saved land was not deleted: ${error}`));
   },
   countryOf,
@@ -556,6 +558,7 @@ const showAllRoutes = showRouteMenu(controls.routeMenu, FAMOUS_ROUTES, STANDARD,
     });
     if (isRiding) return location.reload();
     chosenRoute = summaryWith(id);
+    void ahead.load(id);
     controls.show(undefined);
   },
   isBusy: () => isRiding && isBusy(),
@@ -664,7 +667,7 @@ const showDevices = (load: string, heartRateBpm?: number, estimatedAt?: string) 
 };
 
 /** Shows the start page, until the rider goes and the route is there. */
-const route = await new Promise<Route>((resolve) => {
+const land = await new Promise<Land>((resolve) => {
   const lobby = showLobby(document.body, profile.name ?? "", {
     openSensors: bluetooth && (() => controls.show("devices")),
     setPretend: (isPretend) => {
@@ -679,67 +682,51 @@ const route = await new Promise<Route>((resolve) => {
     },
     removeWorkout: () => (planned = undefined),
     ride: async () => {
-      const { id, name } = chosenRoute;
-      const found = ownRoutes.find((own) => own.id === id) ?? await loadBuiltIn(id).catch((error: unknown) => log.add(`The route could not be loaded: ${error}`));
-      if (!found) throw new Error(`${name} could not be loaded. Without internet, you can ride the routes that you rode before or saved for offline.`);
+      const land = await ahead.load(chosenRoute.id);
+      if (!land) throw new Error(`${chosenRoute.name} could not be loaded. Without internet, you can ride the routes that you rode before or saved for offline.`);
       clearInterval(timer);
       controls.setMessage("");
       lobby.close();
-      resolve(found);
+      resolve(land);
     },
   });
+  let triedAt = performance.now();
   const update = () => {
+    if (ahead.land?.hasFailed && ahead.land.part === 1 && performance.now() - triedAt > TRY_LAND_AGAIN_MS) {
+      triedAt = performance.now();
+      void ahead.load(chosenRoute.id);
+    }
     showDevices("ready", heartRate.get(Date.now()));
     const all: Sensor[] = [...(current === pretendSetup ? [] : [current.trainer]), ...Object.values(sensors ?? {})];
     lobby.update({
       sensors: all.filter(({ state }) => state === "connected").map(({ name }) => name), isPretend: pretend.state === "connected",
       route: chosenRoute, workout: planned?.workout, ftpW: store.loadFtp(), nextRide: training()?.next?.ride.name,
+      landPart: ahead.land?.part, isLandMissing: ahead.land?.hasFailed ?? false,
     });
   };
   document.body.classList.add("in-lobby");
+  void ahead.load(chosenRoute.id);
   controls.show(undefined);
   update();
   const timer = setInterval(update, 200);
 });
+const { route } = land;
 const ride = new Ride(route, [{ id: "me", massKg: profile.riderKg + profile.bikeKg }]);
 const rider = ride.riders[0]!;
 const place = { name: route.name, country: countryOf(route), flag: route.location?.flag };
 const loading = showLoading(document.body, ride.road, place);
 const LAND = 0.85; // so much of the loading is getting the real land
-let ground: Ground | undefined;
-if (location.protocol === "watt-fee:") useMapsFrom("maps/"); // the desktop app brings the maps of all routes in the game
-if (route.location) {
-  try {
-    const { location } = route;
-    const { drawn } = ride.road;
-    const parts = [0, 0, 0];
-    const show = (which: number) => (part: number) => {
-      parts[which] = part;
-      const what = ["hills", "woods and water", "villages and side roads"][parts.findIndex((one) => one < 1)];
-      loading.show(`Loading the real ${what ?? "land"}`, (LAND * parts.reduce((a, b) => a + b)) / parts.length);
-    };
-    // Without the map of woods and water there are still real hills.
-    const covers = CoverTiles.around(location, drawn, show(1)).catch((error: unknown) => {
-      log.add(`The real woods and water could not be loaded: ${error}`);
-      return undefined;
-    });
-    const streets = streetMapAround(location, drawn, show(2)).catch((error: unknown) => {
-      log.add(`The real buildings, side roads and rivers could not be loaded: ${error}`);
-      return undefined;
-    });
-    ground = new Ground(await TerrainTiles.around(location, drawn, show(0)), location, await covers, await streets);
-  } catch (error) {
-    log.add(`The real land could not be loaded: ${error}`);
-  }
-}
+const showLand = setInterval(() => loading.show(`Loading the real ${land.what}`, LAND * land.part), 100);
+const ground = await land.ground();
+clearInterval(showLand);
 loading.show("Building the road and the houses", LAND);
 await letDraw();
 const world = new World(ride.road, route.seed, ground, countryOf(route), route.segments[0]!.surfaces, route.setting.crater);
 ride.surfaces = world.surfaces;
 loading.show("Planting the trees", 0.93);
 await letDraw();
-const view = new RideView(document.body, ride, world, route.name, sprintPower(profile.riderKg, store.loadFtp()), profile.look ?? "neutral", timeOfDay, weather, Math.floor(Math.random() * 1000), drawnGraphics);
-const updateScreen = showRideScreen(document.body, ride, place, profile.name);
+const view = new RideView(scene, ride, world, route.name, sprintPower(profile.riderKg, store.loadFtp()), profile.look ?? "neutral", timeOfDay, weather, Math.floor(Math.random() * 1000), drawnGraphics);
+const updateScreen = showRideScreen(scene, ride, place, profile.name);
 document.body.classList.remove("in-lobby");
 isRiding = true;
 if (planned) startProgram(planned.workout, planned.ftpW);

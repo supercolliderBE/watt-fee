@@ -46,6 +46,7 @@ try {
   await run(`localStorage.setItem("watt-fee.data", ${JSON.stringify(JSON.stringify(rider))}); location.reload()`);
   await until("the game is ready", () => run("!!document.querySelector('#pretend')"));
   await run("document.querySelector('#pretend').click()");
+  await run("document.querySelector('.lobby-start button').click()"); // the page before the ride
   const top = () => run("document.querySelector('.top')?.innerText.replace(/\\s+/g, ' ')");
   const before = await until("the ride screen shows numbers", top);
   await until("the rider moves", async () => (await top()) !== before);
