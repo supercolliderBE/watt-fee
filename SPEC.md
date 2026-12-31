@@ -469,6 +469,18 @@ tests/
 
 If a change needs edits far outside its row, stop and tell the owner before continuing.
 
+**The ride page** (`src/app/ride.ts`) was split in December 2026. It only connects these parts, and draws picture by picture:
+
+| Part in `src/app/` | What it does |
+|---|---|
+| `devices.ts` | The trainer and the sensors: connecting, losing them, and what the rider does at a moment |
+| `trainer-load.ts` | Decides what the trainer has to do: the hills, a program, or nothing. Safety depends on it, so it has its own tests |
+| `training.ts` | The training programs and FTP tests, before and during a ride |
+| `routes.ts`, `land.ts` | The routes, the one that is chosen, and its land |
+| `before-ride.ts` | The page before the ride |
+| `ride-keeper.ts` | Records the ride, and keeps it while it goes on |
+| `party.ts`, `graphics-level.ts` | Celebrations, and how much is drawn |
+
 **Avoid over-building.** Add an interface only where this spec names one, or where a second implementation exists. No plugin system, no general-purpose engine and no unused options. Small, well-tested parts are easier to change than clever ones.
 
 **Protecting later changes:**

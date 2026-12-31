@@ -144,7 +144,7 @@ export function showRideControls(
   const find = <T extends HTMLElement = HTMLElement>(selector: string) => panel.querySelector<T>(selector)!;
   const button = (id: string) => find<HTMLButtonElement>(id);
   const [release, pretend, pause, menu] = [button("#release"), button("#pretend"), button("#pause"), button("#menu")];
-  const setMessage = (text: string) => (find("#message").textContent = text);
+  const setMessage = (text: string): void => void (find("#message").textContent = text);
   let isReleased = false;
   let isPaused = false;
   let hadStarted = false;
