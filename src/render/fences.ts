@@ -9,10 +9,10 @@ import { randomNumbers } from "./shading.ts";
 /**
  * What stands between the road and the fields. `rails`: posts with boards between them. `wire`: thin posts with wires.
  * `wall`: low, of stones without mortar, or white. `picket`: upright boards. `slanted`: poles that lean on each other, as in
- * Norway. `bamboo`: three round poles on short posts.
+ * Norway. `bamboo`: three round poles on short posts. `flags`: only poles with a flag, which show the way in a snowstorm.
  */
 interface FenceStyle {
-  kind: "rails" | "wire" | "wall" | "picket" | "slanted" | "bamboo";
+  kind: "rails" | "wire" | "wall" | "picket" | "slanted" | "bamboo" | "flags";
   color: number;
   isWhite?: true;
 }
@@ -26,7 +26,7 @@ const FENCES: Record<Region, FenceStyle> = {
   // Old lava.
   hawaii: { kind: "wall", color: 0x4b4744 },
   cape: { kind: "wall", color: 0xf4f1ea, isWhite: true },
-  newEngland: { kind: "picket", color: 0xf2f0e8 }, nordic: { kind: "slanted", color: OLD_WOOD }, japan: { kind: "bamboo", color: 0xb7a45f },
+  florida: { kind: "picket", color: 0xf6f5f0 }, newEngland: { kind: "picket", color: 0xf2f0e8 }, arctic: { kind: "flags", color: 0xb89a62 }, antarctic: { kind: "flags", color: 0xb89a62 }, nordic: { kind: "slanted", color: OLD_WOOD }, japan: { kind: "bamboo", color: 0xb7a45f },
 };
 
 export const fenceStyleOf = (region: Region): FenceStyle => FENCES[region];
@@ -84,15 +84,23 @@ function fenceOfParts(places: Vector3[], { kind, color: paint }: FenceStyle, woo
   };
   const above = (place: Vector3, up: number) => place.clone().setY(place.y + up);
   const uneven = (size: number) => (random() - 0.5) * size;
-  const post = { rails: [0.13, 1.5], wire: [0.1, 1.55], picket: [0.12, 1.4], slanted: [0.07, 1.7], bamboo: [0.11, 1.2] }[kind as Exclude<FenceStyle["kind"], "wall">];
+  const post = { rails: [0.13, 1.5], wire: [0.1, 1.55], picket: [0.12, 1.4], slanted: [0.07, 1.7], bamboo: [0.11, 1.2], flags: [0.05, 2.1] }[kind as Exclude<FenceStyle["kind"], "wall">];
   let turn = 0;
   places.forEach((place, i) => {
+    if (kind === "flags" && i % 3 > 0) return;
     const next = places[i + 1];
     if (next) turn = Math.atan2(place.z - next.z, next.x - place.x);
     const upright = put();
     upright.position.copy(above(place, post[1]! / 2 - 0.3));
     upright.rotation.set(uneven(kind === "picket" ? 0.02 : 0.08), turn, uneven(kind === "picket" ? 0.02 : 0.08));
     upright.scale.set(post[0]!, post[1]!, post[0]!);
+    if (kind === "flags") {
+      const flag = put([0xd8402c, 0x2f8f56][(i / 3) % 2]);
+      flag.position.copy(above(place, 1.62)).add(new Vector3(0.2 * Math.cos(turn), 0, -0.2 * Math.sin(turn)));
+      flag.rotation.set(0, turn, uneven(0.3));
+      flag.scale.set(0.42, 0.3, 0.015);
+      return;
+    }
     if (!next) return;
     const along = (part: number, up: number) => above(place.clone().lerp(next, part), up);
     if (kind === "rails") for (const up of [0.55, 0.98]) between(above(place, up + uneven(0.06)), above(next, up + uneven(0.06)), 0.13, 0.045, 0.12);

@@ -12,12 +12,12 @@ import { weathered } from "./weathered.ts";
  * of it is gravel, and cobbles, and metres along the road again, counted from close by because small stones need exact numbers.
  * `roofed` is 1 in a tunnel, where it stays dry.
  */
-export function tarmacMaterial(widthM: number, lengthM: number, grain: Texture): MeshLambertMaterial {
+export function tarmacMaterial(widthM: number, lengthM: number, grain: Texture, isInSnow = false): MeshLambertMaterial {
   return shiny(lampLit(weathered(extend(new MeshLambertMaterial({ side: DoubleSide }), { grain: { value: grain } }, {
     common: "attribute vec2 road;\nattribute vec3 surface;\nattribute float roofed;\nvarying vec2 vRoad;\nvarying vec3 vSurface;\nvarying float vRoofed;",
     begin_vertex: "vRoad = road;\nvSurface = surface;\nvRoofed = roofed;",
   }, {
-    common: SURFACE,
+    common: isInSnow ? SURFACE.replace(GRASS_ON_GRAVEL, "vec3(1.5, 1.57, 1.65)") : SURFACE,
     emissivemap_fragment: WET,
     normal_fragment_maps: bend("roadRelief"),
     map_fragment: `diffuseColor.rgb = surfaceOf(vRoad, vSurface, ${(widthM / 2).toFixed(2)}, ${lengthM.toFixed(1)});`,
@@ -42,6 +42,7 @@ const GLOSS = /* glsl */ `
   mirrors = dry * mix(mix(0.3, 0.55, vSurface.y) * (1.0 - vSurface.x), 1.0, glossHere);
   rough = mix(mix(0.62, 0.5, vSurface.y), 0.16, glossHere);`;
 
+const GRASS_ON_GRAVEL = "vec3(0.62, 0.72, 0.38)";
 const SURFACE = /* glsl */ `
 uniform sampler2D grain;
 varying vec2 vRoad;
@@ -164,7 +165,7 @@ vec3 gravel(vec2 p, vec2 pixel, float halfWidth) {
   tone -= 0.05 * track;
   vec3 color = mix(vec3(1.0, 0.93, 0.8), vec3(0.95, 0.87, 0.72), 0.5 + 0.5 * spots(p * 0.21 + 33.0));
   float grass = smoothstep(0.8, 1.0, abs(p.x) / halfWidth + 0.12 * spots(p * 1.9));
-  color = mix(color, vec3(0.62, 0.72, 0.38), 0.75 * grass);
+  color = mix(color, ${GRASS_ON_GRAVEL}, 0.75 * grass);
   return pow(max(tone, 0.0) * color, vec3(2.2));
 }
 

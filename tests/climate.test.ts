@@ -9,9 +9,9 @@ import { Ground } from "../src/world/ground.ts";
 test("famous roads have the climate of their place", () => {
   const at = Object.fromEntries(Object.values(FAMOUS_ROADS).flat().map(({ id, from }) => [id, climateAt(...from)]));
   const expected: Record<Climate, string[]> = {
-    tropical: ["haleakala", "kilauea", "letras", "patios"], mediterranean: ["etna", "vesuvius", "sa-calobra", "teide", "ventoux", "chapmans-peak", "sierra-nevada"],
+    tropical: ["florida-keys", "haleakala", "kilauea", "letras", "patios"], mediterranean: ["etna", "vesuvius", "sa-calobra", "teide", "ventoux", "chapmans-peak", "sierra-nevada"],
     dry: ["mount-lemmon", "pikes-peak"], temperate: ["stelvio", "muur", "tourmalet", "angliru", "vrsic", "bonette", "fuji", "box-hill", "mount-washington", "kunanyi"],
-    northern: ["trollstigen", "lysebotn", "sognefjellet"],
+    northern: ["trollstigen", "lysebotn", "sognefjellet"], arctic: ["adventdalen", "north-cape"], antarctic: ["mcmurdo", "king-george-island"],
   };
   for (const [climate, ids] of Object.entries(expected)) for (const id of ids) expect(at[id], id).toBe(climate);
 });

@@ -20,6 +20,15 @@ const COBBLES = [
 /** Round the world to the west, from Italy. */
 const VOLCANOES = ["vesuvius", "etna", "teide", "haleakala", "kilauea", "hakone", "fuji", "norikura", "aso"];
 
+/** Round the world to the east, from the North Sea. */
+const COASTS = [
+  "belgian-coast", "sylt", "atlantic-road", "esterel", "amalfi", "chapmans-peak", "shonan", "great-ocean-road", "hana", "big-sur",
+  "florida-keys", "antrim-coast", "costa-brava",
+];
+
+/** From the north to the south. */
+const POLES = ["adventdalen", "bjorndalen", "north-cape", "king-george-island", "mcmurdo"];
+
 const famous = (ids: string[]) => ids.map((id) => FAMOUS_ROUTES.find((route) => route.id === `famous-${id}`)!);
 
 /** Routes that belong together. See routes/README.md. */
@@ -39,6 +48,16 @@ export const COLLECTIONS: RouteCollection[] = [
     name: "Volcanoes of the world",
     about: "Nine roads on volcanoes in Italy, Spain, Hawaii and Japan. The roads and mountains are real. The streams of lava are ours: most of these volcanoes are asleep.",
     routes: famous(VOLCANOES),
+  },
+  {
+    name: "Coast roads",
+    about: `${COASTS.length} roads with the sea beside them, round the world. Some are flat, such as the Belgian coast, Sylt and the bridges of the Florida Keys. Others roll along cliffs.`,
+    routes: famous(COASTS),
+  },
+  {
+    name: "To the ends of the earth",
+    about: `${POLES.length} roads in the Arctic and in Antarctica. Watch out for polar bears in the north and penguins in the south. They never meet.`,
+    routes: famous(POLES),
   },
   rhine,
 ];

@@ -5,13 +5,14 @@ import {
 } from "three";
 import { GRASS_FIELDS, ROAD_WIDTH_M, type Place, type World } from "../world/generate.ts";
 import { CELL_M, TILE_CELLS, TILE_M, TILE_ROW, type Land, type LandTile } from "../world/land.ts";
-import { treatsOf } from "../world/roadside.ts";
+import { animalOf, treatsOf } from "../world/roadside.ts";
 import { treesOf, type Climate, type TreeKind } from "../world/climate.ts";
 import { surfaceAt } from "../core/route/surface.ts";
 import { positivePart, without, type Flat } from "../world/shapes.ts";
 import { Crowd, makeSpots, type Spots, type View } from "./crowd.ts";
 import { lampLit } from "./lamps.ts";
 import { DETAIL, type Detail } from "./detail.ts";
+import { animalShape } from "./animals.ts";
 import { BASALT, isWater, landColor, landKind } from "./land-color.ts";
 import { agaveShape, bushShape, flowerShape, rockShape, treeShape, tuftShape, twigTexture } from "./plants.ts";
 import { roadMeshes, roadsideMaterial } from "./road-mesh.ts";
@@ -67,6 +68,8 @@ ${SPOTS}
 varying vec2 vPlace;
 
 vec3 meadow(vec3 base, vec2 p) {
+  float drifts = spots(p / 47.0) + 0.5 * spots(p / 13.0 + 30.0);
+  if (base.b > 0.62) return base * (1.0 + 0.05 * drifts * vec3(1.3, 1.0, 0.6)); // on snow, only a little blue
   base *= 1.0 + 0.15 * spots(p / 47.0) + 0.12 * spots(p / 13.0 + 30.0) + 0.09 * spots(p / 3.1 + 60.0);
   base = mix(base, base * vec3(1.4, 1.14, 0.8), 0.6 * smoothstep(0.0, 0.8, spots(p / 33.0 + 90.0)));
   return mix(base, base * vec3(0.68, 0.9, 0.7), 0.6 * smoothstep(0.1, 0.8, spots(p / 19.0 + 140.0)));
@@ -162,8 +165,9 @@ export class Landscape {
     this.world = world;
     this.roadside = new RoadsideModels(ROAD_WIDTH_M, routeName, world.region, world.country);
     this.streetLamps = new StreetLamps(world.region);
-    this.tarmac = tarmacMaterial(ROAD_WIDTH_M, world.road.isLoop ? world.road.lengthM : 1e9, grain);
-    this.verge = vergeMaterial(grain);
+    const isInSnow = world.land.ground?.climate === "antarctic";
+    this.tarmac = tarmacMaterial(ROAD_WIDTH_M, world.road.isLoop ? world.road.lengthM : 1e9, grain, isInSnow);
+    this.verge = vergeMaterial(grain, isInSnow);
     this.landMaterial = landMaterial(grain, this.time);
     this.wayMaterial = onLand(wayMaterial(grain));
     this.riverMaterial = onLand(landMaterial(grain, this.time));
@@ -208,6 +212,19 @@ export class Landscape {
       })));
     for (const form of [0, 1, 2]) this.crowds.set(`rock${form}`, [new Crowd(this.group, rockShape(31 + form), stone, 0, 500, { casts: true, receives: true })]);
 
+    const animal = animalOf(world.land.ground);
+    if (animal) {
+      const fur = lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true }), { time: this.time }, {
+        common: "uniform float time;",
+        // Penguins waddle where they stand, each at its own moment. A bear only breathes.
+        begin_vertex: animal === "penguin"
+          ? "float step = time * 5.0 + instanceMatrix[3].x * 3.1 + instanceMatrix[3].z * 1.7;\ntransformed.z += 0.13 * position.y * sin(step);\ntransformed.y += 0.025 * abs(cos(step));"
+          : "transformed.y += 0.02 * smoothstep(0.6, 1.4, position.y) * sin(time * 1.4 + instanceMatrix[3].x);",
+      }, {}), "snowHere *= 0.1;"));
+      this.crowds.set("animal", [new Crowd(this.group, animalShape(animal), fur, 0, 0, { casts: true, receives: true })]);
+      this.crowds.set("iceberg", [new Crowd(this.group, rockShape(37), stone, 0, 0, { receives: true, varies: true })]);
+    }
+
     // Small plants grow out of the ground as the rider comes closer, and move in the wind.
     const small = {
       common: `${MEADOW}\nuniform float time;\nuniform float grassM;`,
@@ -237,7 +254,7 @@ export class Landscape {
     for (const [kind, crowds] of this.crowds) {
       const reaches = this.treeKinds.some((tree) => kind.startsWith(tree)) ? [[0, near], [near, middle], [middle, FAR_M], [0, roundM], [roundM, castsM]]
         : kind.startsWith("bush") ? [[0, NEAR_M * treeDetail], [NEAR_M * treeDetail, 500], [0, Math.min(NEAR_M, castsM)]]
-          : kind.startsWith("rock") ? [[0, 500]] : kind === "tuft" ? [[0, bladesM, grassPart], [bladesM, grassM, grassPart]] : [[0, grassM, grassPart]];
+          : kind.startsWith("rock") ? [[0, 500]] : kind === "animal" ? [[0, 450]] : kind === "iceberg" ? [[0, FAR_M]] : kind === "tuft" ? [[0, bladesM, grassPart], [bladesM, grassM, grassPart]] : [[0, grassM, grassPart]];
       crowds.forEach((crowd, i) => crowd.setReach(...(reaches[i] as [number, number, number?])));
     }
     this.grassM.value = grassM;
@@ -406,6 +423,8 @@ export class Landscape {
     add("bush special", stretch.bushes.filter((_, i) => isSpecial(i)), varied);
     for (const form of [0, 1, 2]) add(`rock${form}`, half(stretch.rocks, form, 3), world.land.volcano ? blackened : varied);
     for (const kind of ["daisy", "buttercup", "poppy", "bellflower"] as const) add(kind, stretch.flowers.filter((flower) => flower.kind === kind), () => {});
+    add("animal", stretch.animals, varied);
+    add("iceberg", stretch.icebergs, iced);
     const tufts: Place[] = [];
     for (let i = 0; i < stretch.grass.length; i += GRASS_FIELDS) {
       const [east, north, height, sizeM, turn] = stretch.grass.subarray(i, i + GRASS_FIELDS) as unknown as [number, number, number, number, number];
@@ -456,7 +475,7 @@ export class Landscape {
 }
 
 const BUSH_TINTS: Record<Climate, Color> = {
-  temperate: new Color(1, 1, 1), tropical: new Color(0.7, 0.95, 0.75), mediterranean: new Color(1.15, 0.98, 1.15), dry: new Color(1.6, 1.15, 1.35), northern: new Color(1.05, 0.9, 0.85),
+  temperate: new Color(1, 1, 1), tropical: new Color(0.7, 0.95, 0.75), mediterranean: new Color(1.15, 0.98, 1.15), dry: new Color(1.6, 1.15, 1.35), northern: new Color(1.05, 0.9, 0.85), arctic: new Color(1, 1, 1), antarctic: new Color(1, 1, 1),
 };
 
 /** Every plant a little lighter, darker, yellower or greener than the next. */
@@ -469,6 +488,12 @@ function varied({ turn }: Place, color: Color): void {
 function blackened(place: Place, color: Color): void {
   varied(place, color);
   color.multiply(BASALT).multiplyScalar(5);
+}
+
+/** White with a little blue, on a rock that is grey by itself. */
+function iced({ turn }: Place, color: Color): void {
+  const light = 2.7 + 0.35 * Math.sin(turn * 57);
+  color.setRGB(light * 0.88, light * 1.0, light * 1.16);
 }
 
 /** Wins from the land that it lies on, also far away where the graphics card cannot see which is higher. */

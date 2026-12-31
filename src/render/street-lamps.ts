@@ -12,7 +12,7 @@ type LampKind = "modern" | "lantern" | "bell" | "wooden";
 const LAMPS: Partial<Record<Region, LampKind>> = {
   france: "lantern", provence: "lantern", italy: "lantern", southItaly: "lantern", spain: "lantern", northSpain: "lantern", islands: "lantern", andes: "lantern", cape: "lantern",
   alps: "bell", flanders: "bell", ardennes: "bell", england: "bell", scotland: "bell",
-  hawaii: "wooden", newEngland: "wooden", rockies: "wooden", adobe: "wooden", australia: "wooden", nordic: "wooden",
+  hawaii: "wooden", florida: "wooden", newEngland: "wooden", rockies: "wooden", adobe: "wooden", australia: "wooden", nordic: "wooden", arctic: "wooden", antarctic: "wooden",
 };
 
 const [METAL, IRON, WOOD] = [0x3c4a4c, 0x24302c, 0x7a6550];

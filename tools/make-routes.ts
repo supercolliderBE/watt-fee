@@ -8,10 +8,11 @@ import { FAMOUS_ROADS } from "./famous-roads.ts";
 import { askRoads, isBuilt as isBuiltRoad, makeRoute, metres, STEP_M, summaryOfRoute, surfacesOf, type Place, type RoadLine, type Way } from "./road-maker.ts";
 
 const ROADS = "motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|pedestrian";
-const AROUND = 0.05; // degrees around both ends
+const AROUND = 0.05; // degrees of latitude around both ends
 
 async function roadsAround(from: Place, to: Place, tracks: boolean): Promise<Way[]> {
-  const box = [Math.min(from[0], to[0]) - AROUND, Math.min(from[1], to[1]) - AROUND, Math.max(from[0], to[0]) + AROUND, Math.max(from[1], to[1]) + AROUND];
+  const beside = AROUND / Math.cos((from[0] * Math.PI) / 180); // as many metres to the east and west
+  const box = [Math.min(from[0], to[0]) - AROUND, Math.min(from[1], to[1]) - beside, Math.max(from[0], to[0]) + AROUND, Math.max(from[1], to[1]) + beside];
   return askRoads(`way["highway"~"^(${ROADS}${tracks ? "|track" : ""})$"](${box.join(",")});`);
 }
 
@@ -94,7 +95,8 @@ for (const { id, name, from, to, topM, tracks = false, road: roadName, steepest,
   const ways = await roadsAround(from, to, tracks);
   const way = findWay(ways, from, to, roadName, tracks);
   const { route, even, heights, builtM, mapTopM } = await makeRoute(way, name, `famous-${id}`, { topM, steepest, smoothM });
-  route.segments[0]!.surfaces = surfacesOf(route, ways);
+  // Nobody lays tarmac in Antarctica, but the map does not say so everywhere.
+  route.segments[0]!.surfaces = from[0] < -60 ? [[0, "gravel"]] : surfacesOf(route, ways);
   if (crater) route.setting.crater = crater;
   writeFileSync(new URL(`../routes/${id}.json`, import.meta.url), `${JSON.stringify(route)}\n`);
   const road = new Road(route.segments[0]!.points, route.segments[0]!.isLoop);

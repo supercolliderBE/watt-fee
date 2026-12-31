@@ -11,6 +11,9 @@ export const NOT_THERE = [404, 424]; // what services answer for places that the
 
 export interface Level { zoom: number; aroundM: number }
 
+/** Far north a tile covers much less ground, so that a map that is just as fine there has fewer levels. */
+export const levelsAt = (levels: readonly Level[], latitude: number): Level[] => levels.map(({ zoom, aroundM }) => ({ zoom: latitude > 70 ? zoom - 2 : zoom, aroundM }));
+
 export const wrapped = (x: number, zoom: number) => ((x % 2 ** zoom) + 2 ** zoom) % 2 ** zoom;
 export const keyOf = (zoom: number, x: number, y: number) => (zoom * 2 ** 16 + x) * 2 ** 16 + y;
 

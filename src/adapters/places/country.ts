@@ -5,6 +5,7 @@ const names = new Intl.DisplayNames("en", { type: "region" });
 
 /** The country at a place, such as "Italy". The borders are part of the app, so nobody is asked about the place. */
 export function countryAt(latitude: number, longitude: number): string | undefined {
+  if (latitude > 74 && latitude < 81 && longitude > 10 && longitude < 34) return "Svalbard"; // a part of Norway, but another world
   const code = iso1A2Code([longitude, latitude]);
   return code ? names.of(code) : undefined;
 }

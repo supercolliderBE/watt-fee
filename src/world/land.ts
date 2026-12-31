@@ -99,7 +99,7 @@ export class Land {
   /** What covers the real land, if that is known. Beside the road it is always green. */
   coverAt(east: number, north: number): Cover | undefined {
     const cover = this.ground?.coverAt(east, north);
-    return (cover === "water" || cover === "buildings") && !this.finder.isClear(east, north, DRY_M) ? "grass" : cover;
+    return (cover === "water" || cover === "buildings") && !this.finder.isClear(east, north, DRY_M) ? (this.ground?.climate === "antarctic" ? "snow" : "grass") : cover;
   }
 
   hasTile(column: number, row: number): boolean {

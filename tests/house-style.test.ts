@@ -9,6 +9,7 @@ import type { PlacedBuilding } from "../src/world/village.ts";
 import { FAMOUS_ROADS } from "../tools/famous-roads.ts";
 
 const PLACES: Record<string, Region> = {
+  sylt: "germany", "north-cape": "nordic", hana: "hawaii", "florida-keys": "florida", "belgian-coast": "flanders", amalfi: "southItaly", adventdalen: "arctic", mcmurdo: "antarctic",
   haleakala: "hawaii", kilauea: "hawaii", grimsel: "alps", "alpe-dhuez": "alps", stelvio: "alps", vrsic: "alps", muur: "flanders", arenberg: "flanders", huy: "ardennes", ventoux: "provence", tourmalet: "france",
   kandel: "germany", rossfeld: "alps", vesuvius: "southItaly", etna: "southItaly", "sa-calobra": "islands", teide: "islands", angliru: "northSpain", "sierra-nevada": "spain", "box-hill": "england", "bealach-na-ba": "scotland",
   trollstigen: "nordic", hakone: "japan", letras: "andes", "chapmans-peak": "cape", "falls-creek": "australia", "mount-lemmon": "adobe", "pikes-peak": "rockies", "mount-washington": "newEngland",

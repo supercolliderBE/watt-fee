@@ -23,7 +23,7 @@ const SOUTHERN: Four = [POPPY, DAISY, LAVENDER, BELLFLOWER];
 const FLOWERS: Partial<Record<Region, Four>> = {
   alps: [HEATHER, DAISY, BUTTERCUP, GENTIAN], provence: [POPPY, LAVENDER, BUTTERCUP, LAVENDER], italy: SOUTHERN, southItaly: SOUTHERN, spain: SOUTHERN, islands: SOUTHERN, northSpain: [POPPY, DAISY, HEATHER, BELLFLOWER],
   scotland: [HEATHER, DAISY, BUTTERCUP, THISTLE], nordic: [FIREWEED, DAISY, BUTTERCUP, BELLFLOWER], japan: [COSMOS, DAISY, COSMOS, BELLFLOWER], andes: [ORCHID, DAISY, MARIGOLD, LUPIN],
-  cape: [PROTEA, EVERLASTING, GAZANIA, DAISY], australia: [EVERLASTING, DAISY, MARIGOLD, BELLFLOWER], hawaii: [HIBISCUS, PLUMERIA, PLUMERIA, ORCHID],
+  cape: [PROTEA, EVERLASTING, GAZANIA, DAISY], australia: [EVERLASTING, DAISY, MARIGOLD, BELLFLOWER], hawaii: [HIBISCUS, PLUMERIA, PLUMERIA, ORCHID], florida: [HIBISCUS, DAISY, PLUMERIA, ORCHID],
   newEngland: [LUPIN, DAISY, GOLDENROD, ASTER], rockies: [PAINTBRUSH, DAISY, BUTTERCUP, LUPIN], adobe: [PAINTBRUSH, MARIGOLD, MARIGOLD, LUPIN],
 };
 
@@ -32,7 +32,7 @@ export const flowersOf = (region: Region): Record<FlowerKind, Flower> => Object.
 /** Every third bush is a special one: it blooms in this colour, or is an agave. Without one, all are the same. */
 export type SpecialBush = number | "agave" | undefined;
 const BUSHES: Partial<Record<Region, SpecialBush>> = {
-  hawaii: 0xe0302e, andes: 0xd93a7c, provence: 0x8a73c9, italy: 0xea93ae, southItaly: 0xea93ae, spain: 0xea93ae, islands: "agave", adobe: "agave",
+  hawaii: 0xe0302e, florida: 0xe0508c, andes: 0xd93a7c, provence: 0x8a73c9, italy: 0xea93ae, southItaly: 0xea93ae, spain: 0xea93ae, islands: "agave", adobe: "agave",
   scotland: 0xf2c61c, northSpain: 0xf2c61c, england: 0xf5f1e6, alps: 0xd1436a, japan: 0xdc5490, cape: 0xe68c96, australia: 0xf4ca34, newEngland: 0x93a9e0,
 };
 export const specialBushOf = (region: Region): SpecialBush => BUSHES[region];

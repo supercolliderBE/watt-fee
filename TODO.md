@@ -49,7 +49,7 @@ The game needs the browser to pass on Bluetooth. Chrome, Edge and Opera do; Fire
 
 ## 3. Finish the famous roads
 
-- [x] At least five for each of the fifteen countries: 92 in all
+- [x] At least five for each of the fifteen countries: 109 in all, with Svalbard and Antarctica
 - [ ] Ride them, and correct what does not look right
 
 ## 4. Ten collections
@@ -63,7 +63,8 @@ The game needs the browser to pass on Bluetooth. Chrome, Edge and Opera do; Fire
 7. [x] Along the Rhine: 21 stages on the official cycle route (EuroVelo 15, open data)
 8. [ ] Across the Pyrenees, from sea to sea
 9. [x] Volcanoes of the world: 9 roads, with lava, black land and smoke
-10. [ ] Coast roads
+10. [x] Coast roads: 13 round the world
+    [x] To the ends of the earth: 5 roads in the Arctic and in Antarctica, with polar bears and penguins
 11. [ ] Lunch rides: short routes of 20 to 40 minutes
 
 The others are suggestions. Names of races are often protected, so collections get names of their own.

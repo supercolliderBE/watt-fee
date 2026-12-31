@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-export type Climate = "tropical" | "mediterranean" | "dry" | "temperate" | "northern";
+export type Climate = "tropical" | "mediterranean" | "dry" | "temperate" | "northern" | "arctic" | "antarctic";
 type Box = readonly [south: number, north: number, west: number, east: number];
 
 // Rough boxes on the map of the world, in degrees. The first that fits counts.
@@ -14,6 +14,7 @@ const BOXES: readonly (readonly [Climate, Box])[] = [
   ["mediterranean", [-35.5, -31, 17, 22]], // around Cape Town
   ["mediterranean", [-36, -30, 114, 120]], // around Perth
   ["mediterranean", [-38, -32, 133, 141]], // around Adelaide
+  ["tropical", [24, 27, -83, -79.5]], // the south of Florida
   ["dry", [25, 42, -117, -103]], // from Arizona to the Rocky Mountains
   ["dry", [15, 31, -19, 60]], // Sahara and Arabia
   ["dry", [25, 45, 45, 74]], // from Iran to Kazakhstan
@@ -24,8 +25,12 @@ const BOXES: readonly (readonly [Climate, Box])[] = [
 ];
 const TROPICAL_TO = 23.5;
 const NORTHERN_FROM = 58;
+/** Beyond these, nothing grows that is higher than a hand. */
+const [ARCTIC_FROM, ANTARCTIC_FROM] = [70.5, -60];
 
 export function climateAt(latitude: number, longitude: number): Climate {
+  if (latitude > ARCTIC_FROM) return "arctic";
+  if (latitude < ANTARCTIC_FROM) return "antarctic";
   const found = BOXES.find(([, [south, north, west, east]]) => latitude >= south && latitude <= north && longitude >= west && longitude <= east);
   if (found) return found[0];
   return Math.abs(latitude) < TROPICAL_TO ? "tropical" : Math.abs(latitude) > NORTHERN_FROM ? "northern" : "temperate";
@@ -41,6 +46,8 @@ const TREES: Record<Exclude<Climate, "temperate">, readonly (readonly [from: num
   mediterranean: [[0, { olive: 0.36, umbrella: 0.27, cypress: 0.17, oak: 0.2 }], [0.45, { pine: 0.55, oak: 0.35, umbrella: 0.1 }], [0.7, { pine: 0.8, spruce: 0.2 }]],
   dry: [[0, { cactus: 0.72, olive: 0.28 }], [0.5, { pine: 0.7, olive: 0.3 }], [0.7, { pine: 0.65, spruce: 0.35 }]],
   northern: [[0, { birch: 0.45, pine: 0.25, spruce: 0.3 }], [0.6, { birch: 0.85, pine: 0.15 }]],
+  arctic: [[0, {}]],
+  antarctic: [[0, {}]],
 };
 
 /** All that can grow somewhere in a climate. */
@@ -61,6 +68,8 @@ export const GROWTH: Record<Climate, { trees: number; bushes: number; flowers: n
   dry: { trees: 0.7, bushes: 1.3, flowers: 0.12, grass: 0.3 },
   temperate: { trees: 1, bushes: 1, flowers: 1, grass: 1 },
   northern: { trees: 1, bushes: 1, flowers: 0.6, grass: 0.9 },
+  arctic: { trees: 0, bushes: 0, flowers: 0.25, grass: 0.35 },
+  antarctic: { trees: 0, bushes: 0, flowers: 0, grass: 0 },
 };
 /** Cacti stand between bushes and on bare ground, where a map shows no trees. */
 export const CACTI_IN_THE_OPEN = 0.22;

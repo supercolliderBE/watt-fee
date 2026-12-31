@@ -23,6 +23,8 @@ const CLIMATES: Record<Climate, { color: Color; on: Partial<Record<Cover, number
   mediterranean: { color: new Color(0xb8a262), on: { grass: 0.7, shrubs: 0.55, trees: 0.4, crops: 0.45, moss: 0.4, buildings: 0.5 } },
   dry: { color: new Color(0xc2a27a), on: { grass: 0.95, shrubs: 0.9, trees: 0.8, crops: 0.5, moss: 0.7, buildings: 0.9, bare: 0.8 } },
   northern: { color: new Color(0x76803f), on: { grass: 0.5, shrubs: 0.6, trees: 0.4, moss: 0.4 } },
+  arctic: { color: new Color(0x857a5e), on: { grass: 0.75, shrubs: 0.7, trees: 0.9, moss: 0.6, bare: 0.4, wetland: 0.5, buildings: 0.7 } },
+  antarctic: { color: new Color(0x5c5550), on: { bare: 0.85, grass: 0.9 } },
 };
 /** Water is level. Where the map has it on a slope, a satellite saw a dark shadow. */
 export const isWater = (cover: Cover | undefined, up: number): boolean => cover === "water" && up > 0.97;

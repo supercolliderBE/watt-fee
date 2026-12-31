@@ -11,9 +11,9 @@ export const VERGE_WIDE_M = 2.4;
 /**
  * The edge of a road, where tarmac, dirt, loose stones and grass run into each other. It lies over both, and is clear
  * where they show. The shape needs an attribute `verge`: metres from the edge (less than 0 is on the road), and metres
- * along it, different on both sides.
+ * along it, different on both sides. `isInSnow`: what blows over it is snow, and nothing grows.
  */
-export function vergeMaterial(grain: Texture): MeshLambertMaterial {
+export function vergeMaterial(grain: Texture, isInSnow = false): MeshLambertMaterial {
   return lampLit(weathered(extend(new MeshLambertMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -8 }), { grain: { value: grain } }, {
     common: "attribute vec2 verge;\nvarying vec2 vVerge;",
     begin_vertex: "vVerge = verge;",
@@ -44,7 +44,7 @@ export function vergeMaterial(grain: Texture): MeshLambertMaterial {
       earth = mix(earth, vec3(0.27, 0.25, 0.21), (1.0 - near) * 0.35);
       // Some green comes through.
       float moss = smoothstep(0.15, 0.6, spots(p * 1.1 + 110.0) + 0.5 * fine) * smoothstep(-0.2, 0.5, p.x);
-      earth = mix(earth, vec3(0.13, 0.19, 0.06) * (1.0 + fine), 0.65 * moss);
+      earth = mix(earth, ${isInSnow ? "vec3(0.86, 0.9, 0.95)" : "vec3(0.13, 0.19, 0.06) * (1.0 + fine)"}, ${isInSnow ? "max(moss, smoothstep(0.3, 1.1, p.x))" : "0.65 * moss"});
       diffuseColor.rgb = earth;
 
       float soft = 0.05 + pixel;

@@ -9,10 +9,11 @@ import type { Region } from "../src/world/region.ts";
 import { FAMOUS_ROADS } from "../tools/famous-roads.ts";
 import { LONGEST_ROUTE_NAME } from "../src/core/route/track.ts";
 
-const REGIONS: Region[] = ["alps", "flanders", "ardennes", "germany", "france", "provence", "italy", "southItaly", "spain", "northSpain", "islands", "england", "scotland", "nordic", "japan", "andes", "cape", "australia", "hawaii", "newEngland", "rockies", "adobe", "elsewhere"];
+const REGIONS: Region[] = ["alps", "flanders", "ardennes", "germany", "france", "provence", "italy", "southItaly", "spain", "northSpain", "islands", "england", "scotland", "nordic", "japan", "andes", "cape", "australia", "hawaii", "florida", "newEngland", "rockies", "adobe", "arctic", "antarctic", "elsewhere"];
 const material = new MeshLambertMaterial();
 
 test.each(REGIONS)("a fence in %s follows its posts, and stays clear of the road", (region) => {
+  const isFlags = region === "arctic" || region === "antarctic"; // higher, and only on every third post
   // It goes up a hill and round a bend, with the road at north 0.
   const posts = [0, 1, 2, 3, 4].map((i) => ({ east: 500 + i * 3, north: 7.6 + 0.1 * i * i, height: 100 + 0.4 * i }));
   const mesh = fenceModel(posts, fenceStyleOf(region), material, material);
@@ -30,9 +31,9 @@ test.each(REGIONS)("a fence in %s follows its posts, and stays clear of the road
     expect(x).toBeLessThan(13.2);
     expect(-z).toBeGreaterThan(-0.5); // the road is 7.6 m to this side
     expect(-z).toBeLessThan(2.2);
-    expect(y - 0.4 * (x / 3)).toBeLessThan(1.6);
+    expect(y - 0.4 * (x / 3)).toBeLessThan(isFlags ? 2 : 1.6);
   }
-  expect(Math.max(...seen.map(({ x }) => x))).toBeGreaterThan(11.9);
+  expect(Math.max(...seen.map(({ x }) => x))).toBeGreaterThan(isFlags ? 9 : 11.9);
 });
 
 test("every region has four flowers that can be drawn", () => {
@@ -54,5 +55,5 @@ test("signs look like those of the country", () => {
 test("names of famous roads are not too long, and say where Hawaii is", () => {
   const roads = Object.values(FAMOUS_ROADS).flat();
   for (const { name } of roads) expect(name.length).toBeLessThanOrEqual(LONGEST_ROUTE_NAME);
-  expect(roads.filter(({ name }) => name.endsWith(", Hawaii")).map(({ id }) => id)).toEqual(["haleakala", "kilauea"]);
+  expect(roads.filter(({ name }) => name.endsWith(", Hawaii")).map(({ id }) => id)).toEqual(["haleakala", "kilauea", "hana"]);
 });

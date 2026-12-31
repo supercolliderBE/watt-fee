@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { BoxGeometry, BufferGeometry, CircleGeometry, CylinderGeometry, Group, Mesh, MeshLambertMaterial, PlaneGeometry } from "three";
 import type { Sign } from "../world/roadside.ts";
+import { drawAnimal } from "./animals.ts";
 import { lampLit } from "./lamps.ts";
 import { picture, write } from "./picture.ts";
 import { shiny } from "./shine.ts";
@@ -38,6 +39,8 @@ const OWN: Record<string, Partial<SignStyle>> = {
   "United Kingdom": { distance: [WHITE, DARK], top: [BROWN, WHITE], topWord: "SUMMIT", bend: [BLACK, WHITE] },
   Norway: { distance: [AMBER, BLACK], top: [AMBER, BLACK], topWord: "TOPPEN", warning: "yellowTriangle", bend: [BLACK, AMBER] },
   Japan: { top: [BLUE, WHITE], topWord: "頂上", warning: "diamond", bend: [AMBER, BLACK] },
+  Svalbard: { distance: [AMBER, BLACK], top: [AMBER, BLACK], topWord: "TOPPEN", bend: [BLACK, AMBER] },
+  Antarctica: { distance: [GREEN, WHITE], topWord: "TOP", warning: "diamond", bend: [AMBER, BLACK] },
   "South Africa": { distance: [GREEN, WHITE], top: [BROWN, WHITE], topWord: "SUMMIT" },
   "United States": AMERICAN, Canada: AMERICAN, Australia: AMERICAN, "New Zealand": AMERICAN,
 };
@@ -48,7 +51,8 @@ const metalOf = () => shiny(lampLit(new MeshLambertMaterial({ color: 0x9aa1a6 })
 
 export function signModel(sign: Sign, style: SignStyle): Group {
   if (sign.kind === "distance" && style.distance === "stone") return kilometreStone(sign.km);
-  if (sign.kind === "descent") return warning(sign.percent, style.warning);
+  if (sign.kind === "descent") return warning(sign, style.warning);
+  if (sign.kind === "animal") return warning(sign, style.warning);
   const [width, height] = { distance: [1.1, 0.75], climb: [1.9, 1.25], top: [1.5, 1], bend: [0.9, 0.9] }[sign.kind] as [number, number];
   const [w, h] = [width * 256, height * 256];
   const front = picture(w, h, (pen) => {
@@ -94,8 +98,8 @@ function fill(pen: CanvasRenderingContext2D, color: string, corners: [x: number,
   pen.fill();
 }
 
-/** Warns for a steep descent: a slope, and how steep it is. */
-function warning(percent: number, kind: SignStyle["warning"]): Group {
+/** Warns for a steep descent, with a slope and how steep it is, or for animals. */
+function warning(sign: Extract<Sign, { kind: "descent" | "animal" }>, kind: SignStyle["warning"]): Group {
   const SIZE = 384;
   const isDiamond = kind === "diamond";
   const corners = isDiamond ? 4 : 3;
@@ -112,9 +116,13 @@ function warning(percent: number, kind: SignStyle["warning"]): Group {
       fill(pen, BLACK, outline(0.93));
       fill(pen, AMBER, outline(0.87));
     } else fill(pen, kind === "triangle" ? WHITE : AMBER, outline(0.7));
+    if (sign.kind === "animal") {
+      const size = SIZE * (isDiamond ? 0.46 : 0.34);
+      return drawAnimal(pen, sign.animal, (SIZE - size) / 2, SIZE * (isDiamond ? 0.5 : 0.515) - size / 2, size, BLACK, isDiamond || kind !== "triangle" ? AMBER : WHITE);
+    }
     const [left, right, top, bottom] = isDiamond ? [0.29, 0.71, 0.27, 0.45] : [0.36, 0.64, 0.33, 0.49];
     fill(pen, BLACK, [[left * SIZE, top * SIZE], [left * SIZE, bottom * SIZE], [right * SIZE, bottom * SIZE]]);
-    write(pen, `${percent.toFixed(0)}%`, SIZE / 2, SIZE * (isDiamond ? 0.58 : 0.585), isDiamond ? 82 : 68, BLACK);
+    write(pen, `${sign.percent.toFixed(0)}%`, SIZE / 2, SIZE * (isDiamond ? 0.58 : 0.585), isDiamond ? 82 : 68, BLACK);
   });
   const metal = metalOf();
   const middle = 1.6 + radius * (isDiamond ? 1 : 0.5);

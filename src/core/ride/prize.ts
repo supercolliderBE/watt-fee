@@ -38,10 +38,13 @@ const FOOD: Record<string, [one: string, many: string, kcal: number]> = {
 const STAMPS: Record<string, string> = {
   wine: "🍷", croissant: "🥐", cheese: "🧀", pizza: "🍕", espresso: "☕", gelato: "🍨", pretzel: "🥨", beer: "🍺", cowbell: "🔔", duck: "🦆", banana: "🍌",
   fries: "🍟", waffle: "🧇", chocolate: "🍫", sushi: "🍣", onigiri: "🍙", paella: "🥘", sangria: "🍹", teapot: "🫖", egg: "🥚", salmon: "🐟", cake: "🍰", honey: "🍯",
-  sausage: "🌭", burger: "🍔", donut: "🍩", pineapple: "🍍", bean: "🫘", avocado: "🥑", pie: "🥧", lamington: "🍰", boerewors: "🌭", potjie: "🍲",
+  sausage: "🌭", burger: "🍔", donut: "🍩", pineapple: "🍍", bean: "🫘", avocado: "🥑", pie: "🥧", lamington: "🍰", boerewors: "🌭", potjie: "🍲", penguin: "🐧", polarbear: "🐻‍❄️",
 };
-/** The snacks of a country as small pictures. */
-export const picturesOf = (snacks: readonly string[]): string[] => snacks.map((snack) => STAMPS[snack] ?? "🍌");
+/** What can be eaten in a country, as small pictures. There are always bananas. */
+export function picturesOf(snacks: readonly string[]): string[] {
+  const food = snacks.filter((snack) => snack in FOOD);
+  return (food.length > 0 ? food : ["banana"]).map((snack) => STAMPS[snack]!);
+}
 /** One kilojoule on the pedals costs a body about one kilocalorie, because most of the energy becomes heat. */
 const KCAL_PER_JOULE = 1 / 1000;
 

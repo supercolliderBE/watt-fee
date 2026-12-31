@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Elevation } from "../core/route/elevation.ts";
+import type { RouteLocation } from "../core/route/location.ts";
 import type { RoadFinder } from "../core/route/road-finder.ts";
 import type { Road } from "../core/route/route.ts";
 import type { TurningPlace } from "../core/route/turning-place.ts";
+import type { Climate } from "./climate.ts";
 import type { Place } from "./generate.ts";
 import type { Land } from "./land.ts";
 import { noise, randomNumbers } from "./random.ts";
@@ -29,7 +31,7 @@ export interface Roadside {
 export type TreatKind =
   | "wine" | "croissant" | "cheese" | "pizza" | "espresso" | "gelato" | "pretzel" | "beer" | "cowbell" | "duck" | "banana"
   | "fries" | "waffle" | "chocolate" | "sushi" | "onigiri" | "paella" | "sangria" | "teapot" | "egg" | "salmon" | "cake" | "honey"
-  | "sausage" | "burger" | "donut" | "pineapple" | "bean" | "avocado" | "pie" | "lamington" | "boerewors" | "potjie";
+  | "sausage" | "burger" | "donut" | "pineapple" | "bean" | "avocado" | "pie" | "lamington" | "boerewors" | "potjie" | "penguin" | "polarbear";
 export type Treat = Place & { kind: TreatKind };
 
 /** What a country is known for, with a wink. */
@@ -49,6 +51,8 @@ const TREATS: Record<string, TreatKind[]> = {
   Japan: ["sushi", "onigiri"],
   Australia: ["pie", "lamington"],
   "South Africa": ["boerewors", "potjie"],
+  Svalbard: ["polarbear", "salmon"],
+  Antarctica: ["penguin", "gelato"],
 };
 const OTHER_TREATS: TreatKind[] = ["duck", "banana"];
 export const treatsOf = (country: string | undefined): readonly TreatKind[] => TREATS[country ?? ""] ?? OTHER_TREATS;
@@ -63,7 +67,13 @@ export type Sign =
   | { kind: "climb"; lengthM: number; percent: number }
   | { kind: "top"; heightM: number }
   | { kind: "descent"; percent: number }
-  | { kind: "bend"; isLeft: boolean };
+  | { kind: "bend"; isLeft: boolean }
+  | { kind: "animal"; animal: Animal };
+
+/** Life-size ones, which live there. The poles have one each: they never meet. */
+export type Animal = "penguin" | "polarbear";
+export const animalOf = (ground: { climate: Climate; location: RouteLocation } | undefined): Animal | undefined =>
+  ground?.climate === "antarctic" ? "penguin" : ground?.climate === "arctic" && ground.location.latitude > BEARS_FROM ? "polarbear" : undefined;
 
 const ARCH_M = 20; // ahead of the start, or the rider would begin below it and not see it
 const ONE_ARCH_M = 100; // a finish this close to the start gets no arch of its own
@@ -89,6 +99,8 @@ const GARDEN_M = 27; // no fence this close to a house
 const MOST_SLOPE_M = 1.8; // between the highest and the lowest corner of a house
 const SHARP_BEND_M = 130; // radius
 const SIGNS_APART_M = 15;
+const BEARS_FROM = 74; // degrees north: not on the mainland of Norway
+const ANIMAL_SIGN = { firstM: 160, everyM: 5000 };
 export const HOUSE_SIZES = { house: { long: 11, deep: 7.5 }, barn: { long: 15, deep: 9 } };
 
 export class RoadsideBuilder {
@@ -117,7 +129,7 @@ export class RoadsideBuilder {
     this.rangeOf = rangeOf;
     // No signs on bridges, in tunnels or on side roads.
     const spanned = this.spanned = (spans?.all ?? []).map(({ from, to }) => [road.drawn[from]!.distanceM - 5, road.drawn[to]!.distanceM + 5] as const);
-    this.signs = planSigns(road).filter(({ distanceM, side }) => {
+    this.signs = planSigns(road, animalOf(land.ground)).filter(({ distanceM, side }) => {
       const { east, north, heading } = road.at(distanceM);
       return !spanned.some(([from, to]) => distanceM > from && distanceM < to)
         && (ways?.isFree(east + Math.sin(heading) * side * SIGN_AWAY_M, north - Math.cos(heading) * side * SIGN_AWAY_M, 0.3) ?? true)
@@ -317,12 +329,13 @@ export function archesOf(road: Road): { distanceM: number; text: string }[] {
   return endsAtStart ? [{ distanceM: ARCH_M, text: "START / FINISH" }] : [{ distanceM: ARCH_M, text: "START" }, { distanceM: road.lengthM, text: "FINISH" }];
 }
 
-function planSigns(road: Road): { distanceM: number; side: number; sign: Sign }[] {
+function planSigns(road: Road, animal: Animal | undefined): { distanceM: number; side: number; sign: Sign }[] {
   const signs: ReturnType<typeof planSigns> = [];
   const add = (distanceM: number, sign: Sign, side = 1) => {
     if (road.isLoop || distanceM >= 0) signs.push({ distanceM: road.isLoop ? (distanceM + road.lengthM) % road.lengthM : distanceM, side, sign });
   };
   for (let km = 1; km * 1000 < road.lengthM; km++) add(km * 1000, { kind: "distance", km });
+  if (animal) for (let at = ANIMAL_SIGN.firstM; at < road.lengthM; at += ANIMAL_SIGN.everyM) add(at, { kind: "animal", animal });
   for (const { startM, lengthM } of new Elevation(road).climbs) {
     const topM = startM + lengthM;
     const top = road.at(topM).height;

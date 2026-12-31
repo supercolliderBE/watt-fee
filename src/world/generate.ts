@@ -12,7 +12,7 @@ import { Spans } from "./spans.ts";
 import { Village } from "./village.ts";
 import { Volcano } from "./volcano.ts";
 import { Ways } from "./ways.ts";
-import { archesOf, RoadsideBuilder, type Roadside } from "./roadside.ts";
+import { animalOf, archesOf, RoadsideBuilder, type Roadside } from "./roadside.ts";
 
 export interface Place {
   east: number;
@@ -39,6 +39,10 @@ export interface Stretch {
   /** Tufts beside the road. There are very many, so they are kept as plain numbers: GRASS_FIELDS for each. */
   grass: Float32Array;
   roadside: Roadside;
+  /** Penguins in groups near the road, or a polar bear at a distance. */
+  animals: Place[];
+  /** On the sea near the poles, or stuck in its ice. */
+  icebergs: Place[];
 }
 
 export const ROAD_WIDTH_M = 7;
@@ -50,6 +54,7 @@ const BUSHES_PER_M = 0.63;
 const ROCKS_PER_M = 0.36;
 const FLOWERS_PER_M = 6.3;
 const TUFTS_PER_M = 42;
+const ICEBERGS_PER_M = 0.2;
 const GRASS_FROM_M = 4.1; // from the middle of the road
 const GRASS_WIDTH_M = 24;
 /** Each place with grass is a patch, that reaches this far for each metre of its size. */
@@ -145,7 +150,7 @@ export class World {
     const { land, seed } = this;
     const roadside = this.roadsides.build(index, this.isOldRoad(index));
     yield;
-    const made: Stretch = { from, to, trees: [], bushes: [], rocks: [], flowers: [], grass: new Float32Array(), roadside };
+    const made: Stretch = { from, to, trees: [], bushes: [], rocks: [], flowers: [], grass: new Float32Array(), roadside, animals: [], icebergs: [] };
     // Where the ride comes back over a road, everything beside it is there already.
     if (this.isOldRoad(index)) return made;
 
@@ -223,6 +228,23 @@ export class World {
       const which = noise(seed + 9, place.east / 60, place.north / 60) + 0.15 * (random() - 0.5);
       const kind: FlowerKind = which < -0.3 ? "poppy" : which < 0 ? "daisy" : which < 0.3 ? "buttercup" : "bellflower";
       made.flowers.push({ ...place, kind, sizeM: 0.25 + 0.2 * random() });
+    }
+    const animal = animalOf(ground);
+    if (animal) {
+      for (let i = tries(ICEBERGS_PER_M); i > 0; i--) {
+        const place = beside(60, 2500 * random());
+        if (place && land.ground!.heightAt(place.east, place.north) <= 0) made.icebergs.push({ ...place, sizeM: 3 + 22 * random() ** 2 });
+      }
+      const isPenguin = animal === "penguin";
+      const at = isPenguin ? random() < 0.45 && beside(8, 14 * random()) : random() < 0.14 && beside(20, 32 * random());
+      const count = isPenguin ? 4 + Math.floor(9 * random()) : random() < 0.4 ? 2 : 1;
+      if (at) for (let i = 0; i < count; i++) {
+        // They all walk about the same way. The second bear is a cub.
+        const place = { ...at, east: at.east + (isPenguin ? 4 : 3) * (random() - 0.5) * (i && 2), north: at.north + (isPenguin ? 4 : 3) * (random() - 0.5) * (i && 2), turn: at.turn + 0.9 * (random() - 0.5), sizeM: isPenguin ? 0.85 + 0.3 * random() : i ? 0.55 : 1.05 };
+        if (land.coverAt(place.east, place.north) === "water" || !this.finder.isClear(place.east, place.north, 6) || !isFree(place, 1)) continue;
+        made.animals.push({ ...place, height: land.heightAt(place.east, place.north) });
+      }
+      yield;
     }
     const grass: number[] = [];
     const growGrass = (place: Place, sizeM: number) => {

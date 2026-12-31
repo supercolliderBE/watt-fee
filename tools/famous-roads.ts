@@ -24,12 +24,18 @@ export interface FamousRoad {
 
 /** The roads that come with the game, by country: at least five for each. */
 export const FAMOUS_ROADS: Record<string, FamousRoad[]> = {
+  // The poles have hardly any roads, so these have fewer than five. No satellite map of what covers the land has Antarctica: the game makes that up.
+  Antarctica: [
+    { id: "mcmurdo", name: "McMurdo Station to Williams Field", from: [-77.8465, 166.6640], to: [-77.8670, 167.0570], tracks: true, km: 10.4, highestM: 11 },
+    { id: "king-george-island", name: "King George Island, from base to base", from: [-62.1970, -58.9600], to: [-62.2165, -58.9620], tracks: true, km: 2.9, highestM: 59 },
+  ],
   Australia: [
     { id: "hotham", name: "Mount Hotham", from: [-36.889, 147.0644], to: [-36.97419, 147.13229], road: /^B500$/, km: 29.5, highestM: 1840 },
     { id: "mount-buller", name: "Mount Buller", from: [-37.1103, 146.3974], to: [-37.1463, 146.4495], km: 16.6, highestM: 1609 },
     { id: "falls-creek", name: "Falls Creek", from: [-36.7424, 147.1699], to: [-36.8635, 147.2816], km: 30.0, highestM: 1536 },
     { id: "mount-buffalo", name: "Mount Buffalo", from: [-36.6990, 146.9130], to: [-36.7222, 146.8200], km: 27.7, highestM: 1345 },
     { id: "kunanyi", name: "kunanyi / Mount Wellington, Tasmania", from: [-42.8825, 147.3281], to: [-42.8960, 147.2373], topM: 1265, km: 20.4, highestM: 1265 },
+    { id: "great-ocean-road", name: "Great Ocean Road, Lorne to Apollo Bay", from: [-38.5405, 143.9750], to: [-38.7560, 143.6690], road: /^B100$/, km: 44.5, highestM: 71 },
   ],
   Austria: [
     { id: "grossglockner", name: "Grossglockner High Alpine Road", from: [47.284, 12.823], to: [47.1168, 12.8239], road: /^(Großglockner Hochalpenstraße|Glocknerstraße)$/, topM: 2428, km: 27, highestM: 2428 },
@@ -51,6 +57,7 @@ export const FAMOUS_ROADS: Record<string, FamousRoad[]> = {
     { id: "bosberg", name: "Bosberg", from: [50.7690, 3.9280], to: [50.7687, 3.9393], road: /^Kapellestraat$/, smoothM: 60, km: 0.8, highestM: 107 },
     { id: "huy", name: "Mur de Huy", from: [50.5193, 5.2474], to: [50.5138, 5.2495], road: /^(Chemin des Chapelles|Plaine de la Sarte)$/, steepest: 0.2, smoothM: 40, km: 0.8, highestM: 198 },
     { id: "botrange", name: "Signal de Botrange", from: [50.6290, 6.0370], to: [50.5015, 6.0930], topM: 694, km: 17.5, highestM: 696 },
+    { id: "belgian-coast", name: "Belgian Coast, De Panne to Ostend", from: [51.0990, 2.5930], to: [51.2270, 2.9150], road: /^N34$/, km: 31.1, highestM: 15 },
   ],
   Colombia: [
     { id: "letras", name: "Alto de Letras", from: [5.2, -74.893], to: [5.04434, -75.33253], road: /^50$/, topM: 3679, km: 80, highestM: 3679 },
@@ -70,6 +77,7 @@ export const FAMOUS_ROADS: Record<string, FamousRoad[]> = {
     { id: "arenberg", name: "Arenberg Forest", from: [50.3884, 3.4239], to: [50.4054, 3.4062], road: /^Drève des Boules d.Hérin$/, tracks: true, steepest: 0.05, km: 2.3, highestM: 37 },
     { id: "mons-en-pevele", name: "Mons-en-Pévèle", from: [50.4862, 3.1212], to: [50.4870, 3.1036], road: /^(Voie du Grand Cat|Pavé du Blocus)$/, tracks: true, steepest: 0.05, km: 1.9, highestM: 64 },
     { id: "carrefour-de-larbre", name: "Carrefour de l’Arbre", from: [50.5793, 3.2355], to: [50.5931, 3.2143], road: /^(Chemin de Bourghelles|Pavé de l.Arbre)$/, tracks: true, steepest: 0.05, km: 2.4, highestM: 53 },
+    { id: "esterel", name: "Corniche de l'Esterel, French Riviera", from: [43.4240, 6.7700], to: [43.5060, 6.9439], road: /^D ?(559|1098|98|6098)$/, steepest: 0.08, smoothM: 500, km: 27.7, highestM: 108 },
   ],
   Germany: [
     { id: "schauinsland", name: "Schauinsland", from: [47.9682, 7.853], to: [47.90826, 7.89205], road: /^L 124$/, km: 14.9, highestM: 1200 },
@@ -77,6 +85,7 @@ export const FAMOUS_ROADS: Record<string, FamousRoad[]> = {
     { id: "brocken", name: "Brocken", from: [51.7647, 10.6597], to: [51.7991, 10.6156], topM: 1141, km: 10.6, highestM: 1138 },
     { id: "rossfeld", name: "Rossfeld Panorama Road", from: [47.6330, 13.0020], to: [47.6240, 13.0900], km: 12.9, highestM: 1535 },
     { id: "kandel", name: "Kandel", from: [48.0925, 7.9591], to: [48.0625, 8.0113], road: /^L ?186$/, km: 11.3, highestM: 1196 },
+    { id: "sylt", name: "Sylt, from end to end", from: [54.7580, 8.2870], to: [55.0170, 8.4330], km: 33.3, highestM: 26 },
   ],
   Italy: [
     { id: "stelvio", name: "Stelvio Pass", from: [46.618, 10.59], to: [46.5286, 10.453], road: /^SS38$/, topM: 2757, km: 24.5, highestM: 2757 },
@@ -86,6 +95,7 @@ export const FAMOUS_ROADS: Record<string, FamousRoad[]> = {
     { id: "zoncolan", name: "Monte Zoncolan", from: [46.4829, 12.8654], to: [46.5010, 12.9260], topM: 1735, steepest: 0.19, km: 9.7, highestM: 1734 },
     { id: "etna", name: "Mount Etna, Sicily", from: [37.6137, 15.0240], to: [37.6996, 14.9990], road: /^SP ?92$/, crater: [37.7510, 14.9934], km: 18.6, highestM: 1911 },
     { id: "vesuvius", name: "Mount Vesuvius, Naples", from: [40.8060, 14.3480], to: [40.8283, 14.4280], crater: [40.8214, 14.4261], km: 12.7, highestM: 990 },
+    { id: "amalfi", name: "Amalfi Coast, Positano to Vietri", from: [40.6290, 14.4850], to: [40.6720, 14.7270], road: /163/, steepest: 0.075, smoothM: 700, km: 35.7, highestM: 176 },
   ],
   Japan: [
     { id: "fuji", name: "Mount Fuji Subaru Line", from: [35.4523, 138.7587], to: [35.395, 138.733], road: /^(707|富士スバルライン)$/, topM: 2305, crater: [35.3606, 138.7274], km: 24, highestM: 2305 },
@@ -94,6 +104,7 @@ export const FAMOUS_ROADS: Record<string, FamousRoad[]> = {
     { id: "shibu", name: "Shibu Pass", from: [36.6208, 138.5963], to: [36.66122, 138.53558], road: /^292$/, topM: 2172, km: 19.3, highestM: 2172 },
     { id: "irohazaka", name: "Irohazaka", from: [36.7390, 139.5271], to: [36.7368, 139.5170], road: /^120$/, topM: 1274, km: 7.2, highestM: 1300 },
     { id: "aso", name: "Mount Aso, Kyushu", from: [32.9376, 131.0790], to: [32.8830, 131.0560], road: /^111$/, crater: [32.8847, 131.0850], km: 13.1, highestM: 1155 },
+    { id: "shonan", name: "Shonan Coast, Kamakura to Oiso", from: [35.3080, 139.5450], to: [35.3080, 139.3200], road: /^(134|1)$/, km: 22.0, highestM: 16 },
   ],
   Norway: [
     { id: "trollstigen", name: "Trollstigen", from: [62.5, 7.67], to: [62.432, 7.664], road: /^63$/, km: 12.2, highestM: 870 },
@@ -101,6 +112,8 @@ export const FAMOUS_ROADS: Record<string, FamousRoad[]> = {
     { id: "dalsnibba", name: "Dalsnibba from Geiranger", from: [62.1006, 7.2059], to: [62.0479, 7.2713], topM: 1476, km: 20.3, highestM: 1474 },
     { id: "sognefjellet", name: "Sognefjellet", from: [61.4920, 7.6010], to: [61.5652, 7.9977], road: /^55$/, km: 32.6, highestM: 1416 },
     { id: "aurlandsfjellet", name: "Aurlandsfjellet Snow Road", from: [60.9058, 7.1870], to: [60.92466, 7.30871], road: /^5627$/, km: 16.6, highestM: 1311 },
+    { id: "atlantic-road", name: "Atlantic Road from Bud", from: [62.9080, 6.9130], to: [63.0080, 7.4450], road: /64$/, km: 36.0, highestM: 35 },
+    { id: "north-cape", name: "North Cape", from: [70.9821, 25.9704], to: [71.1690, 25.7830], km: 33.5, highestM: 301 },
   ],
   Slovenia: [
     { id: "vrsic", name: "Vršič Pass", from: [46.484, 13.785], to: [46.43478, 13.74371], road: /^206$/, topM: 1611, km: 11.7, highestM: 1611 },
@@ -122,6 +135,11 @@ export const FAMOUS_ROADS: Record<string, FamousRoad[]> = {
     { id: "covadonga", name: "Lagos de Covadonga", from: [43.3080, -5.0518], to: [43.2690, -4.9850], road: /^CO-4$/, km: 11.7, highestM: 1115 },
     { id: "sierra-nevada", name: "Sierra Nevada to Hoya de la Mora", from: [37.1637, -3.5019], to: [37.0934, -3.3869], road: /^A-395$/, topM: 2500, km: 27.4, highestM: 2499 },
     { id: "teide", name: "Mount Teide, Tenerife", from: [28.3899, -16.5236], to: [28.2546, -16.6260], road: /^TF-21$/, crater: [28.2724, -16.6425], km: 39.1, highestM: 2372 },
+    { id: "costa-brava", name: "Costa Brava, Tossa to Sant Feliu", from: [41.7220, 2.9310], to: [41.7810, 3.0250], road: /^GI-?682$/, km: 20.8, highestM: 162 },
+  ],
+  Svalbard: [
+    { id: "adventdalen", name: "Longyearbyen to Adventdalen", from: [78.2180, 15.6350], to: [78.1700, 16.0300], tracks: true, km: 11.2, highestM: 43 },
+    { id: "bjorndalen", name: "Longyearbyen to Bjørndalen", from: [78.2180, 15.6350], to: [78.2449, 15.3779], tracks: true, km: 8.3, highestM: 47 },
   ],
   Switzerland: [
     { id: "tremola", name: "Gotthard Pass by the Tremola", from: [46.529, 8.608], to: [46.55901, 8.56232], road: /^(561|Via San Gottardo)$/, topM: 2106, km: 13.2, highestM: 2106 },
@@ -137,6 +155,7 @@ export const FAMOUS_ROADS: Record<string, FamousRoad[]> = {
     { id: "holme-moss", name: "Holme Moss", from: [53.5571, -1.8181], to: [53.5303, -1.8553], road: /^A6024$/, topM: 524, km: 4.8, highestM: 523 },
     { id: "box-hill", name: "Box Hill Zig Zag Road", from: [51.2566, -0.3230], to: [51.2494, -0.3083], road: /^Zig Zag Road$/, smoothM: 100, km: 2.9, highestM: 187 },
     { id: "cheddar-gorge", name: "Cheddar Gorge", from: [51.2826, -2.7657], to: [51.27565, -2.72087], road: /^B3135$/, smoothM: 100, km: 5.0, highestM: 224 },
+    { id: "antrim-coast", name: "Antrim Coast Road, Northern Ireland", from: [54.8560, -5.8180], to: [55.0830, -6.0590], road: /^A2$/, km: 39.0, highestM: 26 },
   ],
   "United States": [
     { id: "haleakala", name: "Haleakalā, Hawaii", from: [20.915, -156.382], to: [20.7097, -156.2533], road: /^HI (36|37|365|377|378|390)$/, topM: 3055, crater: [20.7140, -156.2170], km: 56.8, highestM: 3055 },
@@ -145,5 +164,8 @@ export const FAMOUS_ROADS: Record<string, FamousRoad[]> = {
     { id: "mount-washington", name: "Mount Washington Auto Road, New Hampshire", from: [44.2890, -71.2280], to: [44.2705, -71.3033], road: /^Mount Washington Auto Road$/, topM: 1910, steepest: 0.16, km: 12.0, highestM: 1908 },
     { id: "mount-lemmon", name: "Mount Lemmon, Arizona", from: [32.3090, -110.7190], to: [32.4448, -110.7606], road: /Catalina Highway|General Hitchcock/, km: 35.4, highestM: 2492 },
     { id: "kilauea", name: "Kīlauea by the Chain of Craters, Hawaii", from: [19.2946, -155.0983], to: [19.4295, -155.2570], road: /Chain of Craters|Crater Rim/, crater: [19.4060, -155.2810], km: 35.2, highestM: 1211 },
+    { id: "big-sur", name: "Big Sur, California", from: [36.5380, -121.9110], to: [36.2520, -121.7870], road: /^CA 1$/, km: 41.5, highestM: 169 },
+    { id: "florida-keys", name: "Seven Mile Bridge, Florida Keys", from: [24.7110, -81.0920], to: [24.6700, -81.3540], road: /^US 1$/, km: 29.2, highestM: 5 },
+    { id: "hana", name: "Road to Hāna, Hawaii", from: [20.9150, -156.3820], to: [20.7570, -155.9880], road: /^HI 360?$/, km: 70.4, highestM: 389 },
   ],
 };

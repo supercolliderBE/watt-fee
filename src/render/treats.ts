@@ -365,6 +365,39 @@ const MODELS: Record<TreatKind, (group: Group) => void> = {
     for (const [x, y, size] of [[-0.3, 0.72, 0.06], [-0.23, 0.74, 0.07], [-0.31, 0.62, 0.04]] as const) put(group, ball(size), 0xb0622b, [x, y, 0.13]); // it boils over
     eyes(group, 0.5, 0.35, 0.095);
   },
+  penguin(group) {
+    put(group, ball(0.3), 0x20262e, [0, 0.42, 0]).scale.set(1, 1.35, 0.95);
+    put(group, ball(0.25), 0xf4f4ee, [0, 0.4, 0.085]).scale.set(0.95, 1.35, 0.85);
+    put(group, ball(0.21), 0x20262e, [0, 0.85, 0]);
+    put(group, new ConeGeometry(0.06, 0.2, 14), 0xf0982c, [0, 0.8, 0.27], [Math.PI / 2, 0, 0]);
+    for (const side of [-1, 1]) {
+      // It waves.
+      put(group, ball(0.22), 0x20262e, [side * 0.36, side > 0 ? 0.62 : 0.44, 0], [0, 0, side > 0 ? -2.1 : -0.45]).scale.set(0.35, 1, 0.2);
+      put(group, ball(0.11), 0xf0982c, [side * 0.14, 0.03, 0.12]).scale.set(1, 0.3, 1.4);
+    }
+    // A scarf, because it is cold.
+    put(group, new TorusGeometry(0.19, 0.05, 10, 28), 0xd8402c, [0, 0.69, 0.01], [Math.PI / 2, 0, 0]);
+    put(group, new CapsuleGeometry(0.045, 0.2, 4, 10), 0xd8402c, [0.13, 0.56, 0.24], [0.15, 0, 0.12]);
+    eyes(group, 0.92, 0.16, 0.065);
+  },
+  polarbear(group) {
+    // It sits, with a warm hat.
+    put(group, ball(0.36), 0xf1e8d0, [0, 0.33, 0]).scale.set(1, 0.95, 0.9);
+    put(group, ball(0.22), 0xfbf6e6, [0, 0.31, 0.16]).scale.set(1, 1.1, 0.8);
+    put(group, ball(0.26), 0xf1e8d0, [0, 0.78, 0.04]);
+    put(group, ball(0.13), 0xfbf6e6, [0, 0.71, 0.26]).scale.set(1.1, 0.8, 1);
+    put(group, ball(0.045), 0x20262e, [0, 0.76, 0.38]).scale.set(1.3, 0.9, 0.8);
+    for (const side of [-1, 1]) {
+      put(group, ball(0.075), 0xf1e8d0, [side * 0.22, 0.94, 0]);
+      put(group, ball(0.12), 0xf1e8d0, [side * 0.3, 0.5, 0.15], [0.6, 0, side * 0.5]).scale.set(0.8, 1.6, 0.8);
+      put(group, ball(0.14), 0xf1e8d0, [side * 0.23, 0.1, 0.32]);
+      put(group, ball(0.07), 0x5a4a44, [side * 0.23, 0.1, 0.43]).scale.set(1, 1, 0.4);
+    }
+    put(group, new SphereGeometry(0.22, 24, 10, 0, 2 * Math.PI, 0, Math.PI / 2), 0x2f6fa8, [0, 0.93, 0.02]);
+    put(group, new TorusGeometry(0.21, 0.04, 10, 28), 0xf4f4ee, [0, 0.94, 0.02], [Math.PI / 2, 0, 0]);
+    put(group, ball(0.07), 0xf4f4ee, [0, 1.18, 0.02]);
+    eyes(group, 0.84, 0.24, 0.06);
+  },
 };
 
 export const treatModel = (kind: TreatKind, sizeM: number): Group => modelOf(MODELS[kind], sizeM);

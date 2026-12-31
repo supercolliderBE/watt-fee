@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { HeightMap, RouteLocation } from "../../core/route/location.ts";
-import { inParallel, keyOf, loadPicture, onMap, PIXELS, tilesAround, wrapped, type Level } from "./map-pictures.ts";
+import { inParallel, keyOf, levelsAt, loadPicture, onMap, PIXELS, tilesAround, wrapped, type Level } from "./map-pictures.ts";
 
 // Terrain Tiles: the heights of the whole earth as small square pictures, free and without a key.
 // See https://registry.opendata.aws/terrain-tiles. The credits it asks for are in src/ui/credits.ts.
 const SOURCE = "https://elevation-tiles-prod.s3.amazonaws.com/terrarium";
 
 /** Fine heights around the road (about 25 m in Europe), and coarse ones for mountains far away. */
-const [FINE, COARSE]: [Level, Level] = [{ zoom: 12, aroundM: 3500 }, { zoom: 10, aroundM: 42_000 }];
+const LEVELS: readonly Level[] = [{ zoom: 12, aroundM: 3500 }, { zoom: 10, aroundM: 42_000 }];
+/** In Antarctica the coarse map takes much land near the coast for the bottom of the sea. */
+const ANTARCTIC_LEVELS: readonly Level[] = [{ zoom: 12, aroundM: 3500 }, { zoom: 11, aroundM: 14_000 }, { zoom: 10, aroundM: 42_000 }];
 
 /** Gets the heights in one picture, row by row from the north-west. */
 type LoadTile = (url: string) => Promise<Float32Array>;
@@ -15,13 +17,15 @@ type LoadTile = (url: string) => Promise<Float32Array>;
 /** The real land around a route. It is loaded before the ride, and does not change after that. */
 export class TerrainTiles implements HeightMap {
   private tiles = new Map<number, Float32Array>();
+  private levels: readonly Level[] = [];
 
   /** Loads all that a road needs. Fails if any part cannot be loaded. */
   static async around(
     location: RouteLocation, road: readonly { east: number; north: number }[], onProgress: (part: number) => void = () => {}, load: LoadTile = loadTile,
   ): Promise<TerrainTiles> {
     const map = new TerrainTiles();
-    const wanted = [FINE, COARSE].flatMap((level) => tilesAround(level, location, road));
+    map.levels = location.latitude < -60 ? ANTARCTIC_LEVELS : levelsAt(LEVELS, location.latitude);
+    const wanted = map.levels.flatMap((level) => tilesAround(level, location, road));
     await inParallel(wanted, async ({ zoom, x, y }) => {
       map.tiles.set(keyOf(zoom, x, y), await load(`${SOURCE}/${zoom}/${x}/${y}.png`));
     }, onProgress);
@@ -29,7 +33,11 @@ export class TerrainTiles implements HeightMap {
   }
 
   heightAt(latitude: number, longitude: number): number {
-    return this.heightIn(FINE.zoom, latitude, longitude) ?? this.heightIn(COARSE.zoom, latitude, longitude) ?? 0;
+    for (const { zoom } of this.levels) {
+      const height = this.heightIn(zoom, latitude, longitude);
+      if (height !== undefined) return height;
+    }
+    return 0;
   }
 
   /** Between the middles of the four pixels around a place. */

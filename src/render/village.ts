@@ -68,10 +68,12 @@ interface Box extends Flat { long: number; deep: number; /** Along the long side
 /** The smallest rectangle around an outline. */
 function boxAround(corners: Flat[]): Box {
   let best: Box | undefined;
+  const lengths = corners.map((a, i) => Math.hypot(corners[(i + 1) % corners.length]!.east - a.east, corners[(i + 1) % corners.length]!.north - a.north));
+  const shortestM = Math.min(1, Math.max(...lengths)); // a round tank only has short sides
   corners.forEach((a, i) => {
     const b = corners[(i + 1) % corners.length]!;
-    const length = Math.hypot(b.east - a.east, b.north - a.north);
-    if (length < 1) return;
+    const length = lengths[i]!;
+    if (length < shortestM) return;
     const [x, y] = [(b.east - a.east) / length, (b.north - a.north) / length];
     const along = corners.map(({ east, north }) => east * x + north * y);
     const beside = corners.map(({ east, north }) => north * x - east * y);

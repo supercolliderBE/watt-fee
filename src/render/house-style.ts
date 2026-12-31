@@ -59,6 +59,8 @@ const USUAL: HouseStyle = {
 const bells = (towerColor: Color, towerMade: Wall = "stone"): HouseStyle["church"] => ({ wall: ["plaster", WHITE], tower: "bells", towerColor, towerMade });
 const small = (color: number): HouseStyle["church"] => ({ wall: ["wood", one(color)], tower: "small", towerColor: one(color), towerMade: "wood" });
 
+/** Low wooden houses with a veranda, below a roof of metal. */
+const ISLAND: Partial<HouseStyle> = { walls: [["wood", colors(0xe9ede0, 0x9fc1a5, 0xa9cbd6, 0xefd98f, 0xe7a88c, 0xf4f2ea)], ["wood", colors(0x7fa88c, 0xf4f2ea, 0xd9e6e8)]], roofs: colors(0x9aa5a3, 0x5d7f6e, 0x8c4a3a, 0x6f8b98), roofMade: METAL, shape: "hip", steep: 0.29, overM: 0.9, windowsInRoof: "none", shutters: "none", chimneys: "none", veranda: true, mostFloors: 1, church: small(0xf6f4ee) };
 const OWN: Record<Region, Partial<HouseStyle>> = {
   elsewhere: {},
   // Broad chalets: wood on a white ground floor, with a flat wide roof and flowers.
@@ -91,10 +93,15 @@ const OWN: Record<Region, Partial<HouseStyle>> = {
   // White, with curved ends, below dark thatch.
   cape: { walls: [["plaster", colors(0xf8f7f3, 0xf4f1ea)], ["plaster", colors(0xf8f7f3, 0xefe6d2)]], roofs: colors(0x5b5046, 0x6a5d4f, 0x4d453d), roofMade: SHAGGY, steep: 0.48, highestRoofM: 5.5, overM: 0.35, gable: "curved", windowsInRoof: "none", chimneys: "one", mostFloors: 2, church: { ...USUAL.church, towerColor: WHITE, towerMade: "plaster" } },
   australia: { walls: [["wood", colors(0xeceade, 0xd9e0d8, 0xe6d9b8, 0xb9c7c9)], ["brick", BRICK], ["wood", colors(0xeceade)]], roofs: colors(0x8f9a9c, 0x7c4a3c, 0x5f6f68, 0xa8aeae), roofMade: METAL, shape: "hip", steep: 0.27, overM: 0.5, windowsInRoof: "none", shutters: "none", chimneys: "one", veranda: true, mostFloors: 2, church: small(0xeceade) },
-  // Low wooden houses with a veranda, below a roof of metal.
-  hawaii: { walls: [["wood", colors(0xe9ede0, 0x9fc1a5, 0xa9cbd6, 0xefd98f, 0xe7a88c, 0xf4f2ea)], ["wood", colors(0x7fa88c, 0xf4f2ea, 0xd9e6e8)]], roofs: colors(0x9aa5a3, 0x5d7f6e, 0x8c4a3a, 0x6f8b98), roofMade: METAL, shape: "hip", steep: 0.29, overM: 0.9, windowsInRoof: "none", shutters: "none", chimneys: "none", veranda: true, mostFloors: 1, church: small(0xf6f4ee) },
+  hawaii: ISLAND,
+  // The Keys: pastel colours, and white fences.
+  florida: { ...ISLAND, walls: [["wood", colors(0xf4f2ea, 0xf2b9ae, 0xa9dbd6, 0xf3e2a0, 0xf4f2ea)]], roofs: colors(0xc3cccc, 0xb4bfc0, 0xd2d8d6), mostFloors: 2 },
   newEngland: { walls: [["wood", colors(0xf2f0e8, 0xf2f0e8, 0xb7c0c0, 0x93433a, 0xd8c795)], ["brick", BRICK]], roofs: colors(0x4f555b, 0x5d5650, 0x474b50), steep: 0.46, highestRoofM: 5.5, overM: 0.3, windowsInRoof: "dormers", chimneys: "one", mostFloors: 3, church: small(0xf6f4ee) },
   rockies: { walls: [["wood", colors(0x7a5236, 0x8a6040, 0x6a4a34)], ["wood", colors(0x9a7a58, 0x6f7f74)], ["stone", GREY_STONE]], roofs: colors(0x4d6152, 0x6f4236, 0x5d646c), roofMade: METAL, steep: 0.5, highestRoofM: 5.5, overM: 0.8, board: TIMBER, windowsInRoof: "none", shutters: "none", chimneys: "one", veranda: true, mostFloors: 2, church: small(0xefeadd) },
+  // Bright wooden houses against the dark of the winter.
+  arctic: { walls: [["wood", colors(0xb8412f, 0xd99a2e, 0x4f7d8c, 0x6d8a4a, 0xe0b04a, 0x9a3a2c)]], roofs: colors(0x474b50, 0x5a5f66, 0x6d7478), roofMade: METAL, steep: 0.6, highestRoofM: 5.5, overM: 0.3, windowsInRoof: "none", shutters: "none", chimneys: "none", mostFloors: 3, church: small(0x9a3a2c) },
+  // Research stations: plain buildings of metal.
+  antarctic: { walls: [["wood", colors(0x7f9f86, 0x8f6a4f, 0xb0432f, 0x5d7f98, 0xc9c5b8)]], roofs: colors(0x9aa5a8, 0x7d8a8e), roofMade: METAL, flat: 0.45, steep: 0.16, overM: 0.15, windowsInRoof: "none", shutters: "none", chimneys: "none", mostFloors: 2, church: small(0xf4f2ec) },
   // Clay, with round beams that stick out.
   adobe: { walls: [["plaster", colors(0xc9986e, 0xbb8a63, 0xd6ad84, 0xb57f5a)]], roofs: RED, flat: 0.85, steep: 0.18, windowsInRoof: "none", shutters: "none", chimneys: "none", hasBeams: true, mostFloors: 2, church: { ...bells(one(0xc9986e), "plaster"), wall: ["plaster", one(0xd6ad84)] } },
 };
