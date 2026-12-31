@@ -4,7 +4,8 @@ import {
 } from "three";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { TreeKind } from "../world/climate.ts";
-import { GRASS_REACH, type FlowerKind } from "../world/generate.ts";
+import { GRASS_REACH } from "../world/generate.ts";
+import type { Flower } from "./region-plants.ts";
 import { randomNumbers } from "./shading.ts";
 
 // Every plant is one shape with its colours in it. It stands at zero and, unless noted, is 1 high.
@@ -159,6 +160,22 @@ class Shape {
       for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]] as const) {
         this.corner(place.clone().addScaledVector(side, u * 2 - 1).addScaledVector(other, v * 2 - 1), normal, color, from + (to - from) * u, 0.05 + 0.9 * v);
       }
+    }
+  }
+
+  /** Flowers spread over a part of a crown. */
+  blossoms(middle: Vector3, radius: Vector3, count: number, size: number, color: Color, random: () => number): void {
+    for (let i = 0; i < count; i++) {
+      const up = 1 - (1.35 * (i + 0.5)) / count; // hardly any below
+      const around = i * 2.39996 + random();
+      const flat = Math.sqrt(1 - up * up);
+      const out = at(flat * Math.cos(around), up, flat * Math.sin(around));
+      const place = out.clone().multiply(radius).add(middle);
+      const side = at(-out.z, 0.01, out.x).normalize();
+      const other = out.clone().cross(side);
+      const tint = color.clone().multiplyScalar(0.8 + 0.3 * random());
+      const edge = (n: number) => place.clone().addScaledVector(side, size * Math.cos((n / 5) * 2 * Math.PI)).addScaledVector(other, size * Math.sin((n / 5) * 2 * Math.PI));
+      for (const [a, b, c] of [[0, 1, 2], [0, 2, 3], [0, 3, 4]] as const) for (const n of [a, b, c]) this.corner(edge(n), out, tint);
     }
   }
 
@@ -393,11 +410,40 @@ export function treeShape(kind: TreeKind, detail: 0 | 1 | 2, seed: number, isRou
   return shape.build();
 }
 
-export function bushShape(isDetailed: boolean, seed: number): BufferGeometry {
+/** `tint` is for its leaves. With `bloom`, it has flowers of that colour. */
+export function bushShape(isDetailed: boolean, seed: number, tint = new Color(1, 1, 1), bloom?: Color): BufferGeometry {
   const random = randomNumbers(seed);
   const shape = new Shape();
+  const [dark, light] = [new Color(0x34552a), new Color(0x8cab56)].map((color) => color.multiply(tint)) as [Color, Color];
   for (const [x, z, size] of [[0, 0, 0.55], [0.42, 0.12, 0.4], [-0.32, 0.3, 0.42], [-0.12, -0.38, 0.36]] as const) {
-    shape.leaves(at(x, size * 0.65, z), at(size, size * 0.85, size), at(0, 0.1, 0), isDetailed ? 40 : 14, isDetailed ? 0.2 : 0.3, new Color(0x34552a), new Color(0x8cab56), random);
+    const [middle, radius, crown] = [at(x, size * 0.65, z), at(size, size * 0.85, size), at(0, 0.1, 0)];
+    shape.leaves(middle, radius, crown, isDetailed ? 40 : 14, isDetailed ? 0.2 : 0.3, dark, light, random);
+    if (bloom) shape.blossoms(middle, radius.multiplyScalar(1.04), isDetailed ? 16 : 7, isDetailed ? 0.055 : 0.1, bloom, random);
+  }
+  return shape.build();
+}
+
+/** Thick pointed leaves that all come from one place. */
+export function agaveShape(isDetailed: boolean): BufferGeometry {
+  const random = randomNumbers(5);
+  const shape = new Shape();
+  const [low, high, edge] = [new Color(0x4d6a5a), new Color(0x8fae98), new Color(0xc9cf9a)];
+  const count = isDetailed ? 26 : 13;
+  for (let i = 0; i < count; i++) {
+    const inside = i / count; // the ones in the middle stand up
+    const angle = i * 2.39996;
+    const out = at(Math.cos(angle), 0, Math.sin(angle));
+    const across = at(-out.z, 0, out.x);
+    const [reach, up] = [0.88 - 0.62 * inside, 0.34 + 0.62 * inside + 0.08 * random()];
+    const place = (part: number, wide: number, lift = 0) => out.clone().multiplyScalar(0.06 + reach * part).setY(up * part ** 0.8 + lift).addScaledVector(across, wide);
+    const normal = out.clone().multiplyScalar(-0.4).setY(0.9).normalize();
+    const wide = isDetailed ? 0.085 : 0.13;
+    // Two halves like an open book, up to a point.
+    for (const side of [-1, 1]) {
+      const leans = normal.clone().addScaledVector(across, -side * 0.5).normalize();
+      const [foot, footEdge, middle, middleEdge, tip] = [place(0, 0), place(0, side * wide * 0.7, 0.03), place(0.5, 0), place(0.5, side * wide, 0.05), place(1, 0)];
+      for (const [corner, color] of [[foot, low], [footEdge, low], [middleEdge, high], [foot, low], [middleEdge, high], [middle, high], [middle, high], [middleEdge, high], [tip, edge]] as const) shape.corner(corner, leans, color);
+    }
   }
   return shape.build();
 }
@@ -457,29 +503,50 @@ export function tuftShape(isDetailed: boolean): BufferGeometry {
   return shape.build();
 }
 
-const PETALS: Record<FlowerKind, [petal: number, heart: number]> = {
-  daisy: [0xf6f4ea, 0xf0b92c], buttercup: [0xf7d02c, 0xd99a10], poppy: [0xd8392b, 0x2a1a1a], bellflower: [0x7d6cc9, 0xd9d2f2],
-};
-
-export function flowerShape(kind: FlowerKind): BufferGeometry {
+export function flowerShape({ form, petal: petalColor, heart: heartColor }: Flower): BufferGeometry {
   const random = randomNumbers(8);
   const shape = new Shape();
   const up = at(0, 1, 0);
-  const [petal, heart] = PETALS[kind].map((color) => new Color(color)) as [Color, Color];
+  const [petal, heart] = [new Color(petalColor), new Color(heartColor)];
   for (let i = 0; i < 3; i++) {
     const [x, z] = [(random() - 0.5) * 0.9, (random() - 0.5) * 0.9];
     const head = at(x * 1.2, 0.7 + 0.4 * random(), z * 1.2);
     const stem = new Color(0x567a34);
     for (const place of [at(x - 0.02, 0, z), at(x + 0.02, 0, z), head]) shape.corner(place, up, stem);
+    if (form === "spike") {
+      // Small flowers around the stem, fewer towards its top.
+      const foot = at(x, 0, z);
+      const ROWS = 6;
+      for (let row = 0; row < ROWS; row++) {
+        const part = row / ROWS;
+        const middle = foot.clone().lerp(head, 0.45 + 0.65 * part);
+        const [wide, high] = [0.1 * (1 - 0.72 * part), 0.075];
+        const color = petal.clone().lerp(heart, 0.6 * part).multiplyScalar(0.85 + 0.3 * random());
+        for (const turn of [0, 1, 2].map((k) => ((k + 0.5 * row) / 3) * Math.PI)) {
+          const side = at(Math.cos(turn) * wide, 0, Math.sin(turn) * wide);
+          for (const place of [middle.clone().sub(side), middle.clone().add(side), middle.clone().add(at(0, high, 0))]) shape.corner(place, up, color);
+          for (const place of [middle.clone().sub(side), middle.clone().add(side), middle.clone().add(at(0, -high, 0))]) shape.corner(place, up, color);
+        }
+      }
+      continue;
+    }
     const tilt = at((random() - 0.5) * 0.6, 1, (random() - 0.5) * 0.6).normalize();
     const side = at(1, 0, 0).addScaledVector(tilt, -tilt.x).normalize();
     const other = tilt.clone().cross(side);
+    const onEdge = (angle: number, radius: number, lift: number) => head.clone().addScaledVector(tilt, lift).addScaledVector(side, Math.cos(angle) * radius).addScaledVector(other, Math.sin(angle) * radius);
     const disc = (radius: number, lift: number, color: Color, corners: number) => {
-      const edge = (n: number) => head.clone().addScaledVector(tilt, lift + radius * 0.25)
-        .addScaledVector(side, Math.cos((n / corners) * 2 * Math.PI) * radius).addScaledVector(other, Math.sin((n / corners) * 2 * Math.PI) * radius);
+      const edge = (n: number) => onEdge((n / corners) * 2 * Math.PI, radius, lift + radius * 0.25);
       for (let n = 0; n < corners; n++) for (const place of [head.clone().addScaledVector(tilt, lift), edge(n + 1), edge(n)]) shape.corner(place, up, color);
     };
-    disc(0.15, 0, petal, 7);
+    if (form === "large") {
+      const PETALS = 5;
+      for (let n = 0; n < PETALS; n++) {
+        const angle = (n / PETALS) * 2 * Math.PI;
+        const [left, right, tip] = [onEdge(angle - 0.55, 0.17, 0.05), onEdge(angle + 0.55, 0.17, 0.05), onEdge(angle, 0.27, 0.03)];
+        const pale = petal.clone().lerp(heart, 0.25);
+        for (const [place, color] of [[head, pale], [right, petal], [left, petal], [left, petal], [right, petal], [tip, petal]] as const) shape.corner(place, up, color);
+      }
+    } else disc(0.15, 0, petal, 7);
     disc(0.055, 0.03, heart, 5);
   }
   return shape.build();

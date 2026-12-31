@@ -4,22 +4,20 @@ import {
   FrontSide, MeshLambertMaterial, Object3D, PlaneGeometry, TubeGeometry, Vector3, type IUniform, type Side,
 } from "three";
 import type { Region } from "../world/region.ts";
-import { HOUSE_SIZES, type Post, type Roadside, type Sign } from "../world/roadside.ts";
+import { HOUSE_SIZES, type Post, type Roadside } from "../world/roadside.ts";
+import { fenceModel, fenceStyleOf } from "./fences.ts";
 import { lampLit } from "./lamps.ts";
 import { BRIGHT_FRAMES, COLUMN_M, FLOOR_M, NO_SHUTTERS, PLAIN, PLANKS, PLASTER, STONES, TILES } from "./made-of.ts";
 import { picture, write } from "./picture.ts";
-import { extend, randomNumbers, SPOTS } from "./shading.ts";
+import { extend, SPOTS } from "./shading.ts";
 import { bend, shiny } from "./shine.ts";
+import { DARK, signModel, signStyleOf, TEAL, YELLOW, type SignStyle } from "./signs.ts";
 import { weathered } from "./weathered.ts";
 import { treatModel } from "./treats.ts";
 import { styleOf, type HouseStyle } from "./house-style.ts";
 import { villageShape } from "./village.ts";
 
 // In Three.js, x is east, y is up and z is south. Models look along x, so their right side is z.
-
-const TEAL = "#127a7d";
-const YELLOW = "#f2b632";
-const DARK = "#1c2733";
 
 /** Draws everything people have built beside the road. */
 export class RoadsideModels {
@@ -29,9 +27,13 @@ export class RoadsideModels {
   private routeName: string;
 
   private style: HouseStyle;
+  private signs: SignStyle;
+  private fence: ReturnType<typeof fenceStyleOf>;
 
-  constructor(roadWidthM: number, routeName: string, region: Region) {
+  constructor(roadWidthM: number, routeName: string, region: Region, country: string | undefined) {
     this.style = styleOf(region);
+    this.signs = signStyleOf(country);
+    this.fence = fenceStyleOf(region);
     this.roadWidthM = roadWidthM;
     this.routeName = routeName;
   }
@@ -45,11 +47,11 @@ export class RoadsideModels {
       group.add(model);
     };
     for (const arch of arches) add(archModel(this.roadWidthM, arch.text, this.routeName), arch, arch.turn);
-    for (const place of signs) add(signModel(place.sign), place, place.turn);
+    for (const place of signs) add(signModel(place.sign, this.signs), place, place.turn);
     houses.forEach((house, i) => add(new Mesh(houseShape(house.kind, house.height - house.lowestM + 0.5, Math.floor(index / 4) + i), this.walls), house, house.turn));
     if (buildings.length > 0) add(new Mesh(villageShape(buildings, this.style), this.walls), { east: 0, north: 0, height: 0 }, 0);
     for (const treat of treats) add(treatModel(treat.kind, treat.sizeM), treat, treat.turn);
-    for (const posts of fences) add(fenceModel(posts, this.wood), posts[0]!, 0);
+    for (const posts of fences) add(fenceModel(posts, this.fence, this.wood, this.walls), posts[0]!, 0);
   }
 }
 
@@ -93,86 +95,6 @@ function checks(pen: CanvasRenderingContext2D, left: number, top: number, size: 
       pen.fillRect(left + column * size, top + row * size, size, size);
     }
   }
-}
-
-function signModel(sign: Sign): Group {
-  const [width, height] = { distance: [1.1, 0.75], climb: [1.9, 1.25], top: [1.5, 1], descent: [1.5, 1], bend: [0.9, 0.9] }[sign.kind] as [number, number];
-  const [w, h] = [width * 256, height * 256];
-  const front = picture(w, h, (pen) => {
-    const [paper, ink] = { distance: ["#1f5f99", "#ffffff"], climb: [YELLOW, DARK], top: [TEAL, "#ffffff"], descent: [YELLOW, DARK], bend: ["#f4f4f0", "#c22f2a"] }[sign.kind] as [string, string];
-    pen.fillStyle = ink;
-    pen.fillRect(0, 0, w, h);
-    pen.fillStyle = paper;
-    pen.fillRect(9, 9, w - 18, h - 18);
-    /** A filled form through corners, given as parts of the board's width and height. */
-    const form = (corners: [number, number][]) => {
-      pen.fillStyle = ink;
-      pen.beginPath();
-      for (const [x, y] of corners) pen.lineTo(x * w, y * h);
-      pen.fill();
-    };
-    if (sign.kind === "distance") write(pen, `${sign.km} km`, w / 2, h * 0.53, 104, ink, w * 0.84);
-    else if (sign.kind === "climb") {
-      form([[0.1, 0.46], [0.9, 0.46], [0.9, 0.12]]);
-      write(pen, `${(sign.lengthM / 1000).toFixed(1)} km`, w / 2, h * 0.61, 84, ink);
-      write(pen, `${sign.percent.toFixed(0)} % average`, w / 2, h * 0.84, 56, ink);
-    } else if (sign.kind === "top") {
-      write(pen, "TOP", w / 2, h * 0.34, 104, ink);
-      write(pen, `${sign.heightM.toFixed(0)} m`, w / 2, h * 0.73, 72, ink);
-    } else if (sign.kind === "descent") {
-      form([[0.12, 0.12], [0.12, 0.5], [0.88, 0.5]]);
-      write(pen, `${sign.percent.toFixed(0)} %`, w / 2, h * 0.74, 96, ink);
-    } else {
-      const way = (x: number) => (sign.isLeft ? 1 - x : x);
-      form([[way(0.22), 0.12], [way(0.48), 0.12], [way(0.82), 0.5], [way(0.48), 0.88], [way(0.22), 0.88], [way(0.54), 0.5]]);
-    }
-  });
-  const group = new Group();
-  const metal = shiny(lampLit(new MeshLambertMaterial({ color: 0x9aa1a6 })), "front = 0.25; rough = 0.45;");
-  const middle = sign.kind === "bend" ? 1.35 : 1.6 + height / 2;
-  const board = new Mesh(new BoxGeometry(0.04, height, width), [metal, front, metal, metal, metal, metal]);
-  board.position.y = middle;
-  group.add(board);
-  for (const side of width > 1.2 ? [-1, 1] : [0]) {
-    const pole = new Mesh(new CylinderGeometry(0.035, 0.035, middle + height / 2 + 0.3, 8), metal);
-    pole.position.set(0.06, (middle + height / 2 - 0.3) / 2, side * width * 0.35);
-    group.add(pole);
-  }
-  return group;
-}
-
-/** Posts with two rails between them. The first post is at 0. */
-function fenceModel(posts: Post[], wood: MeshLambertMaterial): InstancedMesh {
-  const random = randomNumbers(Math.round(posts[0]!.east * 10) >>> 0);
-  const mesh = new InstancedMesh(new BoxGeometry(1, 1, 1), wood, posts.length * 3 - 2);
-  const [part, color] = [new Object3D(), new Color()];
-  let count = 0;
-  const put = () => {
-    part.updateMatrix();
-    mesh.setMatrixAt(count, part.matrix);
-    mesh.setColorAt(count++, color.set(0x9c8464).multiplyScalar(0.8 + 0.35 * random()));
-  };
-  const first = posts[0]!;
-  const placeOf = ({ east, north, height }: Post) => new Vector3(east - first.east, height - first.height, first.north - north);
-  posts.forEach((post, i) => {
-    const { east, north } = post;
-    const place = placeOf(post);
-    const next = posts[i + 1];
-    part.position.copy(place).setY(place.y + 0.45);
-    part.rotation.set((random() - 0.5) * 0.08, next ? Math.atan2(next.north - north, next.east - east) : part.rotation.y, (random() - 0.5) * 0.08);
-    part.scale.set(0.13, 1.5, 0.13);
-    put();
-    if (!next) return;
-    const nextPlace = placeOf(next);
-    for (const up of [0.55, 0.98]) {
-      const [from, to] = [place, nextPlace].map((p) => p.clone().setY(p.y + up + (random() - 0.5) * 0.06)) as [Vector3, Vector3];
-      part.position.copy(from).add(to).multiplyScalar(0.5);
-      part.scale.set(0.045, 0.13, from.distanceTo(to) + 0.12);
-      part.lookAt(to);
-      put();
-    }
-  });
-  return mesh;
 }
 
 const COLUMN_M_GLSL = COLUMN_M.toFixed(1);

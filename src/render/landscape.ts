@@ -13,10 +13,11 @@ import { Crowd, makeSpots, type Spots, type View } from "./crowd.ts";
 import { lampLit } from "./lamps.ts";
 import { DETAIL, type Detail } from "./detail.ts";
 import { BASALT, isWater, landColor, landKind } from "./land-color.ts";
-import { bushShape, flowerShape, rockShape, treeShape, tuftShape, twigTexture } from "./plants.ts";
+import { agaveShape, bushShape, flowerShape, rockShape, treeShape, tuftShape, twigTexture } from "./plants.ts";
 import { roadMeshes, roadsideMaterial } from "./road-mesh.ts";
 import { MOUTH_M, roundaboutMeshes } from "./roundabout.ts";
 import { RoadsideModels } from "./roadside.ts";
+import { flowersOf, specialBushOf } from "./region-plants.ts";
 import { StreetLamps } from "./street-lamps.ts";
 import { extend, SPOTS } from "./shading.ts";
 import { tarmacMaterial } from "./tarmac.ts";
@@ -134,7 +135,7 @@ export class Landscape {
   private world: World;
   private climate: Climate;
   private treeKinds: TreeKind[];
-  readonly streetLamps = new StreetLamps();
+  readonly streetLamps: StreetLamps;
   private roadside: RoadsideModels;
   private tarmac: MeshLambertMaterial;
   private painted = roadsideMaterial();
@@ -159,7 +160,8 @@ export class Landscape {
 
   constructor(world: World, grain: Texture, routeName: string, detail: Detail) {
     this.world = world;
-    this.roadside = new RoadsideModels(ROAD_WIDTH_M, routeName, world.region);
+    this.roadside = new RoadsideModels(ROAD_WIDTH_M, routeName, world.region, world.country);
+    this.streetLamps = new StreetLamps(world.region);
     this.tarmac = tarmacMaterial(ROAD_WIDTH_M, world.road.isLoop ? world.road.lengthM : 1e9, grain);
     this.verge = vergeMaterial(grain);
     this.landMaterial = landMaterial(grain, this.time);
@@ -189,11 +191,13 @@ export class Landscape {
         ]);
       }
     }
-    this.crowds.set("bush", [
-      new Crowd(this.group, bushShape(true, 21), bushes, 0, 0),
-      new Crowd(this.group, bushShape(false, 21), bushes, 0, 0),
-      new Crowd(this.group, bushShape(false, 21), unseen, 0, 0, casts),
-    ]);
+    const special = specialBushOf(world.region);
+    const tint = BUSH_TINTS[this.climate];
+    const addBush = (kind: string, shape: (isDetailed: boolean) => BufferGeometry) =>
+      this.crowds.set(kind, [new Crowd(this.group, shape(true), bushes, 0, 0), new Crowd(this.group, shape(false), bushes, 0, 0), new Crowd(this.group, shape(false), unseen, 0, 0, casts)]);
+    addBush("bush", (isDetailed) => bushShape(isDetailed, 21, tint));
+    if (special === "agave") addBush("bush special", agaveShape);
+    else if (special !== undefined) addBush("bush special", (isDetailed) => bushShape(isDetailed, 22, tint, new Color(special)));
     const stone = lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true, flatShading: true }), {},
       { common: "varying vec3 vStone;", begin_vertex: "vStone = mat3(instanceMatrix) * position;" }, {
         common: `varying vec3 vStone;\n${SPOTS}`,
@@ -217,8 +221,8 @@ export class Landscape {
       { common: MEADOW, color_fragment: "diffuseColor.rgb = meadow(diffuseColor.rgb, vPlace);", normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.8;"));
     const petals = lampLit(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { time: this.time, grassM: this.grassM }, small, { normal_fragment_begin: SOFT_LIGHT }));
     this.crowds.set("tuft", [true, false].map((isDetailed) => new Crowd(this.group, tuftShape(isDetailed), blades, 0, 0, { receives: true })));
-    for (const kind of ["daisy", "buttercup", "poppy", "bellflower"] as const) {
-      this.crowds.set(kind, [new Crowd(this.group, flowerShape(kind), petals, 0, 0, { receives: true })]);
+    for (const [kind, flower] of Object.entries(flowersOf(world.region))) {
+      this.crowds.set(kind, [new Crowd(this.group, flowerShape(flower), petals, 0, 0, { receives: true })]);
     }
     this.setDetail(detail);
   }
@@ -232,7 +236,7 @@ export class Landscape {
     const roundM = ROUND_SHADOW_M * treeDetail;
     for (const [kind, crowds] of this.crowds) {
       const reaches = this.treeKinds.some((tree) => kind.startsWith(tree)) ? [[0, near], [near, middle], [middle, FAR_M], [0, roundM], [roundM, castsM]]
-        : kind === "bush" ? [[0, NEAR_M * treeDetail], [NEAR_M * treeDetail, 500], [0, Math.min(NEAR_M, castsM)]]
+        : kind.startsWith("bush") ? [[0, NEAR_M * treeDetail], [NEAR_M * treeDetail, 500], [0, Math.min(NEAR_M, castsM)]]
           : kind.startsWith("rock") ? [[0, 500]] : kind === "tuft" ? [[0, bladesM, grassPart], [bladesM, grassM, grassPart]] : [[0, grassM, grassPart]];
       crowds.forEach((crowd, i) => crowd.setReach(...(reaches[i] as [number, number, number?])));
     }
@@ -397,10 +401,9 @@ export class Landscape {
       const trees = stretch.trees.filter((tree) => tree.kind === kind);
       for (const form of [0, 1]) add(`${kind}${form}`, half(trees, form, 2), varied);
     }
-    add("bush", stretch.bushes, (place, color) => {
-      varied(place, color);
-      color.multiply(BUSH_TINTS[this.climate]);
-    });
+    const isSpecial = (i: number) => i % 3 === 0 && this.crowds.has("bush special");
+    add("bush", stretch.bushes.filter((_, i) => !isSpecial(i)), varied);
+    add("bush special", stretch.bushes.filter((_, i) => isSpecial(i)), varied);
     for (const form of [0, 1, 2]) add(`rock${form}`, half(stretch.rocks, form, 3), world.land.volcano ? blackened : varied);
     for (const kind of ["daisy", "buttercup", "poppy", "bellflower"] as const) add(kind, stretch.flowers.filter((flower) => flower.kind === kind), () => {});
     const tufts: Place[] = [];

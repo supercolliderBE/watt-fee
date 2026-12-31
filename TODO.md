@@ -73,6 +73,9 @@ The others are suggestions. Names of races are often protected, so collections g
 - [ ] Check the road feel on the real Tacx Neo 2T: Koppenberg, starting with "Road feel" low. Does it shake on the cobbles, stop on tarmac, and stop with Release, Pause and a training program?
 - [x] **Climates:** trees and colours that fit the place (SPEC.md, under Milestone 3)
 - [x] **Houses of each region:** 23 ways of building (SPEC.md, under Milestone 3)
+- [x] **Signs, fences, lamps and plants of each region**, and places in the names of roads (SPEC.md, under Milestone 3)
+- [x] **Countdown to a new stage of a training program** (SPEC.md, under Milestone 4)
+- [ ] Owner: ride a program and hear the pops and the slide whistle
 - [ ] Climates, later: eucalyptus trees in Australia, rain and seasons that fit the place
 
 ## 5. Better rides
