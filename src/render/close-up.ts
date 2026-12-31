@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  DoubleSide, Float32BufferAttribute, InstancedMesh, LOD, MeshLambertMaterial, NoColorSpace, Object3D, RepeatWrapping, SRGBColorSpace, Texture, TextureLoader, Vector2,
+  type Color, DoubleSide, Float32BufferAttribute, InstancedMesh, LOD, MeshLambertMaterial, NoColorSpace, Object3D, RepeatWrapping, SRGBColorSpace, Texture, TextureLoader, Vector2,
   BufferGeometry, type IUniform, type Material, type Mesh,
 } from "three";
 import type { Post } from "../world/roadside.ts";
@@ -17,6 +17,9 @@ const FILES = {
   loose: new URL("./close-up/loose.webp", import.meta.url).href,
   stone: new URL("./close-up/stone.webp", import.meta.url).href,
   stoneBends: new URL("./close-up/stone-bends.webp", import.meta.url).href,
+  bark: new URL("./close-up/bark.webp", import.meta.url).href,
+  /** The pictures of twigs in plants.ts: leaves and fir at the left and right, and for `pines` another left half. */
+  pines: new URL("./close-up/pines.webp", import.meta.url).href,
   twigs: new URL("./close-up/twigs.webp", import.meta.url).href,
   grass: new URL("./close-up/grass.webp", import.meta.url).href,
 };
@@ -43,7 +46,7 @@ export async function loadCloseUp(anisotropy: number): Promise<CloseUp> {
       const picture = await loader.loadAsync(address);
       picture.wrapS = picture.wrapT = RepeatWrapping;
       picture.anisotropy = anisotropy;
-      picture.colorSpace = name === "stone" || name === "twigs" || name === "grass" ? SRGBColorSpace : NoColorSpace;
+      picture.colorSpace = name === "stone" || name === "twigs" || name === "pines" || name === "grass" ? SRGBColorSpace : NoColorSpace;
       return [name, picture] as const;
     })),
     new GLTFLoader().loadAsync(STONES),
@@ -72,6 +75,18 @@ vec4 photo(sampler2D picture, vec2 p, float sizeM) {
 export const uniformsOf = ({ pictures }: CloseUp, ...names: (keyof typeof FILES)[]): Record<string, IUniform> =>
   Object.fromEntries(names.map((name) => [`${name}Photo`, { value: pictures[name] }]));
 
+/** For the land where there is no limestone: grass, or loose stones where little is green. */
+export const PHOTO_LAND = /* glsl */ `
+      if (length(vAway) < 160.0 && vWater < 0.3) {
+        float shownHere = (1.0 - smoothstep(50.0, 160.0, length(vAway))) * (1.0 - smoothstep(0.0, 0.3, abs(vWater)));
+        // Not on snow, which is white and blue.
+        shownHere *= 1.0 - smoothstep(0.5, 0.65, diffuseColor.b);
+        float green = smoothstep(0.0, 0.18, (diffuseColor.g - 0.5 * (diffuseColor.r + diffuseColor.b)) / max(diffuseColor.g, 0.01));
+        vec4 seen = mix(photo(loosePhoto, vPlace, 2.1), photo(groundPhoto, vPlace, 2.3), green);
+        diffuseColor.rgb *= mix(vec3(1.0), seen.rgb, shownHere);
+        landRelief += 0.02 * shownHere * seen.a;
+      }`;
+
 /** For boulders. */
 export function boulderMaterial({ pictures }: CloseUp): MeshLambertMaterial {
   const material = new MeshLambertMaterial({ vertexColors: true, map: pictures.stone, normalMap: pictures.stoneBends, normalScale: new Vector2(1.2, 1.2) });
@@ -87,25 +102,25 @@ export function clumpMaterial({ pictures }: CloseUp, uniforms: Record<string, IU
       // Thin blades would vanish where the picture is drawn small.
       vec2 texel = fwidth(vMapUv) * vec2(2048.0, 512.0);
       diffuseColor.a = min(1.0, diffuseColor.a * (1.0 + 0.8 * max(0.0, log2(max(texel.x, texel.y)))));
-      diffuseColor.rgb *= vec3(3.1, 3.05, 2.9);`,
+      diffuseColor.rgb *= vec3(3.4, 3.4, 3.2);`,
   }), "snowHere *= 0.8;"));
 }
 
 /** Pictures of clumps of grass that stand up, in all directions. As large as the usual patch of blades. */
 export function clumpShape(isDetailed: boolean): BufferGeometry {
   const [places, normals, uvs, colors]: [number[], number[], number[], number[]] = [[], [], [], []];
-  const count = isDetailed ? 14 : 6;
+  const count = isDetailed ? 20 : 9;
   for (let i = 0; i < count; i++) {
-    const [around, away] = [i * 2.39996, 1.8 * Math.sqrt(i / count)];
+    const [around, away] = [i * 2.39996, 2.3 * Math.sqrt(i / count)];
     const turn = i * 1.9 + 0.4;
     const [x, z, ex, ez] = [away * Math.cos(around), away * Math.sin(around), Math.cos(turn), Math.sin(turn)];
-    const [wide, high] = [1.0, 1.55 * (0.8 + 0.25 * Math.sin(i * 7))];
+    const [wide, high] = [1.05, 1.4 * (0.8 + 0.25 * Math.sin(i * 7))];
     const leans = 0.25 * Math.sin(i * 5);
     for (const [side, up] of [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]] as const) {
       places.push(x + side * wide * ex - up * leans * ez, up * high - 0.12, z + side * wide * ez + up * leans * ex);
       normals.push(0, 1, 0);
       uvs.push((i % 4) / 4 + (side + 1) / 8, up);
-      const light = 0.7 + 0.5 * up;
+      const light = 0.86 + 0.4 * up;
       colors.push(light, light, light);
     }
   }
@@ -119,12 +134,13 @@ export class StoneWalls {
   private closeUp: CloseUp;
   private material: Material;
 
-  constructor(closeUp: CloseUp) {
+  /** `color` is that of the stones of the region. */
+  constructor(closeUp: CloseUp, color: Color) {
     this.closeUp = closeUp;
     const picture = closeUp.pictures.limestone.clone();
     picture.colorSpace = SRGBColorSpace;
     const material = new MeshLambertMaterial({ map: picture });
-    material.color.setRGB(2.15, 2.15, 2.06);
+    material.color.copy(color).multiplyScalar(5.2); // the picture is that dark
     this.material = lampLit(weathered(material));
   }
 

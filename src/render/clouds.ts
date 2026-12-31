@@ -216,7 +216,7 @@ const makerMaterial = () => new ShaderMaterial({
       // Ice, much higher: thin veils that the wind drew out.
       float iceKm = sqrt(b * b + 2.0 * EARTH * 8.5) - b;
       vec2 ice = to.xz * iceKm + shift.xz;
-      vec2 bent = ice + 2.2 * vec2(spots(ice / 9.0), spots(ice / 9.0 + 20.0));
+      vec2 bent = ice + 1.3 * vec2(spots(ice / 9.0), spots(ice / 9.0 + 20.0));
       vec2 drawn = vec2(bent.x * 0.86 + bent.y * 0.5, bent.y * 0.86 - bent.x * 0.5) / vec2(7.0, 1.3);
       float veil = 0.5 * spots(drawn * 0.7) + 0.28 * spots(drawn * 1.9 + 4.0) + 0.16 * spots(drawn * vec2(3.1, 5.0) + 8.0) + 0.09 * spots(drawn * vec2(6.0, 13.0));
       veil = smoothstep(-0.05, 0.85, veil + 0.35 * spots(ice / 21.0 + 6.0)) * exp(-iceKm / 60.0) * 0.55;

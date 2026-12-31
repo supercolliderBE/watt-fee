@@ -292,8 +292,8 @@ const world = new World(ride.road, route.seed, ground, countryOf(route), route.s
 ride.surfaces = world.surfaces;
 loading.show("Planting the trees", 0.93);
 await letDraw();
-// So far only here, as a trial. "Automatic" starts at "normal", and often goes up when the ride has begun.
-const hasCloseUp = world.land.hasLimestone && (graphics.drawn === "beautiful" || (graphics.choice === "automatic" && graphics.drawn !== "simple"));
+// "Automatic" starts at "normal", and often goes up when the ride has begun.
+const hasCloseUp = graphics.drawn === "beautiful" || (graphics.choice === "automatic" && graphics.drawn !== "simple");
 const closeUp = hasCloseUp ? await loadCloseUp(PHOTO_SHARPNESS) : undefined;
 const view = new RideView(scene, ride, world, route.name, sprintPower(profile.riderKg, store.loadFtp()), profile.look ?? "neutral", timeOfDay, weather, Math.floor(Math.random() * 1000), graphics.drawn, closeUp);
 const updateScreen = showRideScreen(scene, ride, place, profile.name);

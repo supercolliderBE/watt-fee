@@ -186,8 +186,10 @@ class Shape {
       const angle = start + ((i + (random() - 0.5) * 0.7) / count) * 2 * Math.PI;
       const out = at(Math.cos(angle), 0, Math.sin(angle));
       const long = radius * (0.72 + 0.46 * random());
-      const wide = at(-out.z, (random() - 0.5) * 0.9, out.x).normalize().multiplyScalar(Math.max(long * 0.46, (radius * 2.9) / count));
-      const [foot, tip] = [at(0, topY, 0), out.clone().multiplyScalar(long).setY(tipY + (random() - 0.5) * 0.03)];
+      const wide = at(-out.z, (random() - 0.5) * 0.9, out.x).normalize().multiplyScalar(Math.max(long * 0.46, (radius * 2.3) / count));
+      // Each comes out of the trunk at its own height, or one would see floors.
+      const higher = (random() - 0.5) * 0.045;
+      const [foot, tip] = [at(0, topY + higher, 0), out.clone().multiplyScalar(long).setY(tipY + higher + (random() - 0.5) * 0.03)];
       const color = light.clone().multiplyScalar(0.78 + 0.42 * random());
       const half = foot.clone().lerp(tip, 0.6);
       half.y -= 0.16 * long;
@@ -274,16 +276,16 @@ export function treeShape(kind: TreeKind, detail: 0 | 1 | 2, seed: number, isRou
     const [dark, light] = [new Color(0x1a3822), new Color(0x6a9a55)];
     shape.trunk(at(0, 0.9, 0), 0.018, 0.004, new Color(0x5a4232));
     const wide = 0.185 + 0.045 * outline();
-    const layers = [4, 11, 19][detail]!;
+    const layers = [4, 17, 34][detail]!;
     for (let i = 0; i < layers; i++) {
       const up = i / layers;
-      const bottom = 0.085 + 0.87 * up + (detail > 0 ? (random() - 0.5) * 0.022 : 0);
-      const radius = wide * (1 - up) ** 0.8 * (detail > 0 ? 0.86 + 0.3 * random() : 1) + 0.012;
+      const bottom = 0.085 + 0.87 * up + (detail > 0 ? (random() - 0.5) * 0.03 : 0);
+      const radius = wide * (1 - up) ** 0.8 * (detail > 0 ? 0.78 + 0.4 * random() : 1) + 0.012;
       if (detail === 0) shape.skirt(Math.min(1, bottom + 0.3 - 0.12 * up), bottom, radius, 4, dark, light, random);
       else {
-        shape.skirt(Math.min(0.97, bottom + 0.12), bottom + 0.025, radius * 0.45, 4, dark, dark, random); // so that one cannot look through it
+        shape.skirt(Math.min(0.97, bottom + 0.12), bottom + 0.025, radius * 0.38, 3, dark, dark, random); // so that one cannot look through it
         // Low branches hang, and high ones reach up.
-        shape.branches(Math.min(1, bottom + 0.055 - 0.02 * up), bottom + 0.03 * up, radius, detail === 2 ? 9 : 7, dark, light, random, detail === 2);
+        shape.branches(Math.min(1, bottom + 0.055 - 0.02 * up), bottom + 0.03 * up, radius, 5, dark, light, random, detail === 2);
       }
     }
   } else if (kind === "pine") {

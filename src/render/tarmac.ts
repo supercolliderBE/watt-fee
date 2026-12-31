@@ -13,12 +13,12 @@ import { weathered } from "./weathered.ts";
  * of it is gravel, and cobbles, and metres along the road again, counted from close by because small stones need exact numbers.
  * `roofed` is 1 in a tunnel, where it stays dry.
  */
-export function tarmacMaterial(widthM: number, lengthM: number, grain: Texture, isInSnow = false, closeUp?: CloseUp): MeshLambertMaterial {
+export function tarmacMaterial(widthM: number, lengthM: number, grain: Texture, isInSnow = false, closeUp?: CloseUp, hasChips = false): MeshLambertMaterial {
   return shiny(lampLit(weathered(extend(new MeshLambertMaterial({ side: DoubleSide }), { grain: { value: grain }, ...(closeUp && uniformsOf(closeUp, "road")) }, {
     common: "attribute vec2 road;\nattribute vec3 surface;\nattribute float roofed;\nvarying vec2 vRoad;\nvarying vec3 vSurface;\nvarying float vRoofed;",
     begin_vertex: "vRoad = road;\nvSurface = surface;\nvRoofed = roofed;",
   }, {
-    common: isInSnow ? SURFACE.replace(GRASS_ON_GRAVEL, "vec3(1.5, 1.57, 1.65)") : closeUp ? PHOTOGRAPHED : SURFACE,
+    common: isInSnow ? SURFACE.replace(GRASS_ON_GRAVEL, "vec3(1.5, 1.57, 1.65)") : closeUp ? (hasChips ? CHIPS : SMOOTH) : SURFACE,
     emissivemap_fragment: WET,
     normal_fragment_maps: bend("roadRelief"),
     map_fragment: `diffuseColor.rgb = surfaceOf(vRoad, vSurface, ${(widthM / 2).toFixed(2)}, ${lengthM.toFixed(1)});`,
@@ -181,8 +181,10 @@ vec3 surfaceOf(vec2 p, vec3 kind, float halfWidth, float lengthM) {
 }
 `;
 
-/** The same road, with stones from a photograph: a country road, sealed with chips of pale stone. */
-const PHOTOGRAPHED = SURFACE
+/** The same road, with stones from a photograph. `seen` is how clear they are, and `tone` how light the road is. */
+const photographed = (tone: number, seen: number) => SURFACE
   .replace("vec3 tarmac(vec2 p", () => `uniform sampler2D roadPhoto;\n${PHOTO}\nvec3 tarmac(vec2 p`)
-  .replace("float tone = 0.325", "vec4 chips = photo(roadPhoto, p, 1.15);\n  float tone = 0.385")
-  .replace("tone += rough * (0.34 * stones + 0.16 * larger);", "tone += rough * (0.1 * larger + 0.13 * (min(chips.g, 1.9) - 1.0));\n  roadRelief = 0.004 * chips.a * (1.0 - smoothstep(0.004, 0.02, max(pixel.x, pixel.y)));");
+  .replace("float tone = 0.325", `vec4 chips = photo(roadPhoto, p, 1.15);\n  float tone = ${tone}`)
+  .replace("tone += rough * (0.34 * stones + 0.16 * larger);", `tone += rough * (0.1 * larger + ${seen} * (min(chips.g, 1.9) - 1.0));\n  roadRelief = 0.004 * chips.a * (1.0 - smoothstep(0.004, 0.02, max(pixel.x, pixel.y)));`);
+/** A country road in Ireland is sealed with chips of pale stone. */
+const [SMOOTH, CHIPS] = [photographed(0.335, 0.085), photographed(0.385, 0.13)];

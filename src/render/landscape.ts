@@ -15,7 +15,7 @@ import { DETAIL, type Detail } from "./detail.ts";
 import { animalShape } from "./animals.ts";
 import { BASALT, landColor, landKind } from "./land-color.ts";
 import { agaveShape, bushShape, flowerShape, rockShape, treeShape, tuftShape, twigTexture } from "./plants.ts";
-import { boulderMaterial, clumpMaterial, clumpShape, limestoneLand, PHOTO, ROCK_FORMS, uniformsOf, type CloseUp } from "./close-up.ts";
+import { boulderMaterial, clumpMaterial, clumpShape, limestoneLand, PHOTO, PHOTO_LAND, ROCK_FORMS, uniformsOf, type CloseUp } from "./close-up.ts";
 import { roadMeshes, roadsideMaterial } from "./road-mesh.ts";
 import { MOUTH_M, roundaboutMeshes } from "./roundabout.ts";
 import { RoadsideModels } from "./roadside.ts";
@@ -126,6 +126,17 @@ const TREE = {
   },
 };
 
+const FURROWS = "furrows = close * (spots(vec2(around * 13.0, vTree.y * 2.2)) + 0.5 * spots(vec2(around * 31.0, vTree.y * 5.0)));";
+/** The same, with the bark of a photograph. The white bark of a birch keeps its own stripes. */
+const PHOTO_TREE = {
+  ...TREE.fragment,
+  common: `uniform sampler2D barkPhoto;\n${TREE.fragment.common}`,
+  color_fragment: TREE.fragment.color_fragment.replace(FURROWS, `
+          vec4 seen = texture2D(barkPhoto, vec2(around * 0.8, vTree.y * 0.55));
+          diffuseColor.rgb *= mix(vec3(1.0), pow(seen.rgb * 2.0, vec3(1.8)), close);
+          furrows = close * (4.0 * seen.a - 3.0);`),
+};
+
 /** One stretch of the road with everything beside it, ready to be drawn. */
 interface Piece {
   group: Group;
@@ -169,8 +180,8 @@ export class Landscape {
     this.roadside = new RoadsideModels(ROAD_WIDTH_M, routeName, world.region, world.country, closeUp);
     this.streetLamps = new StreetLamps(world.region);
     const isInSnow = world.land.ground?.climate === "antarctic";
-    this.tarmac = tarmacMaterial(ROAD_WIDTH_M, world.road.isLoop ? world.road.lengthM : 1e9, grain, isInSnow, closeUp);
-    this.verge = vergeMaterial(grain, isInSnow, closeUp);
+    this.tarmac = tarmacMaterial(ROAD_WIDTH_M, world.road.isLoop ? world.road.lengthM : 1e9, grain, isInSnow, closeUp, world.land.hasLimestone);
+    this.verge = vergeMaterial(grain, isInSnow, closeUp, world.land.hasLimestone);
     this.landMaterial = landMaterial(grain, this.time, world.land.hasLimestone, closeUp);
     this.wayMaterial = onLand(wayMaterial(grain));
     this.riverMaterial = onLand(landMaterial(grain, this.time, world.land.hasLimestone));
@@ -178,8 +189,12 @@ export class Landscape {
     // Shadows come from the simplest form of a tree. Leaves get no shadows themselves: that would be slow, and
     // too dark. Their light depends on where in the crown they are.
     const unseen = new MeshLambertMaterial({ colorWrite: false, depthWrite: false });
-    const leaves = weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, map: closeUp?.pictures.twigs ?? twigTexture(), alphaTest: 0.4, alphaToCoverage: true }), { time: this.time }, TREE.vertex, { ...TREE.fragment, normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.85;");
-    const bushes = weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, map: leaves.map, alphaTest: 0.4, alphaToCoverage: true }), {}, {}, { normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.85;");
+    const drawn = twigTexture();
+    const twigs = closeUp?.pictures.twigs ?? drawn;
+    const leavesOf = (map: Texture) => weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, map, alphaTest: 0.4, alphaToCoverage: true }), { time: this.time, ...(closeUp && uniformsOf(closeUp, "bark")) }, TREE.vertex, { ...(closeUp ? PHOTO_TREE : TREE.fragment), normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.85;");
+    const [leaves, pines, palms] = [twigs, closeUp?.pictures.pines ?? drawn, drawn].map(leavesOf) as [MeshLambertMaterial, MeshLambertMaterial, MeshLambertMaterial];
+    const ofKind: Partial<Record<TreeKind, MeshLambertMaterial>> = { pine: pines, umbrella: pines, cypress: pines, palm: palms, cactus: palms };
+    const bushes = weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, map: twigs, alphaTest: 0.4, alphaToCoverage: true }), {}, {}, { normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.85;");
     // Further away there are no twigs, only solid shapes: a graphics card does much less for what is hidden behind them.
     const solid = weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), {}, {}, { normal_fragment_begin: SOFT_LIGHT, lights_fragment_begin: throughLeaves("true") }), "snowHere *= 0.85;");
     // How far away each is drawn, is up to setDetail().
@@ -190,8 +205,8 @@ export class Landscape {
       // Two forms of each kind, so that neighbours differ.
       for (const form of [0, 1]) {
         this.crowds.set(`${kind}${form}`, [
-          new Crowd(this.group, treeShape(kind, 2, 11 + form), leaves, 0, 0, { varies: true }),
-          new Crowd(this.group, treeShape(kind, 1, 11 + form), leaves, 0, 0, { varies: true }),
+          new Crowd(this.group, treeShape(kind, 2, 11 + form), ofKind[kind] ?? leaves, 0, 0, { varies: true }),
+          new Crowd(this.group, treeShape(kind, 1, 11 + form), ofKind[kind] ?? leaves, 0, 0, { varies: true }),
           new Crowd(this.group, treeShape(kind, 0, 11 + form), solid, 0, 0, { shrinks: true, varies: true }),
           new Crowd(this.group, treeShape(kind, 0, 11 + form, true), unseen, 0, 0, { ...casts, varies: true }),
           new Crowd(this.group, treeShape(kind, 0, 11 + form), unseen, 0, 0, { ...casts, varies: true }),
@@ -586,11 +601,11 @@ function cutOut({ corners: hole, topM }: Hole, corner: Flat, positions: number[]
  * is water, with small waves, which mirrors the sky.
  */
 export function landMaterial(grain: Texture, time: IUniform<number>, hasLimestone = false, closeUp?: CloseUp): MeshLambertMaterial {
-  return shiny(lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true }), { grain: { value: grain }, time, ...(closeUp && uniformsOf(closeUp, "ground", "limestone")) }, {
+  return shiny(lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true }), { grain: { value: grain }, time, ...(closeUp && uniformsOf(closeUp, "ground", "limestone", "loose")) }, {
     common: "attribute float water;\nvarying float vWater;\nvarying vec3 vAway;\nvarying vec2 vPlace;",
     begin_vertex: "vPlace = vec2(position.x + modelMatrix[3].x, -position.z - modelMatrix[3].z);\nvWater = water;\nvAway = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition;",
   }, {
-    common: `uniform sampler2D grain;\nuniform float time;\nvarying float vWater;\nvarying vec3 vAway;\n${MEADOW}${LAVA}${closeUp ? `uniform sampler2D groundPhoto, limestonePhoto;\n${PHOTO}` : ""}`,
+    common: `uniform sampler2D grain;\nuniform float time;\nvarying float vWater;\nvarying vec3 vAway;\n${MEADOW}${LAVA}${closeUp ? `uniform sampler2D groundPhoto, limestonePhoto, loosePhoto;\n${PHOTO}` : ""}`,
     color_fragment: `
       diffuseColor.rgb *= 1.0 + 0.1 * spots(vPlace / 170.0) + 0.1 * spots(vPlace / 610.0 + 20.0);
       vec3 plain = diffuseColor.rgb;
@@ -620,7 +635,7 @@ export function landMaterial(grain: Texture, time: IUniform<number>, hasLimeston
         diffuseColor.rgb *= 1.0 + 0.32 * smoothstep(0.2, 0.42, steep) * layers * (1.0 - smoothstep(700.0, 2500.0, awayM));
       }
       vec3 lava = vec3(0.0);
-      ${hasLimestone ? `${limestoneLand(closeUp !== undefined)}\nfloat heat = 0.0;` : "float heat = -vWater;"}
+      ${hasLimestone ? `${limestoneLand(closeUp !== undefined)}\nfloat heat = 0.0;` : `${closeUp ? PHOTO_LAND : ""}\nfloat heat = -vWater;`}
       if (heat > 0.01) {
         float crust;
         lava = lavaAt(vPlace, heat, time, length(vAway), crust);

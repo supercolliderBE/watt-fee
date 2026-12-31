@@ -195,7 +195,7 @@ def stones():
     save("stone-bends", pixels("rock_moss_set_01/textures/rock_moss_set_01_nor_gl_1k.jpg"), 78)
 
 
-def leafy(scan):
+def leafy(scan, part="", alpha="alpha.png"):
     """The material of a scanned plant, as bright as in the photograph, whatever the light."""
     material = bpy.data.materials.new(scan)
     material.use_nodes = True
@@ -207,8 +207,11 @@ def leafy(scan):
         node.image.colorspace_settings.name = space
         return node
     shown, clear, mix = nodes.new("ShaderNodeBsdfDiffuse"), nodes.new("ShaderNodeBsdfTransparent"), nodes.new("ShaderNodeMixShader")
-    links.new(picture(f"textures/{scan}_diff_1k.jpg", "sRGB").outputs[0], shown.inputs[0])
-    links.new(picture("alpha.png", "Non-Color").outputs[0], mix.inputs[0])
+    links.new(picture(f"textures/{scan}{part}_diff_1k.jpg", "sRGB").outputs[0], shown.inputs[0])
+    if alpha:
+        links.new(picture(alpha, "Non-Color").outputs[0], mix.inputs[0])
+    else:
+        mix.inputs[0].default_value = 1
     links.new(clear.outputs[0], mix.inputs[1])
     links.new(shown.outputs[0], mix.inputs[2])
     links.new(mix.outputs[0], nodes.new("ShaderNodeOutputMaterial").inputs[0])
@@ -266,8 +269,9 @@ def scattered(material, parts):
         thing = bpy.data.objects.new("part", mesh)
         thing.matrix_world = where
         bpy.context.collection.objects.link(thing)
-        mesh.materials.clear()
-        mesh.materials.append(material)
+        if material:
+            mesh.materials.clear()
+            mesh.materials.append(material)
 
 
 # Where the leaves are in the picture of the shrub: left, right, foot and tip, all from its left bottom corner.
@@ -296,9 +300,9 @@ def twig():
                 for loop, (_, uv) in zip(face.loops, four):
                     loop[on].uv = uv
 
-    for i in range(13):
+    for i in range(21):
         around = i * 2.39996 + random.uniform(-0.2, 0.2)
-        reach = random.uniform(0.24, 0.42)
+        reach = random.uniform(0.16, 0.43)
         for k in range(10):
             part = (k + 1) / 10
             side = 1 if k % 2 else -1
@@ -309,14 +313,59 @@ def twig():
     shape.to_mesh(mesh)
     shape.free()
     scattered(leaf_material, [(mesh, Matrix())])
-    seen = without_edges(photograph("twig", 512, 512, (0, 0, 3), (0, 0, 0), 1.0))
-    # Only a little of its own colour: that of the tree is multiplied with it.
-    grey = seen[..., :3].mean(axis=2, keepdims=True)
-    seen[..., :3] = (grey + 0.25 * (seen[..., :3] - grey)) * 0.78 / (grey * seen[..., 3:]).sum() * seen[..., 3:].sum()
-    both = np.concatenate([seen, seen], axis=1)
+    return photograph("twig", 512, 512, (0, 0, 3), (0, 0, 0), 1.0)
+
+
+def young(scan, twigs, wood):
+    """Young conifers, each lying along x with its foot at 0: seen from above, they look like a branch."""
+    trees = scanned(scan)
+    clear = f"{twigs}_alpha.png"
+    looks = {"twig": leafy(scan, "_" + twigs, clear), "wood": leafy(scan, "_" + wood, None)}
+    for tree in trees:
+        bpy.context.collection.objects.unlink(tree)
+        for slot in range(len(tree.data.materials)):
+            tree.data.materials[slot] = looks["twig" if "twig" in tree.data.materials[slot].name else "wood"]
+        tree.data.transform(Matrix.Rotation(math.pi / 2, 4, "Y"))
+    return [tree.data for tree in trees]
+
+
+def fir_branch():
+    """The right half: a branch from its foot at the left to its tip, with side branches."""
+    fresh()
+    trees = young("fir_sapling", "twigs", "branches")
+    parts = [(trees[0], Matrix.Diagonal((0.86, 1.15, 1, 1)))]
+    for i in range(8):
+        along, side = 0.05 + 0.075 * i, 1 if i % 2 else -1
+        lies = Matrix.Rotation(side * random.uniform(0.55, 0.8), 4, "Z") @ Matrix.Rotation(random.uniform(0, 6), 4, "X") @ Matrix.Scale(random.uniform(0.6, 0.72) * (1 - 0.06 * i), 4)
+        parts.append((trees[1 + i % 2], Matrix.Translation((along, 0, -0.03 * i)) @ lies))
+    scattered(None, parts)
+    return photograph("fir", 512, 512, (0.5, 0, 3), (0, 0, 0), 1.0)
+
+
+def pine_tuft():
+    """The end of a pine branch, seen from above: tufts in all directions."""
+    fresh()
+    trees = young("pine_sapling_small", "twig", "bark")
+    parts = []
+    for i in range(9):
+        lies = Matrix.Rotation(i * 2.39996, 4, "Z") @ Matrix.Rotation(-random.uniform(0.1, 0.9), 4, "Y") @ Matrix.Rotation(random.uniform(0, 6), 4, "X") @ Matrix.Scale(random.uniform(0.42, 0.55), 4)
+        parts.append((trees[i % 3], lies))
+    scattered(None, parts)
+    return photograph("pine", 512, 512, (0, 0, 3), (0, 0, 0), 1.0)
+
+
+def twigs(name, left, right):
+    halves = []
+    for seen in (left, right):
+        print(name, "covers", seen[..., 3].mean())
+        seen = without_edges(seen)
+        # Only a little of its own colour: that of the tree is multiplied with it.
+        grey = seen[..., :3].mean(axis=2, keepdims=True)
+        seen[..., :3] = (grey + 0.25 * (seen[..., :3] - grey)) * 0.76 / (grey * seen[..., 3:]).sum() * seen[..., 3:].sum()
+        halves.append(seen)
+    both = np.concatenate(halves, axis=1)
     both[:24, :24] = 1  # for trunks and other solid parts
-    save("twigs", both, 82)
-    print("twig covers", seen[..., 3].mean())
+    save(name, both, 82)
 
 
 def grass():
@@ -346,8 +395,10 @@ def grass():
     save("grass", seen, 80)
 
 
-for name, scan, color, even in (("ground", "leafy_grass", 0.25, 1), ("limestone", "rock_wall_02", 0.3, 0.7), ("road", "worn_asphalt", 0.2, 1), ("loose", "rocky_trail", 0.5, 1)):
+for name, scan, color, even in (("ground", "leafy_grass", 0.25, 1), ("limestone", "rock_wall_02", 0.3, 0.7), ("road", "worn_asphalt", 0.2, 1), ("loose", "rocky_trail", 0.5, 1), ("bark", "bark_brown_02", 0.3, 1)):
     surface(name, scan, color, even)
 stones()
-twig()
+fir = fir_branch()
+twigs("twigs", twig(), fir)
+twigs("pines", pine_tuft(), fir)
 grass()

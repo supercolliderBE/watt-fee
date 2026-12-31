@@ -73,6 +73,7 @@ The game needs the browser to pass on Bluetooth. Chrome, Edge and Opera do; Fire
 The others are suggestions. Names of races are often protected, so collections get names of their own.
 
 - [ ] Search in the routes menu, once there are many more
+- [ ] **Photographed grass, trees and road in all countries** (same branch as below): the owner's look; a try on an old computer
 - [ ] **Realistic clouds** (same branch as below): the owner's look, by day, at sunset and at night
 - [ ] **Trial of a realistic look in the Burren** (branch `realism-trial`, not online): does the owner want this for other countries? If so: keep the photographs (about 4 MB) out of what every visitor saves for offline riding
 - [ ] **Feeling that you are there** (SPEC.md, under Milestone 3): [x] 1, real names on signs, [ ] 2, lines and posts of the road, and riding on the left, [ ] 3, land that belongs to the place, [ ] 4, things and sounds that are only there

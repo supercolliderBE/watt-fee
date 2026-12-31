@@ -33,10 +33,11 @@ export class RoadsideModels {
   private fence: ReturnType<typeof fenceStyleOf>;
 
   constructor(roadWidthM: number, routeName: string, region: Region, country: string | undefined, closeUp?: CloseUp) {
-    this.stoneWalls = closeUp && new StoneWalls(closeUp);
+
     this.style = styleOf(region);
     this.signs = signStyleOf(country);
     this.fence = fenceStyleOf(region);
+    if (closeUp && this.fence.kind === "wall" && !this.fence.isWhite) this.stoneWalls = new StoneWalls(closeUp, new Color(this.fence.color));
     this.roadWidthM = roadWidthM;
     this.routeName = routeName;
   }
