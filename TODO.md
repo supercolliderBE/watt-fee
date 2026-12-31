@@ -20,7 +20,7 @@ What is left, in the order that seems best. Details and decisions are in [SPEC.m
 - [ ] Better graphics, step 3 (surfaces that react to light): built, look at it in the rain and at sunset, and watch for flicker
 - [ ] Better graphics, step 4 (trees only): built, look at them while riding: the wind, and trees that change as you come closer
 - [ ] Freezes during a ride: the big ones are gone in measurements, check it in a real ride, also in the apps after their next version
-- [ ] Better graphics, step 5: houses and rider
+- [ ] Better graphics, step 5 (houses and rider): built, look at some villages, and at the rider while riding
 - [ ] Save for offline: save a route online, turn off Wi-Fi, and ride it. Also in Safari and Firefox
 
 ## 2. More browsers

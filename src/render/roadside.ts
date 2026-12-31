@@ -389,9 +389,9 @@ export class Faces {
 
   /**
    * A flat surface, with its corners against the clock as seen from outside. The first two are its bottom edge.
-   * With `columns`, it is counted in columns of windows across, instead of metres.
+   * With `columns`, it is counted in columns of windows across, instead of metres. `topColor` is for the other corners.
    */
-  face(corners: Vector3[], color: Color, made = PLAIN, columns?: { count: number; first: number }): void {
+  face(corners: Vector3[], color: Color, made = PLAIN, columns?: { count: number; first: number }, topColor = color): void {
     const [a, b] = corners as [Vector3, Vector3];
     const across = b.clone().sub(a).normalize();
     const [scale, first] = columns ? [columns.count / b.distanceTo(a), columns.first] : [1, 20];
@@ -400,7 +400,7 @@ export class Faces {
       for (const corner of [a, corners[i - 1]!, corners[i]!]) {
         const from = corner.clone().sub(a);
         this.positions.push(corner.x + this.origin.x, corner.y + this.origin.y, corner.z + this.origin.z);
-        this.colors.push(...color.toArray());
+        this.colors.push(...(corners.indexOf(corner) > 1 ? topColor : color).toArray());
         this.surfaces.push(from.dot(across) * scale + first, from.dot(up) + a.y, made);
       }
     }
