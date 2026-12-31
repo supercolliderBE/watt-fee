@@ -30,6 +30,14 @@ export class Precipitation {
     }
   }
 
+  /** Until the returned function is called, both are drawn, also in dry weather. */
+  showAnyway(): () => void {
+    const things = [this.lines, this.flakes];
+    const were = things.map(({ visible }) => visible);
+    for (const thing of things) thing.visible = true;
+    return () => things.forEach((thing, i) => (thing.visible = were[i]!));
+  }
+
   /** `amount` and `snowPart` go from 0 to 1. */
   update(camera: PerspectiveCamera, amount: number, snowPart: number, color: Color, pixelsHigh: number, elapsedS: number): void {
     if (elapsedS > 0) {

@@ -113,6 +113,15 @@ export class Crowd {
     }
   }
 
+  /** Until the returned function is called, this is drawn even if nothing is in sight. It is too small to see. */
+  showAnyway(): () => void {
+    const { mesh } = this;
+    const { count, visible } = mesh;
+    mesh.count = Math.max(1, count);
+    mesh.visible = true;
+    return () => void Object.assign(mesh, { count, visible });
+  }
+
   private grow(count: number): void {
     const old = this.mesh;
     this.group.remove(old);

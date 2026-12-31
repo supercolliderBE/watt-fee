@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshLambertMaterial, Points,
+  BoxGeometry, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshLambertMaterial, Points,
   type Camera, type IUniform, type Object3D, type Texture, type Vector3,
 } from "three";
 import { GRASS_FIELDS, ROAD_WIDTH_M, type Place, type World } from "../world/generate.ts";
 import { CELL_M, TILE_CELLS, TILE_M, TILE_ROW, type Land, type LandTile } from "../world/land.ts";
+import { treatsOf } from "../world/roadside.ts";
 import { surfaceAt } from "../core/route/surface.ts";
 import { positivePart, without, type Flat } from "../world/shapes.ts";
 import { Crowd, makeSpots, type Spots, type View } from "./crowd.ts";
@@ -248,6 +249,30 @@ export class Landscape {
       const spots = pieces.flatMap((piece) => piece.spots.get(kind) ?? []);
       for (const crowd of this.crowds.get(kind)!) crowd.choose(spots, view, originX, originZ);
     } while (this.toChoose.length > 0 && performance.now() < until);
+  }
+
+  /** Shows one of everything that can come during a ride, until the returned function is called. */
+  showSamples(): () => void {
+    const samples = new Group();
+    const place: Place = { east: 0, north: 0, height: 0, sizeM: 1, turn: 0 };
+    this.roadside.addTo(samples, {
+      arches: [{ ...place, text: "START" }], signs: [{ ...place, sign: { kind: "distance", km: 1 } }, { ...place, sign: { kind: "bend", isLeft: true } }],
+      fences: [[place, { ...place, east: 3 }]], houses: [{ ...place, kind: "house", lowestM: 0 }], buildings: [], lamps: [],
+      treats: treatsOf(this.world.country).map((kind) => ({ ...place, kind })),
+    }, 0);
+    this.streetLamps.addTo(samples, [place]);
+    for (const material of [this.wayMaterial, this.riverMaterial, this.painted]) {
+      const mesh = new Mesh(new BoxGeometry(), material);
+      mesh.receiveShadow = true;
+      samples.add(mesh);
+    }
+    samples.traverse((part) => (part.frustumCulled = false));
+    this.group.add(samples);
+    const hide = [...this.crowds.values()].flat().map((crowd) => crowd.showAnyway());
+    return () => {
+      this.group.remove(samples);
+      for (const each of hide) each();
+    };
   }
 
   /** Where the light of the street lamps comes from. */

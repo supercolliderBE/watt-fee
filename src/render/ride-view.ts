@@ -83,6 +83,8 @@ export class RideView {
   private party = new Party();
   private blur = new SpeedBlur();
   private lens: Lens | undefined;
+  /** Whether the graphics card knows everything that can come during a ride. */
+  private isWarm = false;
   /** From 0 to 1. It follows the speed slowly, so that the view never jumps. */
   private rush = 0;
 
@@ -142,6 +144,7 @@ export class RideView {
   }
 
   private setLens(): void {
+    this.isWarm = false; // what is drawn with a lens, is another kind of picture
     this.lens?.dispose();
     this.lens = this.detail.contactSamples > 0 ? new Lens(this.detail.contactSamples) : undefined;
   }
@@ -273,11 +276,26 @@ export class RideView {
     this.snowPart = Math.min(1, Math.max(0, (here.height - this.snowFromM + 90) / 180));
     const seen = daylight.haze.clone().lerp(daylight.above, 0.5).multiplyScalar(1.15);
     this.precipitation.update(this.camera, weather.falling * this.outside, this.snowPart, seen, this.renderer.domElement.height, passedS);
+    const picture = () => this.drawPicture(daylight, (-sun.towards * Math.PI) / 180, elapsedS);
+    if (!this.isWarm) {
+      // A graphics card needs a moment for each kind of surface that is new to it. Now nobody sees that: the real picture goes over it.
+      this.isWarm = true;
+      const hideSamples = this.landscape.showSamples();
+      const hideFalling = this.precipitation.showAnyway();
+      picture();
+      hideSamples();
+      hideFalling();
+    }
+    picture();
+    if (this.detail.hasBlur) this.blur.draw(this.renderer, this.rush);
+  }
+
+  private drawPicture(daylight: Daylight, sunTurn: number, elapsedS: number): void {
     this.drawShadows();
     this.lens?.open(this.renderer);
     this.renderer.clear();
     useLayer(this.renderer, "sky");
-    this.sky.draw(this.renderer, this.camera, daylight, (-sun.towards * Math.PI) / 180, elapsedS);
+    this.sky.draw(this.renderer, this.camera, daylight, sunTurn, elapsedS);
     useLayer(this.renderer, "farLand");
     this.farLand?.draw(this.renderer, this.camera, VIEW_M, daylight.from);
     this.lens?.focus();
@@ -285,7 +303,6 @@ export class RideView {
     this.renderer.render(this.scene, this.camera);
     useLayer(this.renderer, "all");
     this.lens?.show(this.renderer, this.camera);
-    if (this.detail.hasBlur) this.blur.draw(this.renderer, this.rush);
   }
 
   /**
