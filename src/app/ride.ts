@@ -50,6 +50,7 @@ import { DEVICES, showRideControls, type DeviceKind } from "../ui/ride-controls.
 import { showPrize } from "../ui/prize-card.ts";
 import { showRouteMenu } from "../ui/route-menu.ts";
 import { rideFileName, showRideList } from "../ui/ride-list.ts";
+import { letDraw, showLoading } from "../ui/loading-screen.ts";
 import { addPart, showRideScreen } from "../ui/ride-screen.ts";
 import { showFolder } from "../ui/folder-menu.ts";
 import { fileNameOf, saveFile } from "../ui/save-file.ts";
@@ -127,20 +128,20 @@ const countryOf = ({ location }: Route) => location && countryAt(location.latitu
 
 const ride = new Ride(route, [{ id: "me", massKg: profile.riderKg + profile.bikeKg }]);
 const rider = ride.riders[0]!;
+const place = { name: route.name, country: countryOf(route), flag: route.location && flagAt(route.location.latitude, route.location.longitude) };
+const loading = showLoading(document.body, ride.road, place);
+const LAND = 0.85; // so much of the loading is getting the real land
 let ground: Ground | undefined;
 if (location.protocol === "watt-fee:") useMapsFrom("maps/"); // the desktop app brings the maps of all routes in the game
 if (route.location) {
-  const loading = document.createElement("p");
-  loading.className = "loading";
-  loading.textContent = "Loading the real land…";
-  document.body.append(loading);
   try {
     const { location } = route;
     const { drawn } = ride.road;
     const parts = [0, 0, 0];
     const show = (which: number) => (part: number) => {
       parts[which] = part;
-      loading.textContent = `Loading the real land… ${Math.round((parts.reduce((a, b) => a + b) / parts.length) * 100)} %`;
+      const what = ["hills", "woods and water", "villages and side roads"][parts.findIndex((one) => one < 1)];
+      loading.show(`Loading the real ${what ?? "land"}`, (LAND * parts.reduce((a, b) => a + b)) / parts.length);
     };
     // Without the map of woods and water there are still real hills.
     const covers = CoverTiles.around(location, drawn, show(1)).catch((error: unknown) => {
@@ -155,8 +156,9 @@ if (route.location) {
   } catch (error) {
     log.add(`The real land could not be loaded: ${error}`);
   }
-  loading.remove();
 }
+loading.show("Building the road and the houses", LAND);
+await letDraw();
 const world = new World(ride.road, route.seed, ground, countryOf(route), route.segments[0]!.surfaces);
 ride.surfaces = world.surfaces;
 const timeOfDay = store.loadTimeOfDay() ?? "changes";
@@ -165,8 +167,10 @@ const graphics = loadGraphics(localStorage);
 /** Finds the best level for this computer, unless the rider chose one. */
 let guide = graphics === "automatic" ? new GraphicsGuide(loadFoundGraphics(localStorage)) : undefined;
 let drawnGraphics: Graphics = graphics === "automatic" ? guide!.level : graphics;
+loading.show("Planting the trees", 0.93);
+await letDraw();
 const view = new RideView(document.body, ride, world, route.name, sprintPower(profile.riderKg, store.loadFtp()), profile.look ?? "neutral", timeOfDay, weather, Math.floor(Math.random() * 1000), drawnGraphics);
-const updateScreen = showRideScreen(document.body, ride, { name: route.name, country: countryOf(route), flag: route.location && flagAt(route.location.latitude, route.location.longitude) }, profile.name);
+const updateScreen = showRideScreen(document.body, ride, place, profile.name);
 const power = new LatestValue();
 const shownPower = new RecentAverage();
 const heartRate = new LatestValue();
@@ -650,6 +654,7 @@ let previous = performance.now();
 let loggedAt = -Infinity;
 let hasStarted = false;
 let wasFinished = false;
+let isFirst = true;
 if (guide) controls.setFoundGraphics(guide.level);
 /** Goes down as soon as the picture is not smooth. While somebody rides, only the sharpness changes, and the rest waits for a pause. */
 const adjustGraphics = (pictureMs: number) => {
@@ -735,6 +740,8 @@ const frame = (now: number) => {
     log.add(`Ride: ${rider.riddenM.toFixed(0)} m, ${(rider.speedMps * 3.6).toFixed(1)} km/h, road ${gradientPercent.toFixed(1)} %, trainer ${targetW === undefined ? `${hills.trainerPercent} %` : `target ${targetW} W`}, power ${rider.powerW?.toFixed(0) ?? "-"} W${estimatedW === undefined ? "" : " (estimated)"}`);
   }
   view.draw(ride.isPaused ? 0 : elapsedS, elapsedS);
+  if (isFirst) loading.close();
+  isFirst = false;
   const moves = !ride.isPaused && !ride.isFinished;
   player.update(rideSounds({ speedMps: moves ? rider.speedMps : 0, powerW: rider.powerW, cadenceRpm: rider.cadenceRpm, birds: world.birdsAt(rider.position.distanceM) * birdsAwake(view.sunNow) * (1 - view.falling), rain: view.rain, surface: ride.surfaceAt(rider) }), elapsedS);
   // A real rider's power jumps, so an average is shown. A pretend rider does what was chosen, at once.
@@ -755,4 +762,6 @@ const frame = (now: number) => {
   });
   requestAnimationFrame(frame);
 };
+loading.show("Drawing the first picture", 0.97);
+await letDraw();
 requestAnimationFrame(frame);
