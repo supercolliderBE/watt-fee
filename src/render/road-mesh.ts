@@ -2,6 +2,7 @@
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshLambertMaterial } from "three";
 import { MOUTH_M } from "./roundabout.ts";
 import { builtMaterial, PAINTED, STONES } from "./roadside.ts";
+import { between, type RoadPoint, turnBetween } from "../core/route/route.ts";
 import { surfaceAt } from "../core/route/surface.ts";
 import { VERGE_OVER_M, VERGE_WIDE_M } from "./verge.ts";
 import { ROAD_WIDTH_M, type Stretch, type World } from "../world/generate.ts";
@@ -18,8 +19,21 @@ export const [TUNNEL_HALF_M, TUNNEL_HIGH_M] = [5.3, 6.7]; // outside
 export const PARAPET = { inner: HALF_M + 0.35, outer: HALF_M + VERGE_M, topM: 0.95 };
 /** The inside of a tunnel, from left to right: beside the middle of the road, and above it. */
 export const TUBE = [[-4.3, -0.9], [-4.3, 3.2], [-3.3, 4.9], [-1.4, 5.8], [1.4, 5.8], [3.3, 4.9], [4.3, 3.2], [4.3, -0.9]] as const;
-/** Metres above the road, the same everywhere or for each sample. */
-type Up = number | ((i: number) => number);
+/** Metres above the road, the same everywhere or for each place. */
+type Up = number | ((place: RoadPoint, width: number) => number);
+/** A bend is drawn in straight pieces that turn no more than this, in radians: too little to see. */
+const PIECE_TURN = 0.05;
+const TIGHT_TURN = 0.6; // from one sample to the next, in radians. In wider bends, the road has room for all of its width
+
+/** How much of its width a road can have between two samples, on the left and on the right. On the inside of a very tight hairpin it would fold over itself. */
+function roomBetween(a: RoadPoint, b: RoadPoint): [left: number, right: number] {
+  const turn = turnBetween(a, b);
+  if (Math.abs(turn) < TIGHT_TURN) return [1, 1];
+  const places = Array.from({ length: 9 }, (_, k) => between(a, b, k / 8));
+  const shortestM = Math.min(...places.slice(1).map((place, k) => Math.hypot(place.east - places[k]!.east, place.north - places[k]!.north)));
+  const room = Math.min(1, (0.85 * shortestM) / (Math.abs(turn) / 8) / HALF_M);
+  return turn > 0 ? [room, 1] : [1, room];
+}
 export const roadsideMaterial = () => builtMaterial(DoubleSide);
 
 type AddStrip = (left: number, leftUp: Up, right: number, rightUp: Up, color?: Color, isShown?: (i: number) => boolean, faces?: number, faceUp?: number) => void;
@@ -56,40 +70,68 @@ export function roadMeshes({ road, land, spans, ways, finder, surfaces: kinds }:
   const { drawn } = road;
   // Numbers on the graphics card are not exact far from 0, so each stretch counts from its own first place.
   const origin = drawn[from]!;
+  const kmM = Math.floor(origin.distanceM / 1000) * 1000;
+  /** Where the road is drawn: the samples, and in bends also places between them. `i` is the last sample before a place, and `part` how far it is to the next. */
+  const rows: { i: number; part: number; place: RoadPoint; distanceM: number; room: readonly [left: number, right: number] }[] = [];
+  const roomAfter = (i: number): [number, number] => {
+    const at = road.isLoop ? (i + drawn.length) % drawn.length : i;
+    const [a, b] = [drawn[at], drawn[road.isLoop ? (at + 1) % drawn.length : at + 1]];
+    return !a || !b || a.isTurn || b.isTurn ? [1, 1] : roomBetween(a, b);
+  };
+  /** At a sample: enough for the bends before and after it. */
+  const roomAt = (i: number) => {
+    const [before, after] = [roomAfter(i - 1), roomAfter(i)];
+    return [Math.min(before[0], after[0]), Math.min(before[1], after[1])] as const;
+  };
+  for (let i = from; i <= to; i++) {
+    const [a, b] = [drawn[i % drawn.length]!, drawn[(i + 1) % drawn.length]!];
+    const startM = i < drawn.length ? a.distanceM : road.lengthM;
+    const pieces = i === to ? 1 : Math.max(1, Math.ceil(Math.abs(turnBetween(a, b)) / PIECE_TURN));
+    const lengthM = (i + 1 < drawn.length ? b.distanceM : road.lengthM) - startM;
+    const [room, next] = [roomAt(i), roomAt(i + 1)];
+    for (let k = 0; k < pieces; k++) {
+      const part = k / pieces;
+      rows.push({
+        i, part, place: k === 0 ? a : between(a, b, part), distanceM: startM + lengthM * part,
+        room: [room[0] + (next[0] - room[0]) * part, room[1] + (next[1] - room[1]) * part],
+      });
+    }
+  }
   const shape = () => ({ positions: [] as number[], normals: [] as number[], colors: [] as number[], places: [] as number[], surfaces: [] as number[], indices: [] as number[] });
   /** Adds a strip along the road, from `left` to `right` of its middle, at heights above it. A wall `faces` left (-1) or right (1), and with `faceUp` partly up or down. */
   const strip = (into: ReturnType<typeof shape>, left: number, leftUp: Up, right: number, rightUp: Up, color?: Color, isShown = (_: number) => true, faces = 0, faceUp = 0) => {
     const first = into.positions.length / 3;
-    for (let i = from; i <= to; i++) {
-      const sample = drawn[i % drawn.length]!;
-      const [sin, cos] = [Math.sin(sample.heading), Math.cos(sample.heading)];
-      const rise = sample.gradientPercent / 100;
+    rows.forEach(({ i, place, distanceM, room }, row) => {
+      const [sin, cos] = [Math.sin(place.heading), Math.cos(place.heading)];
+      const rise = place.gradientPercent / 100;
       const size = Math.hypot(1, rise);
       for (const [side, up] of [[left, leftUp], [right, rightUp]] as const) {
-        const upM = typeof up === "number" ? up : up(i);
-        into.positions.push(sample.east + sin * side - origin.east, sample.height + upM - origin.height, -(sample.north - cos * side - origin.north));
+        const width = room[side < 0 ? 0 : 1];
+        const upM = typeof up === "number" ? up : up(place, width);
+        into.positions.push(place.east + sin * side * width - origin.east, place.height + upM - origin.height, -(place.north - cos * side * width - origin.north));
         if (faces) into.normals.push(faces * sin, faceUp, faces * cos);
         else into.normals.push((-rise * cos) / size, 1 / size, (rise * sin) / size);
-        into.places.push(side, i < drawn.length ? sample.distanceM : road.lengthM);
-        if (color === PAINT) into.surfaces.push(sample.distanceM % 1000, side, PAINTED);
-        else into.surfaces.push(sample.distanceM % 1000, sample.height + upM, faces ? STONES : 0);
+        into.places.push(side, distanceM);
+        if (color === PAINT) into.surfaces.push(distanceM - kmM, side, PAINTED);
+        else into.surfaces.push(distanceM - kmM, place.height + upM, faces ? STONES : 0);
         if (color) into.colors.push(color.r, color.g, color.b);
       }
-      if (i === to || !isShown(i)) continue;
+      if (i === to || !isShown(i)) return;
       // Where the ride comes back over a road, the road is there already.
-      if (sample.isTurn || drawn[(i + 1) % drawn.length]!.isTurn) continue;
-      if (sample.isRepeat && drawn[(i + 1) % drawn.length]!.isRepeat) continue;
-      const a = first + (i - from) * 2;
+      const [sample, next] = [drawn[i % drawn.length]!, drawn[(i + 1) % drawn.length]!];
+      if (sample.isTurn || next.isTurn || (sample.isRepeat && next.isRepeat)) return;
+      const a = first + row * 2;
       into.indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-    }
+    });
   };
   const [surface, rest, verge] = [shape(), shape(), shape()];
   strip(surface, -HALF_M, 0, HALF_M, 0);
   const surfaceOf = Array.from({ length: to - from + 2 }, (_, i) => surfaceAt(kinds, Math.max(0, Math.min(road.lengthM, drawn[(from + i) % drawn.length]!.distanceM)))); // to a roundabout it goes on as it was
   const nearM = Math.floor(origin.distanceM / NEAR_M) * NEAR_M;
   for (let i = 0; i < surface.places.length; i += 2) {
-    const kind = surfaceOf[i / 4 | 0];
-    surface.surfaces.splice((i / 2) * 3, 3, Number(kind === "gravel"), Number(kind === "cobbles"), surface.places[i + 1]! - nearM);
+    const { i: sample, part } = rows[i / 4 | 0]!;
+    const share = (kind: string) => Number(surfaceOf[sample - from] === kind) * (1 - part) + Number(surfaceOf[sample - from + 1] === kind) * part;
+    surface.surfaces.splice((i / 2) * 3, 3, share("gravel"), share("cobbles"), surface.places[i + 1]! - nearM);
   }
   const { turns, lengthM } = road;
   const [firstM, lastM] = turns ? [MOUTH_M - turns[0].linkM, lengthM + turns[1].linkM - MOUTH_M] : [-Infinity, Infinity];
@@ -103,16 +145,15 @@ export function roadMeshes({ road, land, spans, ways, finder, surfaces: kinds }:
   for (const faces of [-1, 1]) {
     const side = faces * (HALF_M + VERGE_M);
     /** How far the land beside the road is below it. */
-    const landUp = (i: number) => {
-      const { east, north, heading, height } = drawn[i % drawn.length]!;
-      return land.heightAt(east + Math.sin(heading) * side, north - Math.cos(heading) * side) - height;
-    };
+    const landUp = ({ east, north, heading, height }: RoadPoint, width = 1) => land.heightAt(east + Math.sin(heading) * side * width, north - Math.cos(heading) * side * width) - height;
+    /** The same for each sample. */
+    const landAt = (i: number) => landUp(drawn[i % drawn.length]!);
     // The rough edge ends at bridges, tunnels, walls and side roads.
     const hasVerge = (i: number) => {
       if (isOn("bridge")(i) || isOn("tunnel")(i) || i + 1 >= drawn.length && !road.isLoop) return false;
       if (turns && (drawn[i]!.distanceM <= firstM || drawn[i + 1]!.distanceM >= lastM)) return false;
       const [a, b] = [drawn[i % drawn.length]!, drawn[(i + 1) % drawn.length]!];
-      return Math.min(landUp(i), landUp(i + 1)) > -0.6 && [0, 0.5, 1].every((part) => {
+      return Math.min(landAt(i), landAt(i + 1)) > -0.6 && [0, 0.5, 1].every((part) => {
         const [sin, cos] = [Math.sin(a.heading), Math.cos(a.heading)];
         const place = (awayM: number) => [a.east + (b.east - a.east) * part + sin * faces * awayM, a.north + (b.north - a.north) * part - cos * faces * awayM] as const;
         return (ways?.isFree(...place(HALF_M + 0.8), 0.6) ?? true) && finder.isClear(...place(HALF_M + VERGE_WIDE_M), HALF_M + 0.5);
@@ -122,14 +163,14 @@ export function roadMeshes({ road, land, spans, ways, finder, surfaces: kinds }:
     const across = [[-VERGE_OVER_M, 0.02], [0, 0.02], [0.7, landUp], [VERGE_WIDE_M, landUp]] as const;
     across.slice(1).forEach(([outer, outerUp], n) => {
       const [inner, innerUp] = across[n]!;
-      const lifted = (up: Up): Up => (typeof up === "number" ? up : (i) => up(i) + 0.04);
+      const lifted = (up: Up): Up => (typeof up === "number" ? up : (place, width) => up(place, width) + 0.04);
       const [in_, out] = [[faces * (HALF_M + inner), lifted(innerUp)], [faces * (HALF_M + outer), lifted(outerUp)]] as const;
       const [left, right] = faces < 0 ? [out, in_] : [in_, out];
       strip(verge, ...left, ...right, undefined, (i) => shown[i - from]!);
     });
-    const foot = (i: number) => Math.min(-VERGE_M, landUp(i) - 0.7);
+    const foot = (place: RoadPoint, width: number) => Math.min(-VERGE_M, landUp(place, width) - 0.7);
     const [first, second] = faces < 0 ? [foot, -VERGE_M] : [-VERGE_M, foot]; // so that the front is outside
-    strip(rest, side, first, side, second, WALL, (i) => !isOn("bridge")(i) && Math.min(landUp(i), landUp(i + 1)) < -VERGE_M, faces);
+    strip(rest, side, first, side, second, WALL, (i) => !isOn("bridge")(i) && Math.min(landAt(i), landAt(i + 1)) < -VERGE_M, faces);
   }
   strip(rest, -0.08, 0.03, 0.08, 0.03, PAINT, (i) => i % 3 === 0 && isPainted(i));
   strip(rest, -HALF_M + 0.2, 0.03, -HALF_M + 0.35, 0.03, PAINT, isPainted);
@@ -148,7 +189,10 @@ export function roadMeshes({ road, land, spans, ways, finder, surfaces: kinds }:
     else if (made === surface) {
       geometry.setAttribute("road", new Float32BufferAttribute(places, 2));
       const isRoofed = isOn("tunnel");
-      geometry.setAttribute("roofed", new Float32BufferAttribute(Array.from({ length: places.length / 2 }, (_, i) => Number(isRoofed(from + (i >> 1)) || isRoofed(from + (i >> 1) - 1))), 1));
+      geometry.setAttribute("roofed", new Float32BufferAttribute(Array.from({ length: places.length / 2 }, (_, k) => {
+        const { i, part } = rows[k >> 1]!;
+        return Number(isRoofed(i) || (part === 0 && isRoofed(i - 1)));
+      }), 1));
     }
     geometry.setIndex(indices);
     const mesh = new Mesh(geometry, material as MeshLambertMaterial);

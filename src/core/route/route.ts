@@ -150,15 +150,26 @@ export class Road {
     const exact = (lap / this.lengthM) * (this.isLoop ? count : count - 1);
     const a = this.samples[Math.floor(exact) % count]!;
     const b = this.samples[(Math.floor(exact) + 1) % count]!;
-    const part = exact - Math.floor(exact);
-    const mix = (from: number, to: number) => from + (to - from) * part;
-    const turn = Math.atan2(Math.sin(b.heading - a.heading), Math.cos(b.heading - a.heading)); // the short way round
-    return {
-      east: mix(a.east, b.east), north: mix(a.north, b.north), height: mix(a.height, b.height),
-      heading: a.heading + turn * part,
-      gradientPercent: mix(a.gradientPercent, b.gradientPercent),
-    };
+    return between(a, b, exact - Math.floor(exact));
   }
+}
+
+/** How far the road turns from one place to the next, in radians: the short way round, to the left is more than 0. */
+export const turnBetween = (a: RoadPoint, b: RoadPoint) => Math.atan2(Math.sin(b.heading - a.heading), Math.cos(b.heading - a.heading));
+
+/** A place between two samples, with `part` from 0 to 1. The road bends from one to the other, and leaves both in their own direction. */
+export function between(a: RoadPoint, b: RoadPoint, part: number): RoadPoint {
+  const mix = (from: number, to: number) => from + (to - from) * part;
+  const awayM = Math.hypot(b.east - a.east, b.north - a.north);
+  const [leave, arrive] = [part * (1 - part) ** 2 * awayM, part ** 2 * (part - 1) * awayM];
+  const near = part ** 2 * (3 - 2 * part);
+  return {
+    east: a.east + (b.east - a.east) * near + Math.cos(a.heading) * leave + Math.cos(b.heading) * arrive,
+    north: a.north + (b.north - a.north) * near + Math.sin(a.heading) * leave + Math.sin(b.heading) * arrive,
+    height: mix(a.height, b.height),
+    heading: a.heading + turnBetween(a, b) * part,
+    gradientPercent: mix(a.gradientPercent, b.gradientPercent),
+  };
 }
 
 /** Where the road comes back over itself, gives it exactly the height it already has there. Returns where that is. */
