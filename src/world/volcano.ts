@@ -10,6 +10,7 @@ const STEP_M = 14; // between two places in a stream
 const LONGEST_STEPS = 320;
 const SHORTEST_STEPS = 5;
 const STREAM_M = 16; // from the middle of a stream to its side
+const MOST_WIDER = 9; // in land that is drawn in large cells
 const WARM_M = 38; // the ground beside it is black and glows a little
 const ROAD_CLEAR_M = 32; // from the middle of the road
 const BESIDE_EVERY_M = 500; // along the road
@@ -26,6 +27,8 @@ export class Volcano {
   /** Places along all streams. */
   readonly streams: readonly Hot[];
   private finder: RoadFinder;
+  /** The same with fewer places in larger blocks, for land far away: looking for each of those among all would take seconds. */
+  private farFinder: RoadFinder;
 
   constructor(crater: Hot, road: Road, land: Land, isFree: (east: number, north: number) => boolean) {
     this.crater = { ...crater, height: land.farHeightAt(crater.east, crater.north) };
@@ -66,12 +69,13 @@ export class Volcano {
     }
     this.streams = streams;
     this.finder = new RoadFinder(streams, 40);
+    this.farFinder = new RoadFinder(streams.filter((_, i) => i % 3 === 0), 200);
   }
 
   /** From 0 to 1: 1 in the middle of a stream, about a half at its side, and a little beside it. For land that is drawn in large cells, `cellM` makes a stream wide enough to be seen. */
   heatAt(east: number, north: number, cellM = 0): number {
-    const wider = Math.max(1, cellM / STREAM_M);
-    const near = this.finder.nearest(east, north, WARM_M * wider);
+    const wider = Math.min(MOST_WIDER, Math.max(1, cellM / STREAM_M));
+    const near = (wider > 3 ? this.farFinder : this.finder).nearest(east, north, WARM_M * wider);
     const inStream = near ? 1 - near.awayM / (WARM_M * wider) : 0;
     const inCrater = Math.min(1, 1.6 * (1 - Math.hypot(east - this.crater.east, north - this.crater.north) / CRATER_M));
     return Math.max(0, inStream, inCrater);
