@@ -6,6 +6,7 @@ import {
 import { GRASS_FIELDS, ROAD_WIDTH_M, type Place, type World } from "../world/generate.ts";
 import { CELL_M, TILE_CELLS, TILE_M, TILE_ROW, type Land, type LandTile } from "../world/land.ts";
 import { treatsOf } from "../world/roadside.ts";
+import { treesOf, type Climate, type TreeKind } from "../world/climate.ts";
 import { surfaceAt } from "../core/route/surface.ts";
 import { positivePart, without, type Flat } from "../world/shapes.ts";
 import { Crowd, makeSpots, type Spots, type View } from "./crowd.ts";
@@ -131,6 +132,8 @@ interface Piece {
 export class Landscape {
   readonly group = new Group();
   private world: World;
+  private climate: Climate;
+  private treeKinds: TreeKind[];
   readonly streetLamps = new StreetLamps();
   private roadside: RoadsideModels;
   private tarmac: MeshLambertMaterial;
@@ -172,7 +175,9 @@ export class Landscape {
     const solid = weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), {}, {}, { normal_fragment_begin: SOFT_LIGHT, lights_fragment_begin: throughLeaves("true") }), "snowHere *= 0.85;");
     // How far away each is drawn, is up to setDetail().
     const casts = { casts: true, onlyInView: false };
-    for (const kind of ["spruce", "pine", "oak", "birch"] as const) {
+    this.climate = world.land.ground?.climate ?? "temperate";
+    this.treeKinds = treesOf(this.climate);
+    for (const kind of this.treeKinds) {
       // Two forms of each kind, so that neighbours differ.
       for (const form of [0, 1]) {
         this.crowds.set(`${kind}${form}`, [
@@ -226,7 +231,7 @@ export class Landscape {
     const bladesM = BLADES_M * treeDetail;
     const roundM = ROUND_SHADOW_M * treeDetail;
     for (const [kind, crowds] of this.crowds) {
-      const reaches = /^(spruce|pine|oak|birch)/.test(kind) ? [[0, near], [near, middle], [middle, FAR_M], [0, roundM], [roundM, castsM]]
+      const reaches = this.treeKinds.some((tree) => kind.startsWith(tree)) ? [[0, near], [near, middle], [middle, FAR_M], [0, roundM], [roundM, castsM]]
         : kind === "bush" ? [[0, NEAR_M * treeDetail], [NEAR_M * treeDetail, 500], [0, Math.min(NEAR_M, castsM)]]
           : kind.startsWith("rock") ? [[0, 500]] : kind === "tuft" ? [[0, bladesM, grassPart], [bladesM, grassM, grassPart]] : [[0, grassM, grassPart]];
       crowds.forEach((crowd, i) => crowd.setReach(...(reaches[i] as [number, number, number?])));
@@ -388,11 +393,14 @@ export class Landscape {
       if (places.length > 0) spots.set(kind, makeSpots(places, colorAt, color));
     };
     const half = (places: Place[], form: number, forms: number) => places.filter((_, i) => i % forms === form);
-    for (const kind of ["spruce", "pine", "oak", "birch"] as const) {
+    for (const kind of this.treeKinds) {
       const trees = stretch.trees.filter((tree) => tree.kind === kind);
       for (const form of [0, 1]) add(`${kind}${form}`, half(trees, form, 2), varied);
     }
-    add("bush", stretch.bushes, varied);
+    add("bush", stretch.bushes, (place, color) => {
+      varied(place, color);
+      color.multiply(BUSH_TINTS[this.climate]);
+    });
     for (const form of [0, 1, 2]) add(`rock${form}`, half(stretch.rocks, form, 3), world.land.volcano ? blackened : varied);
     for (const kind of ["daisy", "buttercup", "poppy", "bellflower"] as const) add(kind, stretch.flowers.filter((flower) => flower.kind === kind), () => {});
     const tufts: Place[] = [];
@@ -443,6 +451,10 @@ export class Landscape {
     this.world.land.forget(east, north, FORGET_M);
   }
 }
+
+const BUSH_TINTS: Record<Climate, Color> = {
+  temperate: new Color(1, 1, 1), tropical: new Color(0.7, 0.95, 0.75), mediterranean: new Color(1.15, 0.98, 1.15), dry: new Color(1.6, 1.15, 1.35), northern: new Color(1.05, 0.9, 0.85),
+};
 
 /** Every plant a little lighter, darker, yellower or greener than the next. */
 function varied({ turn }: Place, color: Color): void {

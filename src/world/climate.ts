@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+export type Climate = "tropical" | "mediterranean" | "dry" | "temperate" | "northern";
+type Box = readonly [south: number, north: number, west: number, east: number];
+
+// Rough boxes on the map of the world, in degrees. The first that fits counts.
+const BOXES: readonly (readonly [Climate, Box])[] = [
+  ["temperate", [42.3, 44.5, -10, 3]], // the green north of Spain, and the Pyrenees
+  ["temperate", [41.5, 47, 19.5, 45]], // away from the sea, in the Balkans and beyond
+  ["mediterranean", [31, 44.3, -10, 37]],
+  ["mediterranean", [27, 33.5, -19, -9]], // the Canary Islands and Madeira
+  ["mediterranean", [32, 41, -125, -117]], // California
+  ["mediterranean", [-38, -30, -74, -70]], // Chile
+  ["mediterranean", [-35.5, -31, 17, 22]], // around Cape Town
+  ["mediterranean", [-36, -30, 114, 120]], // around Perth
+  ["mediterranean", [-38, -32, 133, 141]], // around Adelaide
+  ["dry", [25, 42, -117, -103]], // from Arizona to the Rocky Mountains
+  ["dry", [15, 31, -19, 60]], // Sahara and Arabia
+  ["dry", [25, 45, 45, 74]], // from Iran to Kazakhstan
+  ["dry", [36, 47, 74, 112]], // the Gobi and around it
+  ["dry", [-32, -18, 114, 145]], // the middle of Australia
+  ["dry", [-31, -17, 11, 25]], // Namib and Kalahari
+  ["dry", [-30, -5, -82, -68]], // the coast of Peru and the Atacama
+];
+const TROPICAL_TO = 23.5;
+const NORTHERN_FROM = 58;
+
+export function climateAt(latitude: number, longitude: number): Climate {
+  const found = BOXES.find(([, [south, north, west, east]]) => latitude >= south && latitude <= north && longitude >= west && longitude <= east);
+  if (found) return found[0];
+  return Math.abs(latitude) < TROPICAL_TO ? "tropical" : Math.abs(latitude) > NORTHERN_FROM ? "northern" : "temperate";
+}
+
+export type TreeKind = "spruce" | "pine" | "oak" | "birch" | "palm" | "broadleaf" | "olive" | "umbrella" | "cypress" | "cactus";
+/** How much of each kind there is, out of 1 in all. */
+type Mix = Partial<Record<TreeKind, number>>;
+
+/** Which trees grow in the valley, and which from a part of the way up to where it is too cold for any. A temperate climate has rules of its own, in generate.ts. */
+const TREES: Record<Exclude<Climate, "temperate">, readonly (readonly [from: number, mix: Mix])[]> = {
+  tropical: [[0, { palm: 0.45, broadleaf: 0.55 }], [0.2, { palm: 0.12, broadleaf: 0.88 }], [0.45, { broadleaf: 0.85, pine: 0.15 }]],
+  mediterranean: [[0, { olive: 0.36, umbrella: 0.27, cypress: 0.17, oak: 0.2 }], [0.45, { pine: 0.55, oak: 0.35, umbrella: 0.1 }], [0.7, { pine: 0.8, spruce: 0.2 }]],
+  dry: [[0, { cactus: 0.72, olive: 0.28 }], [0.5, { pine: 0.7, olive: 0.3 }], [0.7, { pine: 0.65, spruce: 0.35 }]],
+  northern: [[0, { birch: 0.45, pine: 0.25, spruce: 0.3 }], [0.6, { birch: 0.85, pine: 0.15 }]],
+};
+
+/** All that can grow somewhere in a climate. */
+export const treesOf = (climate: Climate): TreeKind[] =>
+  climate === "temperate" ? ["spruce", "pine", "oak", "birch"] : [...new Set(TREES[climate].flatMap(([, mix]) => Object.keys(mix) as TreeKind[]))];
+
+/** Which tree grows at a height, from 0 at the sea to 1 where it is too cold. `chance` goes from 0 to 1. */
+export function treeAt(climate: Exclude<Climate, "temperate">, high: number, chance: number): TreeKind {
+  const mix = Object.entries(TREES[climate].findLast(([from]) => high >= from)?.[1] ?? TREES[climate][0]![1]) as [TreeKind, number][];
+  let left = chance;
+  return (mix.find(([, part]) => (left -= part) < 0) ?? mix[0]!)[0];
+}
+
+/** How much grows there, compared to a temperate place. */
+export const GROWTH: Record<Climate, { trees: number; bushes: number; flowers: number; grass: number }> = {
+  tropical: { trees: 1, bushes: 1.3, flowers: 0.6, grass: 1 },
+  mediterranean: { trees: 0.85, bushes: 1.4, flowers: 0.7, grass: 0.75 },
+  dry: { trees: 0.7, bushes: 1.3, flowers: 0.12, grass: 0.3 },
+  temperate: { trees: 1, bushes: 1, flowers: 1, grass: 1 },
+  northern: { trees: 1, bushes: 1, flowers: 0.6, grass: 0.9 },
+};
+/** Cacti stand between bushes and on bare ground, where a map shows no trees. */
+export const CACTI_IN_THE_OPEN = 0.22;

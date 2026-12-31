@@ -3,7 +3,8 @@ import {
   BufferGeometry, Color, DataTexture, Float32BufferAttribute, IcosahedronGeometry, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace, Vector3,
 } from "three";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
-import { GRASS_REACH, type FlowerKind, type TreeKind } from "../world/generate.ts";
+import type { TreeKind } from "../world/climate.ts";
+import { GRASS_REACH, type FlowerKind } from "../world/generate.ts";
 import { randomNumbers } from "./shading.ts";
 
 // Every plant is one shape with its colours in it. It stands at zero and, unless noted, is 1 high.
@@ -185,6 +186,29 @@ class Shape {
     }
   }
 
+  /** A leaf of a palm: it rises, and then hangs. Both halves hang from its middle. Without `hasPicture`, it is a solid blade. */
+  frond(foot: Vector3, angle: number, long: number, rise: number, dark: Color, light: Color, hasPicture: boolean): void {
+    const out = at(Math.cos(angle), 0, Math.sin(angle));
+    const across = at(-out.z, 0, out.x);
+    const PARTS = 4;
+    const middles = Array.from({ length: PARTS + 1 }, (_, i) => {
+      const part = i / PARTS;
+      return foot.clone().addScaledVector(out, long * (part - 0.14 * part ** 3)).add(at(0, long * (rise * part - (0.5 + 0.55 * rise) * part ** 2.2), 0));
+    });
+    const wideAt = (i: number) => long * (hasPicture ? 0.3 : 0.17 * Math.sin(Math.PI * (0.12 + 0.86 * (i / PARTS))));
+    for (let i = 1; i <= PARTS; i++) {
+      for (const side of [-1, 1]) {
+        const place = (row: number, isEdge: boolean) => (isEdge ? middles[row]!.clone().addScaledVector(across, side * wideAt(row)).add(at(0, -0.38 * wideAt(row), 0)) : middles[row]!);
+        for (const [row, isEdge] of [[i - 1, false], [i, false], [i, true], [i - 1, false], [i, true], [i - 1, true]] as const) {
+          const normal = out.clone().multiplyScalar(0.35).addScaledVector(across, side * 0.45).setY(0.8).normalize();
+          const color = dark.clone().lerp(light, 0.25 + 0.65 * (row / PARTS) - (isEdge ? 0 : 0.12));
+          if (hasPicture) this.corner(place(row, isEdge), normal, color, NEEDLES[0] + (NEEDLES[1] - NEEDLES[0]) * (row / PARTS), 0.5 + (isEdge ? 0.5 * side : 0));
+          else this.corner(place(row, isEdge), normal, color, SOLID, INSIDE);
+        }
+      }
+    }
+  }
+
   /** One layer of a spruce that is far away. */
   skirt(topY: number, bottomY: number, radius: number, branches: number, dark: Color, light: Color, random: () => number): void {
     const turn = random() * 6;
@@ -261,6 +285,87 @@ export function treeShape(kind: TreeKind, detail: 0 | 1 | 2, seed: number, isRou
     for (const { foot, end, size } of parts) {
       if (detail > 0) shape.stick(foot, end, 0.007, 0.003, new Color(0x8a5a3c));
       shape.leaves(end, at(0.112, 0.045, 0.112).multiplyScalar(size), at(0, 0.62, 0), twigs(34), twigSize(0.043), dark, light, random, isRound, 0.26);
+    }
+  } else if (kind === "palm") {
+    const bark = new Color(0x8a7862);
+    // The trunk leans, and straightens up again.
+    const [leansX, leansZ] = [0.16 * (outline() - 0.5), 0.16 * (outline() - 0.5)];
+    const places = [0.045, 0.3, 0.55, 0.76].map((y, i) => at(leansX * [0, 0.55, 0.9, 1][i]!, y, leansZ * [0, 0.55, 0.9, 1][i]!));
+    shape.trunk(places[0]!.clone().setY(0.05), 0.02, 0.02, bark);
+    for (let i = 1; i < places.length; i++) shape.stick(places[i - 1]!, places[i]!, 0.021 - 0.002 * i, 0.019 - 0.002 * i, bark);
+    const top = places.at(-1)!;
+    const [dark, light] = [new Color(0x2c5a24), new Color(0x93b455)];
+    const count = [12, 16, 24][detail]!;
+    for (let i = 0; i < count; i++) {
+      // The youngest stand up, and the oldest hang.
+      const age = ((i * 0.618) % 1);
+      shape.frond(top, i * 2.39996 + 0.3 * random(), 0.33 + 0.06 * random(), 1.15 - 1.25 * age, dark, light, detail > 0);
+    }
+    if (detail > 0) shape.leaves(top, at(0.026, 0.03, 0.026), at(0, 0.6, 0), 0, 0, new Color(0x5d5a2c), new Color(0x8f8447), random);
+  } else if (kind === "cactus") {
+    const [low, high] = [new Color(0x4c6a3c), new Color(0x7d9a58)];
+    /** With a round top. */
+    const arm = (from: Vector3, to: Vector3, radius: number) => {
+      shape.stick(from, to, radius, radius, low, high);
+      const along = to.clone().sub(from).normalize();
+      shape.stick(to, to.clone().addScaledVector(along, radius * 0.6), radius, radius * 0.72, high);
+      shape.stick(to.clone().addScaledVector(along, radius * 0.6), to.clone().addScaledVector(along, radius), radius * 0.72, 0.002, high);
+    };
+    arm(at(0, -0.03, 0), at(0, 0.94, 0), 0.06);
+    const arms = 2 + (seed % 2); // each form has its own number
+    for (let i = 0; i < arms; i++) {
+      const angle = i * 2.5 + outline();
+      const [y, reach, long] = [0.32 + 0.22 * outline(), 0.14 + 0.05 * outline(), 0.18 + 0.2 * outline()];
+      const elbow = at(Math.cos(angle) * reach, y + 0.035, Math.sin(angle) * reach);
+      shape.stick(at(0, y, 0), elbow, 0.036, 0.04, low);
+      shape.stick(elbow.clone().add(at(0, -0.045, 0)), elbow.clone().add(at(0, -0.02, 0)), 0.018, 0.041, low);
+      arm(elbow.clone().add(at(0, -0.02, 0)), elbow.clone().add(at(0, long, 0)), 0.041);
+    }
+  } else if (kind === "cypress") {
+    const [dark, light] = [new Color(0x1c3420), new Color(0x587a45)];
+    shape.trunk(at(0, 0.2, 0), 0.016, 0.012, new Color(0x5c4a3a));
+    const wide = 0.075 + 0.02 * outline();
+    const parts = detail === 0 ? 5 : 9;
+    for (let i = 0; i < parts; i++) {
+      const up = i / (parts - 1);
+      const size = wide * (up < 0.25 ? 0.72 + 1.1 * up : 1 - ((up - 0.25) / 0.75) ** 1.7 * (detail === 0 ? 0.6 : 0.82));
+      shape.leaves(at(0.012 * (outline() - 0.5), 0.13 + 0.77 * up, 0.012 * (outline() - 0.5)), at(size, detail === 0 ? 0.15 : 0.095, size), at(0, 0.4, 0), twigs(30), twigSize(0.036), dark, light, random, isRound);
+    }
+  } else if (kind === "umbrella") {
+    const [dark, light] = [new Color(0x274a28), new Color(0x7fa552)];
+    const bark = new Color(0x8c5a42);
+    const fork = at(0.07 * (outline() - 0.5), 0.6, 0.07 * (outline() - 0.5));
+    shape.trunk(fork, 0.026, 0.019, bark);
+    shape.stick(fork, at(fork.x, 0.85, fork.z), 0.015, 0.006, bark);
+    const count = detail === 0 ? 8 : 13;
+    const wide = 0.27 + 0.05 * outline();
+    for (let i = 0; i < count; i++) {
+      // Flat below and round above, like an umbrella.
+      const away = Math.sqrt((i + 0.3) / count);
+      const angle = i * 2.39996 + 0.4 * outline();
+      const middle = at(fork.x + Math.cos(angle) * wide * away, 0.9 - 0.1 * away ** 2 + 0.02 * outline(), fork.z + Math.sin(angle) * wide * away);
+      if (detail > 0 && i % 2 === 0) shape.stick(fork, middle, 0.01, 0.003, bark);
+      const size = 0.1 + 0.03 * outline();
+      shape.leaves(middle, at(size, size * 0.52, size), at(0, 0.7, 0), twigs(34), twigSize(0.045), dark, light, random, isRound, wide * 1.1);
+    }
+  } else if (kind === "olive" || kind === "broadleaf") {
+    const isOlive = kind === "olive";
+    // An olive tree is low, thick and silvery. The other is the kind that gives shade in the tropics: high, wide and dense.
+    const [dark, light] = isOlive ? [new Color(0x46553c), new Color(0xaab890)] : [new Color(0x1d4419), new Color(0x7eae42)];
+    const bark = new Color(isOlive ? 0x77695a : 0x7a6a58);
+    const fork = at(0.12 * (outline() - 0.5), isOlive ? 0.24 : 0.42, 0.12 * (outline() - 0.5));
+    shape.trunk(fork, isOlive ? 0.062 : 0.032, isOlive ? 0.05 : 0.024, bark);
+    const count = detail === 0 ? 8 : 13;
+    shape.stick(fork, at(0, isOlive ? 0.6 : 0.74, 0), isOlive ? 0.04 : 0.02, 0.008, bark);
+    const wide = isOlive ? 0.36 : 0.36 + 0.06 * outline();
+    for (let i = 0; i < count; i++) {
+      const away = Math.sqrt((i + 0.2) / count);
+      const angle = i * 2.39996 + 0.7 * outline();
+      const y = (isOlive ? 0.68 : 0.8) - (isOlive ? 0.2 : 0.16) * away ** 2 + 0.12 * (outline() - 0.5) - (i % 3 === 0 ? 0.1 : 0);
+      const middle = at(Math.cos(angle) * wide * away * 0.8, y, Math.sin(angle) * wide * away * 0.8);
+      if (detail > 0 && i % 2 === 0) shape.stick(fork, middle, isOlive ? 0.022 : 0.013, 0.004, bark);
+      const size = (isOlive ? 0.13 : 0.125) + 0.05 * outline();
+      shape.leaves(middle, at(size, size * (isOlive ? 0.85 : 0.68), size), at(0, isOlive ? 0.5 : 0.6, 0), twigs(isOlive ? 44 : 50), twigSize(isOlive ? 0.05 : 0.062), dark, light, random, isRound, wide * 1.1);
     }
   } else {
     const isOak = kind === "oak";

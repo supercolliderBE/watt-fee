@@ -3,6 +3,7 @@ import type { Cover } from "../core/route/location.ts";
 import { RoadFinder } from "../core/route/road-finder.ts";
 import type { Road } from "../core/route/route.ts";
 import { surfacesAlong, type SurfaceList } from "../core/route/surface.ts";
+import { CACTI_IN_THE_OPEN, GROWTH, treeAt, type TreeKind } from "./climate.ts";
 import type { Ground } from "./ground.ts";
 import { atOnce, Land } from "./land.ts";
 import { noise, randomNumbers } from "./random.ts";
@@ -21,7 +22,6 @@ export interface Place {
   turn: number;
 }
 
-export type TreeKind = "spruce" | "pine" | "oak" | "birch";
 export type FlowerKind = "daisy" | "buttercup" | "poppy" | "bellflower";
 export const GRASS_FIELDS = 5; // east, north, height, sizeM, turn
 
@@ -53,7 +53,10 @@ const GRASS_FROM_M = 4.1; // from the middle of the road
 const GRASS_WIDTH_M = 24;
 /** Each place with grass is a patch, that reaches this far for each metre of its size. */
 export const GRASS_REACH = 1.9;
-const SIZES: Record<TreeKind, [min: number, more: number]> = { spruce: [7, 10], pine: [8, 7], oak: [6, 6], birch: [6, 5] };
+const SIZES: Record<TreeKind, [min: number, more: number]> = {
+  spruce: [7, 10], pine: [8, 7], oak: [6, 6], birch: [6, 5],
+  palm: [8, 7], broadleaf: [7, 9], olive: [3.5, 2.5], umbrella: [9, 6], cypress: [8, 7], cactus: [3, 4.5],
+};
 /** Where the real cover of the land is known: which part of the places that are tried gets one. */
 const GROWS: Record<"trees" | "bushes" | "rocks" | "flowers" | "grass", Partial<Record<Cover, number>>> = {
   trees: { trees: 1, buildings: 0.12, wetland: 0.08, shrubs: 0.06, grass: 0.04, crops: 0.015, bare: 0.004 },
@@ -165,10 +168,15 @@ export class World {
       && (this.village?.isFree(place.east, place.north, wideM) ?? true)
       && (this.ways?.isFree(place.east, place.north, wideM) ?? true)
       && !things.some((thing) => Math.hypot(thing.east - place.east, thing.north - place.north) < wideM + 0.3);
+    const climate = land.ground?.climate ?? "temperate";
+    /** From 0 at the sea to 1 where it is too cold for trees. */
+    const high = (place: Place) => place.height / land.ground!.treeLineM;
+    const isWarm = (place: Place) => high(place) < 0.5;
     /** The part of places like this one that gets something. Without a map, `madeUp` decides. */
     const chance = (kind: keyof typeof GROWS, place: Place, madeUp: number) => {
       const cover = land.coverAt(place.east, place.north);
-      return cover ? (GROWS[kind][cover] ?? 0) : madeUp;
+      if (kind === "trees" && climate === "dry" && isWarm(place) && (cover === "shrubs" || cover === "bare" || cover === "grass")) return CACTI_IN_THE_OPEN;
+      return (cover ? (GROWS[kind][cover] ?? 0) : madeUp) * (kind === "rocks" ? 1 : GROWTH[climate][kind]);
     };
     const woods = (place: Place) => noise(seed + 5, place.east / 130, place.north / 130) + 0.5 * noise(seed + 6, place.east / 45, place.north / 45);
     const { ground } = land;
@@ -183,7 +191,7 @@ export class World {
       const isHigh = highness(place) > 0.17 + 0.28 * random();
       if (ground && !land.coverAt(place.east, place.north) && place.height > ground.treeLineM - 150 * random()) continue;
       const conifers = noise(seed + 7, place.east / 180, place.north / 180) + (random() - 0.5) * 0.7 > 0 || isHigh;
-      const kind: TreeKind = conifers ? (random() < 0.7 ? "spruce" : "pine") : random() < 0.6 ? "oak" : "birch";
+      const kind: TreeKind = climate !== "temperate" ? treeAt(climate, high(place) + 0.14 * (random() - 0.5), random()) : conifers ? (random() < 0.7 ? "spruce" : "pine") : random() < 0.6 ? "oak" : "birch";
       const [min, more] = SIZES[kind];
       const tree = { ...place, kind, sizeM: min + more * random() };
       if (isFree(tree, this.village ? 3 : 0.5)) made.trees.push(tree);
