@@ -11,7 +11,7 @@ import { positivePart, without, type Flat } from "../world/shapes.ts";
 import { Crowd, makeSpots, type Spots, type View } from "./crowd.ts";
 import { lampLit } from "./lamps.ts";
 import { DETAIL, type Detail } from "./detail.ts";
-import { isWater, landColor } from "./land-color.ts";
+import { BASALT, isWater, landColor, landKind } from "./land-color.ts";
 import { bushShape, flowerShape, rockShape, treeShape, tuftShape, twigTexture } from "./plants.ts";
 import { roadMeshes, roadsideMaterial } from "./road-mesh.ts";
 import { MOUTH_M, roundaboutMeshes } from "./roundabout.ts";
@@ -40,6 +40,26 @@ const CHOOSE_EVERY_M = 4;
 const CHOOSE_TURN = 0.04; // radians
 
 /** The colour of meadow at a place. Land and grass both use it, so that grass has the colour of the ground below it. */
+/** Lava: a dark crust that breaks into plates, with what is hot between them. It drifts slowly. `heat` is that of a corner of the land. */
+const LAVA = /* glsl */ `
+vec3 lavaAt(vec2 p, float heat, float time, float away, out float crust) {
+  float close = 1.0 - smoothstep(150.0, 700.0, away);
+  float ragged = heat + close * (0.13 * spots(p / 9.0 + 5.0) + 0.06 * spots(p / 2.7));
+  float inside = smoothstep(0.42, 0.62, ragged);
+  vec2 q = p + 1.6 * vec2(spots(p / 6.0 + time * 0.03), spots(p / 6.0 + 40.0 - time * 0.03));
+  // The cracks are where the variation goes through its middle.
+  float wide = 1.0 - smoothstep(0.0, 0.34, abs(spots(q / 5.0 + time * 0.012)));
+  float thin = 1.0 - smoothstep(0.0, 0.2, abs(spots(q / 1.9 + 70.0 - time * 0.02)));
+  float cracks = max(wide, 0.75 * thin);
+  float core = smoothstep(0.72, 1.0, ragged);
+  float hot = inside * mix(0.66, clamp(cracks * 0.95 + core * (0.55 + 0.3 * spots(q / 3.0 - time * 0.05)), 0.0, 1.2), close);
+  hot *= 1.0 + 0.12 * sin(time * 1.3 + p.x * 0.11 + p.y * 0.07);
+  crust = inside * close * (1.0 - hot);
+  vec3 color = vec3(0.75, 0.075, 0.002) * smoothstep(0.03, 0.4, hot) + vec3(1.1, 0.85, 0.03) * smoothstep(0.35, 1.0, hot);
+  // It shines on the ground beside it.
+  return color + vec3(0.1, 0.02, 0.001) * smoothstep(0.05, 0.45, heat) * (1.0 - inside);
+}
+`;
 const MEADOW = /* glsl */ `
 ${SPOTS}
 varying vec2 vPlace;
@@ -373,7 +393,7 @@ export class Landscape {
       for (const form of [0, 1]) add(`${kind}${form}`, half(trees, form, 2), varied);
     }
     add("bush", stretch.bushes, varied);
-    for (const form of [0, 1, 2]) add(`rock${form}`, half(stretch.rocks, form, 3), varied);
+    for (const form of [0, 1, 2]) add(`rock${form}`, half(stretch.rocks, form, 3), world.land.volcano ? blackened : varied);
     for (const kind of ["daisy", "buttercup", "poppy", "bellflower"] as const) add(kind, stretch.flowers.filter((flower) => flower.kind === kind), () => {});
     const tufts: Place[] = [];
     for (let i = 0; i < stretch.grass.length; i += GRASS_FIELDS) {
@@ -430,6 +450,12 @@ function varied({ turn }: Place, color: Color): void {
   color.setRGB(1 + 0.14 * a + 0.09 * b, 1 + 0.14 * a, 1 + 0.12 * a - 0.08 * b);
 }
 
+/** Lumps of old lava. The colour of a rock itself is much lighter, and is multiplied by this. */
+function blackened(place: Place, color: Color): void {
+  varied(place, color);
+  color.multiply(BASALT).multiplyScalar(5);
+}
+
 /** Wins from the land that it lies on, also far away where the graphics card cannot see which is higher. */
 function onLand(material: MeshLambertMaterial): MeshLambertMaterial {
   return Object.assign(material, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -8 });
@@ -450,7 +476,7 @@ function landMesh(land: Land, { east, north, heights }: LandTile, colors: Color[
       const [x0, y0] = [east + column * CELL_M, north + row * CELL_M];
       const cover = land.coverAt(x0, y0);
       const up = (2 * CELL_M) / size;
-      water.push(isWater(cover, up) ? 1 : 0);
+      water.push(landKind(land, cover, x0, y0, up));
       colors.push(landColor(land, cover, x0, y0, height, up));
       if (row === TILE_CELLS || column === TILE_CELLS) continue;
       const corner = row * row1 + column;
@@ -518,7 +544,7 @@ export function landMaterial(grain: Texture, time: IUniform<number>): MeshLamber
     common: "attribute float water;\nvarying float vWater;\nvarying vec3 vAway;\nvarying vec2 vPlace;",
     begin_vertex: "vPlace = vec2(position.x + modelMatrix[3].x, -position.z - modelMatrix[3].z);\nvWater = water;\nvAway = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition;",
   }, {
-    common: `uniform sampler2D grain;\nuniform float time;\nvarying float vWater;\nvarying vec3 vAway;\n${MEADOW}`,
+    common: `uniform sampler2D grain;\nuniform float time;\nvarying float vWater;\nvarying vec3 vAway;\n${MEADOW}${LAVA}`,
     color_fragment: `
       diffuseColor.rgb *= 1.0 + 0.1 * spots(vPlace / 170.0) + 0.1 * spots(vPlace / 610.0 + 20.0);
       vec3 plain = diffuseColor.rgb;
@@ -547,6 +573,14 @@ export function landMaterial(grain: Texture, time: IUniform<number>): MeshLamber
         landRelief = 0.3 * fine * smoothstep(0.15, 0.4, steep) * (layers + 0.35 * bare);
         diffuseColor.rgb *= 1.0 + 0.32 * smoothstep(0.2, 0.42, steep) * layers * (1.0 - smoothstep(700.0, 2500.0, awayM));
       }
+      vec3 lava = vec3(0.0);
+      float heat = -vWater;
+      if (heat > 0.01) {
+        float crust;
+        lava = lavaAt(vPlace, heat, time, length(vAway), crust);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.022, 0.02, 0.021), smoothstep(0.03, 0.4, heat + 0.1 * spots(vPlace / 5.0)));
+        landRelief += 0.16 * crust;
+      }
       float wet = smoothstep(0.42, 0.58, vWater);
       if (wet > 0.0) {
         float away = length(vAway);
@@ -556,5 +590,6 @@ export function landMaterial(grain: Texture, time: IUniform<number>): MeshLamber
         landRelief = mix(landRelief, 0.035 * waves, wet);
       }`,
     normal_fragment_maps: bend("landRelief"),
-  }), "snowHere *= 1.0 - smoothstep(0.42, 0.58, vWater);")), "mirrors = wet; rough = mix(0.17, 0.3, smoothstep(50.0, 600.0, vFogDepth));");
+    emissivemap_fragment: "totalEmissiveRadiance += lava;",
+  }), "snowHere *= 1.0 - max(smoothstep(0.42, 0.58, vWater), smoothstep(0.05, 0.3, -vWater));")), "mirrors = wet; rough = mix(0.17, 0.3, smoothstep(50.0, 600.0, vFogDepth));");
 }

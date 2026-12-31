@@ -15,6 +15,8 @@ export interface FamousRoad {
   /** These two replace the usual limits, for short or very steep roads. */
   steepest?: number;
   smoothM?: number;
+  /** The road goes up a volcano, with its crater here. The game adds lava, smoke and black land. */
+  crater?: Place;
   /** What the road should be like, to check the result: its length, and the height of its highest place. Absent for a road that still has to be made. */
   km?: number;
   highestM?: number;
@@ -82,13 +84,16 @@ export const FAMOUS_ROADS: Record<string, FamousRoad[]> = {
     { id: "gavia", name: "Passo di Gavia", from: [46.2586, 10.5087], to: [46.3435, 10.4873], road: /^SS ?300$/, topM: 2618, km: 17.1, highestM: 2618 },
     { id: "pordoi", name: "Passo Pordoi", from: [46.4769, 11.7711], to: [46.4876, 11.8122], road: /^SS ?48$/, topM: 2239, km: 12.6, highestM: 2238 },
     { id: "zoncolan", name: "Monte Zoncolan", from: [46.4829, 12.8654], to: [46.5010, 12.9260], topM: 1735, steepest: 0.19, km: 9.7, highestM: 1734 },
+    { id: "etna", name: "Mount Etna", from: [37.6137, 15.0240], to: [37.6996, 14.9990], road: /^SP ?92$/, crater: [37.7510, 14.9934], km: 18.6, highestM: 1911 },
+    { id: "vesuvius", name: "Mount Vesuvius", from: [40.8060, 14.3480], to: [40.8283, 14.4280], crater: [40.8214, 14.4261], km: 12.7, highestM: 990 },
   ],
   Japan: [
-    { id: "fuji", name: "Mount Fuji Subaru Line", from: [35.4523, 138.7587], to: [35.395, 138.733], road: /^(707|富士スバルライン)$/, topM: 2305, km: 24, highestM: 2305 },
-    { id: "norikura", name: "Norikura Echo Line", from: [36.1222, 137.6270], to: [36.1240, 137.5550], km: 20.3, highestM: 2710 },
-    { id: "hakone", name: "Hakone", from: [35.2332, 139.1035], to: [35.21720, 139.03839], road: /^1$/, topM: 874, km: 13.3, highestM: 874 },
+    { id: "fuji", name: "Mount Fuji Subaru Line", from: [35.4523, 138.7587], to: [35.395, 138.733], road: /^(707|富士スバルライン)$/, topM: 2305, crater: [35.3606, 138.7274], km: 24, highestM: 2305 },
+    { id: "norikura", name: "Norikura Echo Line", from: [36.1222, 137.6270], to: [36.1240, 137.5550], crater: [36.1064, 137.5536], km: 20.3, highestM: 2710 },
+    { id: "hakone", name: "Hakone", from: [35.2332, 139.1035], to: [35.21720, 139.03839], road: /^1$/, topM: 874, crater: [35.2440, 139.0200], km: 13.3, highestM: 874 },
     { id: "shibu", name: "Shibu Pass", from: [36.6208, 138.5963], to: [36.66122, 138.53558], road: /^292$/, topM: 2172, km: 19.3, highestM: 2172 },
     { id: "irohazaka", name: "Irohazaka", from: [36.7390, 139.5271], to: [36.7368, 139.5170], road: /^120$/, topM: 1274, km: 7.2, highestM: 1300 },
+    { id: "aso", name: "Mount Aso", from: [32.9376, 131.0790], to: [32.8830, 131.0560], road: /^111$/, crater: [32.8847, 131.0850], km: 13.1, highestM: 1155 },
   ],
   Norway: [
     { id: "trollstigen", name: "Trollstigen", from: [62.5, 7.67], to: [62.432, 7.664], road: /^63$/, km: 12.2, highestM: 870 },
@@ -116,7 +121,7 @@ export const FAMOUS_ROADS: Record<string, FamousRoad[]> = {
     { id: "angliru", name: "Alto de l'Angliru", from: [43.2307, -5.8820], to: [43.2216, -5.9424], topM: 1570, steepest: 0.2, km: 12.9, highestM: 1575 },
     { id: "covadonga", name: "Lagos de Covadonga", from: [43.3080, -5.0518], to: [43.2690, -4.9850], road: /^CO-4$/, km: 11.7, highestM: 1115 },
     { id: "sierra-nevada", name: "Sierra Nevada to Hoya de la Mora", from: [37.1637, -3.5019], to: [37.0934, -3.3869], road: /^A-395$/, topM: 2500, km: 27.4, highestM: 2499 },
-    { id: "teide", name: "Mount Teide", from: [28.3899, -16.5236], to: [28.2546, -16.6260], road: /^TF-21$/, km: 39.1, highestM: 2372 },
+    { id: "teide", name: "Mount Teide", from: [28.3899, -16.5236], to: [28.2546, -16.6260], road: /^TF-21$/, crater: [28.2724, -16.6425], km: 39.1, highestM: 2372 },
   ],
   Switzerland: [
     { id: "tremola", name: "Gotthard Pass by the Tremola", from: [46.529, 8.608], to: [46.55901, 8.56232], road: /^(561|Via San Gottardo)$/, topM: 2106, km: 13.2, highestM: 2106 },
@@ -134,10 +139,11 @@ export const FAMOUS_ROADS: Record<string, FamousRoad[]> = {
     { id: "cheddar-gorge", name: "Cheddar Gorge", from: [51.2826, -2.7657], to: [51.27565, -2.72087], road: /^B3135$/, smoothM: 100, km: 5.0, highestM: 224 },
   ],
   "United States": [
-    { id: "haleakala", name: "Haleakalā", from: [20.915, -156.382], to: [20.7097, -156.2533], road: /^HI (36|37|365|377|378|390)$/, topM: 3055, km: 56.8, highestM: 3055 },
+    { id: "haleakala", name: "Haleakalā", from: [20.915, -156.382], to: [20.7097, -156.2533], road: /^HI (36|37|365|377|378|390)$/, topM: 3055, crater: [20.7140, -156.2170], km: 56.8, highestM: 3055 },
     { id: "pikes-peak", name: "Pikes Peak", from: [38.8968, -104.9721], to: [38.8404, -105.0440], road: /^Pikes Peak (Highway|Toll Road)$/, topM: 4302, km: 30.3, highestM: 4301 },
     { id: "mount-blue-sky", name: "Mount Blue Sky", from: [39.7426, -105.5136], to: [39.5883, -105.6437], road: /^(CO|SH) (103|5)$/, topM: 4307, km: 44.5, highestM: 4307 },
     { id: "mount-washington", name: "Mount Washington Auto Road", from: [44.2890, -71.2280], to: [44.2705, -71.3033], road: /^Mount Washington Auto Road$/, topM: 1910, steepest: 0.16, km: 12.0, highestM: 1908 },
     { id: "mount-lemmon", name: "Mount Lemmon", from: [32.3090, -110.7190], to: [32.4448, -110.7606], road: /Catalina Highway|General Hitchcock/, km: 35.4, highestM: 2492 },
+    { id: "kilauea", name: "Kīlauea by the Chain of Craters", from: [19.2946, -155.0983], to: [19.4295, -155.2570], road: /Chain of Craters|Crater Rim/, crater: [19.4060, -155.2810], km: 35.2, highestM: 1211 },
   ],
 };

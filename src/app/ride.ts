@@ -159,7 +159,7 @@ if (route.location) {
 }
 loading.show("Building the road and the houses", LAND);
 await letDraw();
-const world = new World(ride.road, route.seed, ground, countryOf(route), route.segments[0]!.surfaces);
+const world = new World(ride.road, route.seed, ground, countryOf(route), route.segments[0]!.surfaces, route.setting.crater);
 ride.surfaces = world.surfaces;
 const timeOfDay = store.loadTimeOfDay() ?? "changes";
 const weather = store.loadWeather() ?? "changes";

@@ -49,7 +49,7 @@ The game needs the browser to pass on Bluetooth. Chrome, Edge and Opera do; Fire
 
 ## 3. Finish the famous roads
 
-- [x] At least five for each of the fifteen countries: 88 in all
+- [x] At least five for each of the fifteen countries: 92 in all
 - [ ] Ride them, and correct what does not look right
 
 ## 4. Ten collections
@@ -62,7 +62,7 @@ The game needs the browser to pass on Bluetooth. Chrome, Edge and Opera do; Fire
 6. [x] Giants of the Alps: 16 climbs
 7. [x] Along the Rhine: 21 stages on the official cycle route (EuroVelo 15, open data)
 8. [ ] Across the Pyrenees, from sea to sea
-9. [ ] Volcanoes of the world
+9. [x] Volcanoes of the world: 9 roads, with lava, black land and smoke
 10. [ ] Coast roads
 11. [ ] Lunch rides: short routes of 20 to 40 minutes
 

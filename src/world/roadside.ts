@@ -166,6 +166,10 @@ export class RoadsideBuilder {
     ];
   }
 
+  private isHot({ east, north }: Place): boolean {
+    return (this.land.volcano?.heatAt(east, north) ?? 0) > 0.05;
+  }
+
   /** Some stretches have a farm: a house, and often a barn. */
   houses(index: number): House[] {
     const known = this.builtHouses.get(index);
@@ -185,7 +189,7 @@ export class RoadsideBuilder {
       });
       const [lowestM, highestM] = [Math.min(...corners), Math.max(...corners)];
       const cover = this.land.coverAt(place.east, place.north);
-      if (cover === "water" || cover === "bare" || cover === "snow") return false;
+      if (cover === "water" || cover === "bare" || cover === "snow" || this.isHot(place)) return false;
       if (highestM - lowestM > MOST_SLOPE_M || !this.finder.isClear(place.east, place.north, HOUSE_AWAY_M - 1)) return false;
       houses.push({ ...place, kind, height: highestM + 0.15, lowestM });
       return true;
@@ -223,7 +227,7 @@ export class RoadsideBuilder {
       const around = [[2, 0], [-2, 0], [0, 2], [0, -2]].map(([east, north]) => this.land.heightAt(place.east + east!, place.north + north!));
       const lowestM = Math.min(...around);
       const isLevel = Math.max(...around) - lowestM < 1.8 && Math.abs(place.height - this.road.at(at).height) < 3;
-      if (this.land.coverAt(place.east, place.north) === "water" || !isLevel || !this.finder.isClear(place.east, place.north, TREAT_AWAY_M - 1)) continue;
+      if (this.land.coverAt(place.east, place.north) === "water" || this.isHot(place) || !isLevel || !this.finder.isClear(place.east, place.north, TREAT_AWAY_M - 1)) continue;
       if (houses.some((house) => Math.hypot(house.east - place.east, house.north - place.north) < TREAT_FROM_HOUSE_M)) continue;
       if (this.village && !this.village.isFree(place.east, place.north, 3)) continue;
       if (this.ways && !this.ways.isFree(place.east, place.north, 2.5)) continue;

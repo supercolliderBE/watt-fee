@@ -88,13 +88,14 @@ function findWay(ways: Way[], from: Place, to: Place, road: RegExp | undefined, 
 }
 
 const wanted = process.argv.slice(2);
-for (const { id, name, from, to, topM, tracks = false, road: roadName, steepest, smoothM, km, highestM } of Object.values(FAMOUS_ROADS).flat()) {
+for (const { id, name, from, to, topM, tracks = false, road: roadName, steepest, smoothM, crater, km, highestM } of Object.values(FAMOUS_ROADS).flat()) {
   if (wanted.length > 0 && !wanted.includes(id)) continue;
   console.log(`\n${id}: should be ${km ?? "?"} km and ${highestM ?? "?"} m high`);
   const ways = await roadsAround(from, to, tracks);
   const way = findWay(ways, from, to, roadName, tracks);
   const { route, even, heights, builtM, mapTopM } = await makeRoute(way, name, `famous-${id}`, { topM, steepest, smoothM });
   route.segments[0]!.surfaces = surfacesOf(route, ways);
+  if (crater) route.setting.crater = crater;
   writeFileSync(new URL(`../routes/${id}.json`, import.meta.url), `${JSON.stringify(route)}\n`);
   const road = new Road(route.segments[0]!.points, route.segments[0]!.isLoop);
   const gradients = road.samples.map(({ gradientPercent }) => gradientPercent);

@@ -17,6 +17,9 @@ const COBBLES = [
   "arenberg", "mons-en-pevele", "carrefour-de-larbre",
 ];
 
+/** Round the world to the west, from Italy. */
+const VOLCANOES = ["vesuvius", "etna", "teide", "haleakala", "kilauea", "hakone", "fuji", "norikura", "aso"];
+
 const famous = (ids: string[]) => ids.map((id) => FAMOUS_ROUTES.find((route) => route.id === `famous-${id}`)!);
 
 /** Routes that belong together. See routes/README.md. */
@@ -31,6 +34,11 @@ export const COLLECTIONS: RouteCollection[] = [
     name: "Cobbled classics",
     about: "The steep cobbled climbs of Flanders and the rough farm roads of northern France. Short, and hard on your legs. On a Tacx Neo you can feel the stones.",
     routes: famous(COBBLES),
+  },
+  {
+    name: "Volcanoes of the world",
+    about: "Nine roads on volcanoes in Italy, Spain, Hawaii and Japan. The roads and mountains are real. The streams of lava are ours: most of these volcanoes are asleep.",
+    routes: famous(VOLCANOES),
   },
   rhine,
 ];

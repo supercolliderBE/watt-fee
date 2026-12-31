@@ -4,7 +4,7 @@ import {
   type Material, type WebGLRenderer,
 } from "three";
 import type { Land } from "../world/land.ts";
-import { isWater, landColor } from "./land-color.ts";
+import { landColor, landKind } from "./land-color.ts";
 
 const SEEN_M = 40_000;
 const LARGEST_M = 25_600;
@@ -24,7 +24,8 @@ interface Square { mesh: Mesh; isUsed: boolean }
  * that are larger, with less detail, the further away they are. Drawn behind the landscape, with its own camera.
  */
 export class FarLand {
-  private scene = new Scene();
+  /** Also for the smoke of a volcano. */
+  readonly scene = new Scene();
   private camera = new PerspectiveCamera();
   private land: Land;
   private material: Material;
@@ -153,7 +154,7 @@ export class FarLand {
         for (const [a, b] of land.ground ? LOOKS : []) {
           const [e, n] = [east + (cc - 1 + a) * cellM, north + (rr - 1 + b) * cellM];
           const cover = land.ground?.coverAt(e, n);
-          if (isWater(cover, (2 * cellM) / length)) wet += 1 / LOOKS.length;
+          wet += landKind(land, cover, e, n, (2 * cellM) / length, cellM) / LOOKS.length;
           mixed.add(landColor(land, cover, e, n, heights[at]!, (2 * cellM) / length, color).multiplyScalar(1 / LOOKS.length));
         }
         water.push(wet);

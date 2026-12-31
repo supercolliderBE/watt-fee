@@ -8,6 +8,7 @@ import { atOnce, Land } from "./land.ts";
 import { noise, randomNumbers } from "./random.ts";
 import { Spans } from "./spans.ts";
 import { Village } from "./village.ts";
+import { Volcano } from "./volcano.ts";
 import { Ways } from "./ways.ts";
 import { archesOf, RoadsideBuilder, type Roadside } from "./roadside.ts";
 
@@ -65,6 +66,7 @@ const TREE_CLEAR_M = 9; // from the middle of the road
 const TUNNEL_CLEAR_M = 7.5;
 const HOUSE_CLEAR_M = 13; // from the middle of a house
 const TREAT_CLEAR_M = 5;
+const HOT_CLEAR_M = 25; // from the middle of a stream of lava to a house or a side road
 const TREES_AWAY_M = 600;
 const PART = 40; // how many things are placed in one go
 const USUAL_BIRDS = 0.6;
@@ -90,8 +92,8 @@ export class World {
   readonly ways: Ways | undefined;
   readonly surfaces: SurfaceList;
 
-  /** With `ground`, the hills and mountains are the real ones. `country`, such as "Italy", decides which silly things stand beside the road. Without `surfaces`, the map decides where the road is gravel. */
-  constructor(road: Road, seed: number, ground?: Ground, country?: string, surfaces?: SurfaceList) {
+  /** With `ground`, the hills and mountains are the real ones. `country`, such as "Italy", decides which silly things stand beside the road. Without `surfaces`, the map decides where the road is gravel. With a `crater`, the road is on a volcano. */
+  constructor(road: Road, seed: number, ground?: Ground, country?: string, surfaces?: SurfaceList, crater?: [latitude: number, longitude: number]) {
     this.road = road;
     this.country = country;
     this.seed = seed;
@@ -103,6 +105,7 @@ export class World {
     this.stretches = Array.from({ length: Math.ceil(road.drawn.length / STRETCH_SAMPLES) }, (_, i) =>
       road.drawn[Math.min(road.drawn.length - 1, Math.floor((i + 0.5) * STRETCH_SAMPLES))]!);
     this.village = ground?.buildings && new Village(ground.buildings, road, STRETCH_SAMPLES, [...archesOf(road).map(({ distanceM }) => road.at(distanceM)), ...(road.turns ?? [])], this.ways);
+    if (ground && crater) this.land.volcano = new Volcano(ground.placeOf(...crater), road, this.land, (east, north) => (this.village?.isFree(east, north, HOT_CLEAR_M) ?? true) && (this.ways?.isFree(east, north, HOT_CLEAR_M) ?? true));
     this.roadsides = new RoadsideBuilder(road, seed, this.land, this.finder, (index) => this.range(index), country, this.village, this.ways, this.spans);
   }
 
@@ -150,6 +153,7 @@ export class World {
       if (!this.finder.isClear(east, north, clearM)) return undefined;
       if (this.spans?.at(at)?.kind === "tunnel" && !this.finder.isClear(east, north, TUNNEL_CLEAR_M)) return undefined;
       if (this.ways && !this.ways.isFree(east, north, 0.2)) return undefined;
+      if (land.volcano && land.volcano.heatAt(east, north) > 0.05) return undefined;
       return { east, north, height: land.heightAt(east, north), sizeM: 1, turn: random() * 2 * Math.PI };
     };
     const tries = (perM: number) => Math.round(perM * lengthOfStretch);

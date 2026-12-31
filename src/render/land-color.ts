@@ -12,6 +12,9 @@ const COVERS: Partial<Record<Cover, Color>> = {
   trees: new Color(0x4c6b34), shrubs: new Color(0x8b8f50), buildings: new Color(0x8f9470), bare: new Color(0xbfb8a8),
   snow: SNOW, water: new Color(0x4f7f95), wetland: new Color(0x6f8248), moss: new Color(0x8c9160),
 };
+/** Cold lava, and which part of each cover it colours. */
+export const BASALT = new Color(0x2b2829);
+const BLACK_PART: Record<Cover, number> = { bare: 0.92, moss: 0.6, shrubs: 0.4, grass: 0.35, trees: 0.12, snow: 0.1, wetland: 0, water: 0, buildings: 0, crops: 0 };
 /** Water is level. Where the map has it on a slope, a satellite saw a dark shadow. */
 export const isWater = (cover: Cover | undefined, up: number): boolean => cover === "water" && up > 0.97;
 const part = (value: number) => Math.min(1, Math.max(0, value));
@@ -21,7 +24,7 @@ const part = (value: number) => Math.min(1, Math.max(0, value));
  * is dry grass, and the rest is green, unless `cover` tells what is really there. Real mountains are higher and
  * steeper than made-up ones, and may have snow.
  */
-export function landColor({ ground, lowestM, highestM }: Land, cover: Cover | undefined, east: number, north: number, height: number, up: number, color = new Color()): Color {
+function usualColor({ ground, lowestM, highestM }: Land, cover: Cover | undefined, east: number, north: number, height: number, up: number, color: Color): Color {
   if (!ground) {
     const dryOverM = Math.max(90, 0.8 * (highestM - lowestM));
     return color.copy(GREEN).lerp(DRY, part((height - lowestM - 15) / dryOverM)).lerp(ROCK, part((0.93 - up) / 0.08));
@@ -40,4 +43,17 @@ export function landColor({ ground, lowestM, highestM }: Land, cover: Cover | un
   return color
     .lerp(ROCK, Math.max(steep, 0.7 * part((height - ground.treeLineM - 200) / 500)))
     .lerp(SNOW, part((height - ground.snowLineM + 100) / 300) * part((up - 0.6) / 0.15));
+}
+
+/** What land is made of, for the material: 1 for water, 0 for land, and down to -1 for hot lava. */
+export function landKind({ volcano }: Land, cover: Cover | undefined, east: number, north: number, up: number, cellM?: number): number {
+  return isWater(cover, up) ? 1 : -(volcano?.heatAt(east, north, cellM) ?? 0);
+}
+
+/** The colour of land at a place. On a volcano, what is bare is black from old lava, and so is the ground beside lava that still flows. */
+export function landColor(land: Land, cover: Cover | undefined, east: number, north: number, height: number, up: number, color = new Color()): Color {
+  usualColor(land, cover, east, north, height, up, color);
+  const { volcano } = land;
+  if (!volcano || cover === "water") return color;
+  return color.lerp(BASALT, Math.max(BLACK_PART[cover ?? "bare"] * volcano.blackAt(east, north), part(5 * volcano.heatAt(east, north))));
 }

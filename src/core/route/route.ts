@@ -13,8 +13,8 @@ export interface Route {
   /** Decides where trees and hills beside the road go: the same seed gives the same world. */
   seed: number;
   generatorVersion: 1;
-  /** Appearance only (SPEC.md 1.6). Not used yet. */
-  setting: { region?: string; terrain?: string; season?: string };
+  /** Appearance only (SPEC.md 1.6). With a `crater`, the road is on a volcano; the others are not used yet. */
+  setting: { region?: string; terrain?: string; season?: string; crater?: [latitude: number, longitude: number] };
   /** Where the real road is. Absent for made-up routes, for files without heights, and in routes from before this was kept. */
   location?: RouteLocation;
   /** For now, every route has one segment. */

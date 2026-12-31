@@ -24,6 +24,7 @@ import { grainTexture } from "./shading.ts";
 import { Sky } from "./sky.ts";
 import { SpeedBlur } from "./speed-blur.ts";
 import { mirrorSky } from "./shine.ts";
+import { VolcanoSmoke } from "./volcano-smoke.ts";
 import { OUTSIDE } from "./weathered.ts";
 
 // The world uses east, north and height. In Three.js, x is east, y is up and z is south.
@@ -55,6 +56,7 @@ export class RideView {
   private detail: Detail;
   private sky: Sky;
   private farLand: FarLand | undefined;
+  private smoke: VolcanoSmoke | undefined;
   private sun = new DirectionalLight();
   private around = new HemisphereLight();
   private fog: Fog | FogExp2;
@@ -115,6 +117,11 @@ export class RideView {
     if (land.ground) {
       const fog = (this.fog = new FogExp2(0, CLEAR_AIR));
       this.farLand = new FarLand(land, landMaterial(grain, { value: 0 }), this.sun, this.around, fog);
+      if (land.volcano) {
+        this.smoke = new VolcanoSmoke(land.volcano, VIEW_M);
+        this.scene.add(this.smoke.near);
+        this.farLand.scene.add(this.smoke.far);
+      }
     } else this.fog = new Fog(0, 250, VIEW_M); // hides where the made-up land ends
     this.scene.fog = this.fog;
     this.landscape = new Landscape(world, grain, routeName, this.detail);
@@ -272,6 +279,7 @@ export class RideView {
     this.riders[0]!.model.setLamps(daylight.lamps, this.camera.matrixWorldInverse);
     this.lightAround(daylight, { east: here.east + this.detail.shadowM * 0.6 * lookEast, north: here.north + this.detail.shadowM * 0.6 * lookNorth, height: here.height });
     if (this.fog instanceof FogExp2) this.fog.density = CLEAR_AIR * (1 + (RAIN_HAZE - 1) * weather.falling);
+    this.smoke?.update(daylight, CLEAR_AIR * (1 + (RAIN_HAZE - 1) * weather.falling), passedS);
     this.outside += ((this.world.isInTunnel(followed.position.distanceM) ? 0 : 1) - this.outside) * (1 - Math.exp(-elapsedS * 5));
     this.snowPart = Math.min(1, Math.max(0, (here.height - this.snowFromM + 90) / 180));
     const seen = daylight.haze.clone().lerp(daylight.above, 0.5).multiplyScalar(1.15);

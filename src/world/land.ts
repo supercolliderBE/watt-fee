@@ -5,6 +5,7 @@ import type { Road } from "../core/route/route.ts";
 import type { Ground } from "./ground.ts";
 import { noise } from "./random.ts";
 import { gullyM, type Spans } from "./spans.ts";
+import type { Volcano } from "./volcano.ts";
 
 /** A square of land. Its heights go row by row from the south, with one extra row and column on each side. */
 export interface LandTile {
@@ -49,6 +50,8 @@ export class Land {
   readonly highestM: number;
   /** The real land, if it is known. Otherwise the land is made up. */
   readonly ground: Ground | undefined;
+  /** If the road is on one: it needs to know where houses and other roads are, so it is made later. */
+  volcano: Volcano | undefined;
   /** How much higher the road was recorded than the real land is, for each of `road.drawn`. */
   private differences: number[] = [];
   private usualDifferenceM = 0;

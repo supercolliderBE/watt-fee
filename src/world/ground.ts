@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Building } from "../core/route/building.ts";
 import type { Way } from "../core/route/way.ts";
-import { toDegrees, type Cover, type CoverMap, type HeightMap, type RouteLocation } from "../core/route/location.ts";
+import { toDegrees, toMetres, type Cover, type CoverMap, type HeightMap, type RouteLocation } from "../core/route/location.ts";
 
 /** The real land around a route, in the metres of that route. */
 export class Ground {
@@ -32,6 +32,11 @@ export class Ground {
   /** Whether it is known what covers the land. */
   get hasCovers(): boolean {
     return this.covers !== undefined;
+  }
+
+  /** Where a place on earth is, in the metres of the route. */
+  placeOf(latitude: number, longitude: number): { east: number; north: number } {
+    return toMetres(this.location, latitude, longitude);
   }
 
   heightAt(east: number, north: number): number {
