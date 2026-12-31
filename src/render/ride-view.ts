@@ -114,7 +114,7 @@ export class RideView {
     this.scene.add(this.sun, this.sun.target, this.around);
     const grain = grainTexture(this.renderer.capabilities.getMaxAnisotropy());
     const { land } = world;
-    this.sky = new Sky(!land.ground);
+    this.sky = new Sky(!land.ground, this.detail.clouds, weatherSeed);
     if (land.ground) {
       const fog = (this.fog = new FogExp2(0, CLEAR_AIR));
       this.farLand = new FarLand(land, landMaterial(grain, { value: 0 }, land.hasLimestone), this.sun, this.around, fog);
@@ -172,6 +172,7 @@ export class RideView {
     this.detail = DETAIL[graphics];
     this.sizeShadows();
     this.landscape.setDetail(this.detail);
+    this.sky.setDetail(this.detail.clouds);
     this.setSteps();
     this.setLens();
     this.resize();
@@ -301,6 +302,7 @@ export class RideView {
 
   private drawPicture(daylight: Daylight, sunTurn: number, elapsedS: number): void {
     this.drawShadows();
+    this.sky.prepare(this.renderer, daylight, elapsedS);
     this.lens?.open(this.renderer);
     this.renderer.clear();
     useLayer(this.renderer, "sky");

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Graphics } from "../core/graphics.ts";
+import type { CloudDetail } from "./clouds.ts";
 
 export interface Detail {
   /** For each point of the screen, in both directions, at most. */
@@ -19,10 +20,11 @@ export interface Detail {
   farStep: number;
   /** The same for the rider's body and clothes. */
   riderStep: number;
+  clouds: CloudDetail;
 }
 
 export const DETAIL: Record<Graphics, Detail> = {
-  simple: { mostPixels: 0.8, shadowPixels: 1024, shadowM: 60, treeDetail: 0.3, grassM: 40, grassPart: 0.4, hasBlur: false, contactSamples: 0, farStep: 3, riderStep: 2 },
-  normal: { mostPixels: 1.15, shadowPixels: 2048, shadowM: 100, treeDetail: 0.6, grassM: 60, grassPart: 0.7, hasBlur: true, contactSamples: 8, farStep: 2, riderStep: 1 },
-  beautiful: { mostPixels: 1.5, shadowPixels: 4096, shadowM: 130, treeDetail: 1, grassM: 75, grassPart: 1, hasBlur: true, contactSamples: 14, farStep: 1, riderStep: 1 },
+  simple: { mostPixels: 0.8, shadowPixels: 1024, shadowM: 60, treeDetail: 0.3, grassM: 40, grassPart: 0.4, hasBlur: false, contactSamples: 0, farStep: 3, riderStep: 2, clouds: { pixels: 2048, steps: 40 } },
+  normal: { mostPixels: 1.15, shadowPixels: 2048, shadowM: 100, treeDetail: 0.6, grassM: 60, grassPart: 0.7, hasBlur: true, contactSamples: 8, farStep: 2, riderStep: 1, clouds: { pixels: 3072, steps: 64 } },
+  beautiful: { mostPixels: 1.5, shadowPixels: 4096, shadowM: 130, treeDetail: 1, grassM: 75, grassPart: 1, hasBlur: true, contactSamples: 14, farStep: 1, riderStep: 1, clouds: { pixels: 4096, steps: 88 } },
 };

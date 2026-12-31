@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  AdditiveBlending, BackSide, BufferGeometry, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, HemisphereLight, IcosahedronGeometry,
-  InstancedMesh, Matrix3, Mesh, MeshLambertMaterial, Object3D, PerspectiveCamera, Points, Scene, ShaderMaterial, SphereGeometry, Vector3,
+  AdditiveBlending, BackSide, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Matrix3, Mesh, PerspectiveCamera, Points, Scene, ShaderMaterial, SphereGeometry, Vector3,
   type WebGLRenderer,
 } from "three";
+import { Clouds, type CloudDetail } from "./clouds.ts";
 import { DAY_HAZE, type Daylight } from "./daylight.ts";
 import { randomNumbers, SPOT_UNIFORMS, SPOTS } from "./shading.ts";
 
-const CLOUDS = 26;
-const DRIFT = 0.0015; // radians a second
 const STARS = 5000;
 /** The stars turn around this, as around the North Star. */
 const POLE = new Vector3(0, 0.8, -0.6);
@@ -20,19 +18,17 @@ const POLE = new Vector3(0, 0.8, -0.6);
 export class Sky {
   private scene = new Scene();
   private camera = new PerspectiveCamera(60, 1, 0.1, 20);
-  private puffs = new MeshLambertMaterial({ color: 0xffffff, transparent: true });
-  private clouds = clouds(this.puffs);
-  private sun = new DirectionalLight();
-  private around = new HemisphereLight();
+  private clouds: Clouds;
   private dome = domeMaterial();
   private starry = starMaterial();
   private stars = stars(this.starry);
   private ridges: { material: ShaderMaterial; tint: Color }[] = [];
   private time = 0;
 
-  /** Without `hasMountains`, only sky and clouds: the real mountains are drawn over it. */
-  constructor(hasMountains: boolean) {
-    this.scene.add(this.sun, this.around, new Mesh(new SphereGeometry(10, 32, 24), this.dome), this.stars, this.clouds);
+  /** `seed` is for the clouds. Without `hasMountains`, only sky and clouds: the real mountains are drawn over it. */
+  constructor(hasMountains: boolean, detail: CloudDetail, seed: number) {
+    this.clouds = new Clouds(detail, seed);
+    this.scene.add(new Mesh(new SphereGeometry(10, 32, 24), this.dome), this.stars, this.clouds.mesh);
     if (!hasMountains) return;
     for (const [distance, height, tint, seed] of [[9, 0.1, 0xa9c0d3, 1], [8, 0.055, 0x86a5b0, 2]] as const) {
       const material = ridgeMaterial();
@@ -41,20 +37,18 @@ export class Sky {
     }
   }
 
+  setDetail(detail: CloudDetail): void {
+    this.clouds.setDetail(detail);
+  }
+
+  /** Works on the clouds. Before the picture begins: a graphics card does one large picture at a time. */
+  prepare(renderer: WebGLRenderer, light: Daylight, elapsedS: number): void {
+    this.clouds.prepare(renderer, light, elapsedS);
+  }
+
   /** `turn` is how far the stars went round, in radians. */
   draw(renderer: WebGLRenderer, view: PerspectiveCamera, light: Daylight, turn: number, elapsedS: number): void {
     this.time += elapsedS;
-    // Below a grey sky there are no separate clouds.
-    this.puffs.opacity = 1 - Math.min(1, 1.3 * light.clouds);
-    this.clouds.visible = this.puffs.opacity > 0;
-    this.clouds.rotation.y += DRIFT * elapsedS;
-    this.sun.position.copy(light.from);
-    this.sun.color.copy(light.light);
-    this.sun.intensity = light.lightPower * 0.6;
-    // From below, clouds have the colour of the air far away.
-    this.around.color.copy(light.above).lerp(WHITE, 0.4 * (1 - light.night));
-    this.around.groundColor.copy(light.haze).multiplyScalar(0.85);
-    this.around.intensity = light.aroundPower * 1.45;
     const { uniforms } = this.dome;
     for (const name of ["haze", "middle", "high", "glow", "sun", "moon"] as const) uniforms[name]!.value.copy(light[name]);
     uniforms.glowPower!.value = light.glowPower;
@@ -81,8 +75,6 @@ export class Sky {
     renderer.render(this.scene, this.camera);
   }
 }
-
-const WHITE = new Color(0xffffff);
 
 /** The inside of a ball: haze at the horizon, darker above, and warmer towards the sun. With the sun itself, the moon and the Milky Way. */
 function domeMaterial(): ShaderMaterial {
@@ -232,32 +224,3 @@ function mountains(distance: number, height: number, material: ShaderMaterial, s
   geometry.setIndex(indices);
   return new Mesh(geometry, material);
 }
-
-/** Each cloud is a row of flattened balls, larger in the middle. */
-function clouds(material: MeshLambertMaterial): Group {
-  const PUFFS = 7;
-  const puffs = new InstancedMesh(new IcosahedronGeometry(1, 2), material, CLOUDS * PUFFS);
-  const place = new Object3D();
-  for (let c = 0; c < CLOUDS; c++) {
-    const angle = ((c + 0.7 * varied(c)) / CLOUDS) * 2 * Math.PI;
-    const up = 0.13 + 0.4 * varied(c + 50) ** 1.5; // low clouds are in view while riding
-    const size = 0.16 + 0.22 * varied(c + 100);
-    for (let p = 0; p < PUFFS; p++) {
-      const along = (p / (PUFFS - 1)) * 2 - 1;
-      const puff = size * (0.35 + 0.55 * (1 - along ** 2)) * (0.75 + 0.5 * varied(c * PUFFS + p + 200));
-      const turned = angle + along * size * 0.26;
-      place.position.set(Math.cos(turned) * 7, up * 7 + puff * 0.35, Math.sin(turned) * 7);
-      place.scale.set(puff, puff * 0.6, puff);
-      place.updateMatrix();
-      puffs.setMatrixAt(c * PUFFS + p, place.matrix);
-    }
-  }
-  puffs.renderOrder = 1; // in front of the stars
-  return new Group().add(puffs);
-}
-
-/** A number from 0 to 1 that looks random, but is always the same for the same `n`. */
-const varied = (n: number): number => {
-  const value = Math.sin(n * 127.1 + 11.7) * 43758.5453;
-  return value - Math.floor(value);
-};
