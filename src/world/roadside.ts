@@ -239,7 +239,8 @@ export class RoadsideBuilder {
     const { village, road } = this;
     if (!village) return [];
     const [fromM, toM] = this.metres(index);
-    const things = [...this.signs.map(({ distanceM, side }) => this.beside(distanceM, side * SIGN_AWAY_M)), ...archesOf(road).flatMap(({ distanceM }) => [-1, 1].map((side) => this.beside(distanceM, side * LAMP_AWAY_M)))];
+    // Without their heights: these are on the whole road, and the land there would have to be made.
+    const things = [...this.signs.map(({ distanceM, side }) => this.flatBeside(distanceM, side * SIGN_AWAY_M)), ...archesOf(road).flatMap(({ distanceM }) => [-1, 1].map((side) => this.flatBeside(distanceM, side * LAMP_AWAY_M)))];
     const lamps: Place[] = [];
     for (let slot = Math.ceil(fromM / LAMP_EVERY_M); slot * LAMP_EVERY_M < toM; slot++) {
       const at = slot * LAMP_EVERY_M;
@@ -295,9 +296,13 @@ export class RoadsideBuilder {
 
   /** A place at a distance along the road, to the right of its middle. */
   private beside(distanceM: number, rightM: number): Place {
+    const place = this.flatBeside(distanceM, rightM);
+    return { ...place, height: this.land.heightAt(place.east, place.north), sizeM: 1, turn: this.road.at(distanceM).heading };
+  }
+
+  private flatBeside(distanceM: number, rightM: number): { east: number; north: number } {
     const { east, north, heading } = this.road.at(distanceM);
-    const place = { east: east + Math.sin(heading) * rightM, north: north - Math.cos(heading) * rightM };
-    return { ...place, height: this.land.heightAt(place.east, place.north), sizeM: 1, turn: heading };
+    return { east: east + Math.sin(heading) * rightM, north: north - Math.cos(heading) * rightM };
   }
 }
 

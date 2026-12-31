@@ -4,7 +4,7 @@ import { RoadFinder } from "../core/route/road-finder.ts";
 import type { Road } from "../core/route/route.ts";
 import { surfacesAlong, type SurfaceList } from "../core/route/surface.ts";
 import type { Ground } from "./ground.ts";
-import { Land } from "./land.ts";
+import { atOnce, Land } from "./land.ts";
 import { noise, randomNumbers } from "./random.ts";
 import { Spans } from "./spans.ts";
 import { Village } from "./village.ts";
@@ -66,6 +66,7 @@ const TUNNEL_CLEAR_M = 7.5;
 const HOUSE_CLEAR_M = 13; // from the middle of a house
 const TREAT_CLEAR_M = 5;
 const TREES_AWAY_M = 600;
+const PART = 40; // how many things are placed in one go
 const USUAL_BIRDS = 0.6;
 const BIRDS_M = 80; // how far away the land is looked at for them
 
@@ -123,10 +124,16 @@ export class World {
   }
 
   stretch(index: number): Stretch {
+    return atOnce(this.stretchInParts(index));
+  }
+
+  /** The same, in small parts. */
+  *stretchInParts(index: number): Generator<void, Stretch> {
     const { from, to } = this.range(index);
     const { drawn, lengthM, samples } = this.road;
     const { land, seed } = this;
     const roadside = this.roadsides.build(index, this.isOldRoad(index));
+    yield;
     const made: Stretch = { from, to, trees: [], bushes: [], rocks: [], flowers: [], grass: new Float32Array(), roadside };
     // Where the ride comes back over a road, everything beside it is there already.
     if (this.isOldRoad(index)) return made;
@@ -148,6 +155,7 @@ export class World {
     const tries = (perM: number) => Math.round(perM * lengthOfStretch);
     const things = [...roadside.fences.flat(), ...roadside.signs, ...roadside.lamps];
     const built = this.builtAround(index);
+    yield;
     /** Nothing large grows in a house or a giant snack, through a fence or in front of a sign. */
     const isFree = (place: Place, wideM: number) => !built.some(({ east, north, clearM }) => Math.hypot(east - place.east, north - place.north) < clearM)
       && (this.village?.isFree(place.east, place.north, wideM) ?? true)
@@ -164,6 +172,7 @@ export class World {
     const highness = (place: Place) => (ground ? (place.height - ground.treeLineM + 1000) / 1000 : (place.height - land.lowestM) / 180);
 
     for (let i = tries(land.ground?.hasCovers ? TREES_PER_M_IN_WOODS : TREES_PER_M); i > 0; i--) {
+      if (i % PART === 0) yield;
       // Most stand near the road, where they show how fast the rider goes. The others make the hills green.
       const place = beside(TREE_CLEAR_M, random() < 0.6 ? 220 * random() ** 2 : TREES_AWAY_M * random());
       if (!place || random() > chance("trees", place, 0.3 + 1.1 * woods(place))) continue;
@@ -176,12 +185,14 @@ export class World {
       if (isFree(tree, this.village ? 3 : 0.5)) made.trees.push(tree);
     }
     for (let i = tries(BUSHES_PER_M); i > 0; i--) {
+      if (i % PART === 0) yield;
       const place = beside(6.5, 160 * random() ** 2);
       if (!place || random() > chance("bushes", place, 0.4 + woods(place))) continue;
       const bush = { ...place, sizeM: 0.6 + 1.1 * random() };
       if (isFree(bush, bush.sizeM)) made.bushes.push(bush);
     }
     for (let i = tries(ROCKS_PER_M); i > 0; i--) {
+      if (i % PART === 0) yield;
       const place = beside(5.5, 260 * random() ** 1.5);
       // More of them high up.
       if (!place || random() > chance("rocks", place, 0.15 + 0.9 * Math.min(1, Math.max(0, highness(place))))) continue;
@@ -189,6 +200,7 @@ export class World {
       if (isFree(rock, rock.sizeM)) made.rocks.push(rock);
     }
     for (let i = tries(FLOWERS_PER_M); i > 0; i--) {
+      if (i % PART === 0) yield;
       const place = beside(GRASS_FROM_M + 0.3, 30 * random() ** 1.5);
       if (!place || noise(seed + 8, place.east / 14, place.north / 14) < 0.25 + 0.3 * random() || random() > chance("flowers", place, 1)) continue;
       const which = noise(seed + 9, place.east / 60, place.north / 60) + 0.15 * (random() - 0.5);
@@ -201,6 +213,7 @@ export class World {
       grass.push(place.east, place.north, place.height, sizeM, place.turn);
     };
     for (let i = tries(TUFTS_PER_M); i > 0; i--) {
+      if (i % PART === 0) yield;
       // Low right beside the road, where it is mown, and in the end higher.
       const isEdge = random() < 0.2;
       const sizeM = isEdge ? 0.09 + 0.07 * random() : 0.17 + 0.2 * random();

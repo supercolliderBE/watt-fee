@@ -18,11 +18,12 @@ const RAIL_M = 0.9;
 const PILLARS_FROM_M = 30; // shorter bridges have none
 const PILLARS_APART_M = 20;
 
-/** The side roads and rivers of one stretch, lying on the land. */
-export function wayMeshes(world: World, stretch: number, origin: Flat, dry: Material, wet: Material): Mesh[] {
+/** The side roads and rivers of one stretch, lying on the land. Made in small parts. */
+export function* wayMeshes(world: World, stretch: number, origin: Flat, dry: Material, wet: Material): Generator<void, Mesh[]> {
   const { ways, land } = world;
   const lines = ways?.lines(stretch, land) ?? [];
-  return [false, true].flatMap((isWater) => {
+  const meshes: Mesh[] = [];
+  for (const isWater of [false, true]) {
     const [positions, colors, normals, places]: [number[], number[], number[], number[]] = [[], [], [], []];
     // Where they cross, the later one is on top.
     const order = ["path", "track", "street", "water"];
@@ -35,6 +36,7 @@ export function wayMeshes(world: World, stretch: number, origin: Flat, dry: Mate
         return { left: { ...left, side: -half, shown }, right: { ...right, side: half, shown } };
       });
       for (let i = 1; i < edges.length; i++) {
+        if (i % 8 === 0) yield;
         const [a, b] = [edges[i - 1]!, edges[i]!];
         for (const [p, q, r] of [[a.right, b.right, b.left], [a.right, b.left, a.left]] as const) {
           const size = (q.east - p.east) * (r.north - p.north) - (r.east - p.east) * (q.north - p.north);
@@ -66,7 +68,8 @@ export function wayMeshes(world: World, stretch: number, origin: Flat, dry: Mate
         }
       }
     }
-    if (positions.length === 0) return [];
+    yield;
+    if (positions.length === 0) continue;
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
     geometry.setAttribute("normal", new Float32BufferAttribute(normals, 3));
@@ -76,8 +79,9 @@ export function wayMeshes(world: World, stretch: number, origin: Flat, dry: Mate
     const mesh = new Mesh(geometry, isWater ? wet : dry);
     mesh.position.set(origin.east, 0, -origin.north);
     mesh.receiveShadow = true;
-    return [mesh];
-  });
+    meshes.push(mesh);
+  }
+  return meshes;
 }
 
 /**

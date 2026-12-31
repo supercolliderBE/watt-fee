@@ -32,7 +32,8 @@ const BLADES_M = 20; // closer than this, patches of grass have all their blades
 const CASTS_M = 150; // things this far outside the place with shadows can still cast one into it
 export const FAR_M = 1100; // nothing beside the road is drawn further away
 const STRETCH_M = FAR_M + 100;
-const PREPARE_M = FAR_M + 700; // the shape of the land is needed this far, because trees stand far beside the road
+const PREPARE_M = FAR_M + 1050; // the shape of the land is needed this far, because trees and what they make room for stand far beside the road
+const WORK_MS = 2; // spent on new things in one picture, and as much on choosing: more would be a hitch
 const FORGET_M = 2800;
 const CHOOSE_EVERY_M = 4;
 const CHOOSE_TURN = 0.04; // radians
@@ -124,7 +125,11 @@ export class Landscape {
   private crowds = new Map<string, Crowd[]>();
   private time: IUniform<number> = { value: 0 };
   private chosen: View | undefined;
-  private hasNewDetail = false;
+  private hasChanged = false;
+  /** The kinds of things of which the ones to draw are still to be chosen. */
+  private toChoose: string[] = [];
+  /** What is being made, in small parts. */
+  private work: Generator<void> | undefined;
   private grassM: IUniform<number> = { value: DETAIL.beautiful.grassM };
   private color = new Color();
 
@@ -206,7 +211,7 @@ export class Landscape {
       crowds.forEach((crowd, i) => crowd.setReach(...(reaches[i] as [number, number, number?])));
     }
     this.grassM.value = grassM;
-    this.hasNewDetail = true;
+    this.hasChanged = true;
   }
 
   /** Makes what comes into sight, a little for each picture, and removes what is left behind. */
@@ -215,8 +220,8 @@ export class Landscape {
     const [east, north] = [camera.position.x, -camera.position.z];
     const isNew = this.chosen === undefined || Math.hypot(camera.position.x - this.chosen.x, camera.position.z - this.chosen.z) > 500;
     // At the start, or after a jump, everything is needed at once.
-    let hasChanged = this.makeNext(east, north);
-    while (isNew && this.makeNext(east, north)) hasChanged = true;
+    const workMs = isNew ? Infinity : WORK_MS;
+    while (this.makeNext(east, north, workMs) && isNew);
 
     const [, , , , , , , , ahead0, , ahead2] = camera.matrixWorld.elements;
     const size = Math.hypot(ahead0!, ahead2!) || 1;
@@ -227,16 +232,22 @@ export class Landscape {
     const old = this.chosen;
     const hasMoved = !old || Math.hypot(view.x - old.x, view.z - old.z) > CHOOSE_EVERY_M || Math.abs(view.wide - old.wide) > 0.03 * old.wide
       || Math.abs(view.aheadX * old.aheadZ - view.aheadZ * old.aheadX) > CHOOSE_TURN;
-    if (!hasMoved && !hasChanged && !this.hasNewDetail) return;
-    this.hasNewDetail = false;
-    this.chosen = view;
-    this.removeFar(east, north);
+    if (this.toChoose.length === 0 && (hasMoved || this.hasChanged)) {
+      this.hasChanged = false;
+      this.chosen = view;
+      this.removeFar(east, north);
+      this.toChoose = [...this.crowds.keys()];
+    }
+    if (this.toChoose.length === 0) return;
     const [originX, originZ] = [Math.round(view.x / 100) * 100, Math.round(view.z / 100) * 100];
     const pieces = [...this.pieces.values()];
-    for (const [kind, crowds] of this.crowds) {
+    // One kind after another. A few pictures later is soon enough, because a little more is drawn than can be seen.
+    const until = performance.now() + workMs;
+    do {
+      const kind = this.toChoose.shift()!;
       const spots = pieces.flatMap((piece) => piece.spots.get(kind) ?? []);
-      for (const crowd of crowds) crowd.choose(spots, view, originX, originZ);
-    }
+      for (const crowd of this.crowds.get(kind)!) crowd.choose(spots, view, originX, originZ);
+    } while (this.toChoose.length > 0 && performance.now() < until);
   }
 
   /** Where the light of the street lamps comes from. */
@@ -244,11 +255,21 @@ export class Landscape {
     return [...this.pieces.values()].flatMap(({ lampHeads }) => lampHeads);
   }
 
-  /** Makes the nearest thing that is missing. Returns false if there is nothing to do. */
-  private makeNext(east: number, north: number): boolean {
+  /** Works for a moment on the nearest thing that is missing. Returns false if there is nothing to do. */
+  private makeNext(east: number, north: number, workMs: number): boolean {
+    this.work ??= this.findWork(east, north);
+    if (!this.work) return false;
+    const until = performance.now() + workMs;
+    do {
+      if (this.work.next().done) this.work = undefined;
+    } while (this.work && performance.now() < until);
+    return true;
+  }
+
+  private findWork(east: number, north: number): Generator<void> | undefined {
     const { land, stretches } = this.world;
-    let nearest: { awayM: number; make: () => void } | undefined;
-    const consider = (awayM: number, make: () => void) => {
+    let nearest: { awayM: number; make: () => Generator<void> } | undefined;
+    const consider = (awayM: number, make: () => Generator<void>) => {
       if (!nearest || awayM < nearest.awayM) nearest = { awayM, make };
     };
     const reach = Math.ceil(PREPARE_M / TILE_M);
@@ -257,16 +278,20 @@ export class Landscape {
       for (let row = middleRow - reach; row <= middleRow + reach; row++) {
         const outside = (low: number, at: number) => Math.max(0, low - at, at - low - TILE_M);
         const awayM = Math.hypot(outside(column * TILE_M, east), outside(row * TILE_M, north));
-        if (awayM < PREPARE_M && !land.hasTile(column, row)) consider(awayM - 700, () => land.tile(column, row));
-        else if (awayM < FAR_M && !this.tiles.has(`${column} ${row}`)) consider(awayM, () => this.addTile(column, row));
+        if (awayM < PREPARE_M && !land.hasTile(column, row)) consider(awayM - (PREPARE_M - STRETCH_M), () => land.prepare(column, row));
+        else if (awayM < FAR_M && !this.tiles.has(`${column} ${row}`)) consider(awayM, () => this.makeTile(column, row));
       }
     }
     stretches.forEach((middle, i) => {
       const awayM = Math.hypot(middle.east - east, middle.north - north);
       if (awayM < STRETCH_M && !this.pieces.has(i)) consider(awayM, () => this.addPiece(i));
     });
-    nearest?.make();
-    return nearest !== undefined;
+    return nearest?.make();
+  }
+
+  private *makeTile(column: number, row: number): Generator<void> {
+    if (!this.world.land.hasTile(column, row)) yield* this.world.land.prepare(column, row);
+    this.addTile(column, row);
   }
 
   private addTile(column: number, row: number): { colors: Color[] } {
@@ -288,13 +313,16 @@ export class Landscape {
     return made;
   }
 
-  private addPiece(index: number): void {
+  private *addPiece(index: number): Generator<void> {
     const { world, color } = this;
-    const stretch = world.stretch(index);
+    const stretch = yield* world.stretchInParts(index);
+    yield;
     const group = new Group();
     for (const mesh of roadMeshes(world, stretch, this.tarmac, this.painted, this.verge)) group.add(mesh);
+    yield;
     const origin = world.stretches[index]!;
-    for (const mesh of wayMeshes(world, index, origin, this.wayMaterial, this.riverMaterial)) group.add(mesh);
+    for (const mesh of yield* wayMeshes(world, index, origin, this.wayMaterial, this.riverMaterial)) group.add(mesh);
+    yield;
     for (const mesh of stoneworks(world, index, stretch.from, stretch.to, origin, this.painted)) group.add(mesh);
     world.road.turns?.forEach((turn, i) => {
       const { drawn, lengthM } = world.road;
@@ -305,9 +333,10 @@ export class Landscape {
       const edgesToM = beyond.reduce((a, b) => Math.max(a, b));
       for (const mesh of roundaboutMeshes(turn, turn.linkM - edgesToM, surfaceAt(world.surfaces, i === 0 ? 0 : lengthM), this.tarmac, this.painted)) group.add(mesh);
     });
+    yield;
     this.roadside.addTo(group, stretch.roadside, index);
+    yield;
     const lampHeads = this.streetLamps.addTo(group, stretch.roadside.lamps);
-    this.group.add(group);
 
     const spots = new Map<string, Spots>();
     const add = (kind: string, places: Place[], colorAt: (place: Place, color: Color) => void) => {
@@ -326,8 +355,11 @@ export class Landscape {
       const [east, north, height, sizeM, turn] = stretch.grass.subarray(i, i + GRASS_FIELDS) as unknown as [number, number, number, number, number];
       tufts.push({ east, north, height, sizeM, turn });
     }
+    yield;
     add("tuft", tufts, this.landColorAt);
+    this.group.add(group);
     this.pieces.set(index, { group, spots, lampHeads });
+    this.hasChanged = true;
   }
 
   /** The colour between the four corners around a place, so that grass has the colour of the land below it. */

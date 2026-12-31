@@ -14,6 +14,14 @@ export interface LandTile {
   heights: Float32Array;
 }
 
+/** Does work that is split in small parts, for a ride without hitches, in one go. */
+export function atOnce<T>(work: Generator<void, T>): T {
+  for (;;) {
+    const { done, value } = work.next();
+    if (done) return value;
+  }
+}
+
 export const CELL_M = 10;
 export const TILE_CELLS = 50;
 export const TILE_M = CELL_M * TILE_CELLS;
@@ -98,9 +106,13 @@ export class Land {
   /** Tiles are counted from the start of the road, to the east and the north. */
   tile(column: number, row: number): LandTile {
     const key = `${column} ${row}`;
-    let tile = this.tiles.get(key);
-    if (!tile) this.tiles.set(key, (tile = this.makeTile(column * TILE_M, row * TILE_M)));
-    return tile;
+    if (!this.tiles.has(key)) atOnce(this.prepare(column, row));
+    return this.tiles.get(key)!;
+  }
+
+  /** Makes a tile in small parts. */
+  *prepare(column: number, row: number): Generator<void> {
+    this.tiles.set(`${column} ${row}`, yield* this.makeTile(column * TILE_M, row * TILE_M));
   }
 
   /** The height of the land as it is drawn: each cell is two flat triangles. */
@@ -122,7 +134,7 @@ export class Land {
     }
   }
 
-  private makeTile(east: number, north: number): LandTile {
+  private *makeTile(east: number, north: number): Generator<void, LandTile> {
     const around = (metres: number) => this.finder.within(east - metres, north - metres, east + TILE_M + metres, north + TILE_M + metres);
     const near = around(SHELF_M + BLEND_M + 2 * CELL_M);
     const wide = around(REACH_M).filter((i) => i % 4 === 0).map((i): Influence => {
@@ -133,6 +145,7 @@ export class Land {
     });
     const heights = new Float32Array(TILE_ROW ** 2);
     for (let row = 0; row < TILE_ROW; row++) {
+      yield;
       for (let column = 0; column < TILE_ROW; column++) {
         heights[row * TILE_ROW + column] = this.heightOf(east + (column - 1) * CELL_M, north + (row - 1) * CELL_M, near, wide);
       }

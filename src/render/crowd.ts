@@ -1,21 +1,31 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, type BufferGeometry, type Color, type Group, type Material } from "three";
 
-/** Where things stand, prepared for drawing: x, y, z, size × cos, size × sin, size, and a colour. */
-export type Spots = Float32Array;
+/** Where things stand, prepared for drawing. */
+export interface Spots {
+  /** For each: x, y, z, size × cos, size × sin, size, and a colour. */
+  values: Float32Array;
+  /** All stand within `radiusM` of this place. */
+  x: number;
+  z: number;
+  radiusM: number;
+}
 const FIELDS = 9;
 
 export function makeSpots<P extends { east: number; north: number; height: number; sizeM: number; turn: number }>(
   places: readonly P[], colorAt: (place: P, color: Color) => void, color: Color,
 ): Spots {
-  const spots = new Float32Array(places.length * FIELDS);
+  const values = new Float32Array(places.length * FIELDS);
+  const [x, z] = [places.reduce((sum, { east }) => sum + east, 0) / places.length, -places.reduce((sum, { north }) => sum + north, 0) / places.length];
+  let radiusM = 0;
   places.forEach((place, i) => {
     color.setRGB(1, 1, 1);
     colorAt(place, color);
     const { east, north, height, sizeM, turn } = place;
-    spots.set([east, height, -north, sizeM * Math.cos(turn), sizeM * Math.sin(turn), sizeM, color.r, color.g, color.b], i * FIELDS);
+    radiusM = Math.max(radiusM, Math.hypot(east - x, -north - z));
+    values.set([east, height, -north, sizeM * Math.cos(turn), sizeM * Math.sin(turn), sizeM, color.r, color.g, color.b], i * FIELDS);
   });
-  return spots;
+  return { values, x, z, radiusM };
 }
 
 export interface View {
@@ -63,13 +73,14 @@ export class Crowd {
 
   /** Chooses which to draw. Numbers on the graphics card are not exact far from 0, so they count from a place near the camera. */
   choose(all: readonly Spots[], view: View, originX: number, originZ: number): void {
-    const total = all.reduce((sum, spots) => sum + spots.length / FIELDS, 0);
+    const near = all.filter(({ x, z, radiusM }) => Math.hypot(x - view.x, z - view.z) - radiusM < this.toM);
+    const total = near.reduce((sum, { values }) => sum + values.length / FIELDS, 0);
     if (total > this.mesh.instanceMatrix.count) this.grow(total);
     const matrices = this.mesh.instanceMatrix.array;
     const colors = this.mesh.instanceColor!.array;
     const [from, to] = [this.fromM ** 2, this.toM ** 2];
     let count = 0;
-    for (const spots of all) {
+    for (const { values: spots } of near) {
       for (let i = 0; i < spots.length; i += FIELDS) {
         if (this.part < 1 && ((i / FIELDS) * 0.618034) % 1 >= this.part) continue;
         const [x, z] = [spots[i]!, spots[i + 2]!];
