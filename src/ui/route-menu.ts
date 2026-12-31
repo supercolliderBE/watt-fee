@@ -14,7 +14,9 @@ interface Actions {
   remove(route: Route): Promise<void>;
   /** Where the route starts. Unknown if its location was not kept. */
   countryOf(route: Route): string | undefined;
-  /** Starts the page again with this route. */
+  /** Whether there is a ride already. Before it, a route is only chosen. */
+  isRiding(): boolean;
+  /** Chooses this route. During a ride, it starts the page again. */
   ride(route: { id: string }): void;
   /** Whether that would end a ride or a connection. */
   isBusy(): boolean;
@@ -39,14 +41,14 @@ export function groupRoutes<T extends { name: string }>(routes: T[], groupOf: (r
  * Lets the rider choose a route from a country or from a collection, or make one of a ride they did. `own` are the routes that they made. `standard` is used when theirs is gone.
  * Returns a function that goes back to the list of all routes.
  */
-export function showRouteMenu(panel: HTMLElement, builtIn: RouteSummary[], standard: RouteSummary, own: Route[], collections: RouteCollection[], current: Route, actions: Actions): () => void {
+export function showRouteMenu(panel: HTMLElement, builtIn: RouteSummary[], standard: RouteSummary, own: Route[], collections: RouteCollection[], current: () => { id: string }, actions: Actions): () => void {
   const body = document.createElement("div");
   panel.append(body);
   const picker = document.createElement("input");
   Object.assign(picker, { type: "file", accept: ".gpx,application/gpx+xml" });
 
   const noteOn = (route: Route) => [actions.countryOf(route) ?? UNKNOWN, hereNote(route)].filter(Boolean).join(" · ");
-  const hereNote = ({ id }: { id: string }) => (id === current.id ? "You are here" : "");
+  const hereNote = ({ id }: { id: string }) => (id !== current().id ? "" : actions.isRiding() ? "You are here" : "Chosen");
 
   const showTabs = (chosen: "Countries" | "Collections" | "My routes") => {
     body.replaceChildren();
@@ -70,7 +72,7 @@ export function showRouteMenu(panel: HTMLElement, builtIn: RouteSummary[], stand
       if (canSaveAll) showOffline(list, routes.map(({ id }) => id), actions.offline);
       for (const route of routes) {
         const item = add(list, "button", "", "choice");
-        item.setAttribute("aria-current", String(route.id === current.id));
+        item.setAttribute("aria-current", String(route.id === current().id));
         describeIn(item, route);
         item.addEventListener("click", () => choose(route));
       }
@@ -96,10 +98,10 @@ export function showRouteMenu(panel: HTMLElement, builtIn: RouteSummary[], stand
 
   /** Adds the place for the buttons of a route, with the first of them unless the rider is on it already. */
   const addRideButton = (route: { id: string }): HTMLElement => {
-    const isCurrent = route.id === current.id;
+    const isCurrent = route.id === current().id;
     if (!isCurrent && actions.isBusy()) add(body, "p", "Changing the route ends this ride, and you will have to connect your sensors again.");
     const buttons = add(body, "div", "", "stack");
-    if (!isCurrent) add(buttons, "button", "Ride this route", "primary").addEventListener("click", () => actions.ride(route));
+    if (!isCurrent) add(buttons, "button", actions.isRiding() ? "Ride this route" : "Choose this route", "primary").addEventListener("click", () => actions.ride(route));
     return buttons;
   };
 
@@ -121,7 +123,7 @@ export function showRouteMenu(panel: HTMLElement, builtIn: RouteSummary[], stand
     const list = add(body, "div", "", "stack");
     for (const route of own.toSorted(byName)) {
       const item = add(list, "button", "", "choice");
-      item.setAttribute("aria-current", String(route.id === current.id));
+      item.setAttribute("aria-current", String(route.id === current().id));
       describeRoute(item, route, noteOn(route));
       item.addEventListener("click", () => showRoute(route));
     }
@@ -171,14 +173,14 @@ export function showRouteMenu(panel: HTMLElement, builtIn: RouteSummary[], stand
 
   const showDelete = (route: Route) => {
     body.replaceChildren();
-    const isCurrent = route.id === current.id;
+    const isCurrent = route.id === current().id;
     add(body, "p", `Delete “${route.name}”? This cannot be undone, but you can import the ride again.`);
-    if (isCurrent) add(body, "p", `You are on this route now. ${actions.isBusy() ? "Your ride ends, you will have to connect your sensors again, and the" : "The"} game goes to ${standard.name}.`);
+    if (isCurrent) add(body, "p", !actions.isRiding() ? `You chose this route for your ride. That becomes ${standard.name}.` : `You are on this route now. ${actions.isBusy() ? "Your ride ends, you will have to connect your sensors again, and the" : "The"} game goes to ${standard.name}.`);
     const buttons = add(body, "div", "", "stack");
     add(buttons, "button", "Yes, delete it", "delete").addEventListener("click", () => {
       actions.remove(route).then(() => {
-        if (isCurrent) return actions.ride(standard);
         own.splice(own.indexOf(route), 1);
+        if (isCurrent) actions.ride(standard);
         showOwn();
       }, (error: unknown) => showOwn(`The route could not be deleted: ${reasonOf(error)}`));
     });
@@ -207,7 +209,7 @@ export function showRouteMenu(panel: HTMLElement, builtIn: RouteSummary[], stand
         then(saved);
       }, (error: unknown) => (problem.textContent = `The route could not be saved: ${reasonOf(error)}`));
     };
-    add(buttons, "button", "Save and ride", "primary").addEventListener("click", () => save(actions.ride));
+    add(buttons, "button", actions.isRiding() ? "Save and ride" : "Save and choose", "primary").addEventListener("click", () => save(actions.ride));
     add(buttons, "button", "Save for later", "save").addEventListener("click", () => save(() => showOwn()));
     add(buttons, "button", "Cancel").addEventListener("click", () => showOwn());
   };
@@ -216,15 +218,20 @@ export function showRouteMenu(panel: HTMLElement, builtIn: RouteSummary[], stand
   return () => showCountries();
 }
 
-function describeRoute(parent: HTMLElement, { id, name, location, segments }: Route, note: string): void {
-  const segment = segments[0]!;
-  const road = new Road(segment.points, segment.isLoop);
-  const kind = [segment.isLoop ? "loop" : "one way", location ? "real hills" : "", note].filter(Boolean).join(" · ");
-  describe(parent, { id, name, lengthM: road.lengthM, climbM: new Elevation(road).climbPerLapM, heights: heightsAlong(road) }, kind);
+/** What the menus show of a route that a rider made. */
+export function summaryOfOwn({ id, name, segments }: Route): RouteSummary {
+  const { points, isLoop } = segments[0]!;
+  const road = new Road(points, isLoop);
+  return { id, name, lengthM: road.lengthM, climbM: new Elevation(road).climbPerLapM, heights: heightsAlong(road) };
+}
+
+function describeRoute(parent: HTMLElement, route: Route, note: string): void {
+  const kind = [route.segments[0]!.isLoop ? "loop" : "one way", route.location ? "real hills" : "", note].filter(Boolean).join(" · ");
+  describe(parent, summaryOfOwn(route), kind);
 }
 
 /** Name, length, climbing and the shape of the hills. */
-function describe(parent: HTMLElement, { name, lengthM, climbM, heights }: RouteSummary, note: string): void {
+export function describe(parent: HTMLElement, { name, lengthM, climbM, heights }: RouteSummary, note: string): void {
   add(parent, "b", name);
   const facts = [`${(lengthM / 1000).toFixed(1)} km`, `${Math.round(climbM)} m climbing`, note];
   add(parent, "span", facts.filter(Boolean).join(" · "));

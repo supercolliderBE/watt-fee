@@ -5,6 +5,7 @@ import { highestFtp, isFtpTest } from "../core/workout/ftp-test.ts";
 import { durationOf, FTP_W, LONGEST_WORKOUT_NAME, needsFtp, WorkoutProblem, type Workout } from "../core/workout/workout.ts";
 import { reasonOf } from "./connect-error.ts";
 import { showFtpResult, showFtpTest, type FtpResult } from "./ftp-test.ts";
+import { HEALTH } from "./health.ts";
 import { addBack, addPart, clock } from "./ride-screen.ts";
 import { workoutGraph } from "./workout-graph.ts";
 
@@ -23,7 +24,9 @@ interface Actions {
   training(): TrainingNow | undefined;
   /** Follows a collection from now on, or none. */
   follow(of: TrainingCollection | undefined): void;
-  /** The program that the rider is doing. */
+  /** Whether there is a ride already. Before it, a program is only chosen. */
+  isRiding(): boolean;
+  /** The program that the rider is doing, or chose. */
   current(): Workout | undefined;
   /** `ftpW` is absent if the program does not need it. */
   start(workout: Workout, ftpW: number | undefined): void;
@@ -34,7 +37,7 @@ interface Actions {
 type Tab = "Collections" | "My programs";
 
 /** Lets the rider choose training from a collection, or add, choose and stop their own programs. Returns functions that open it, and show the result of an FTP test. */
-export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections: TrainingCollection[], routeName: string, actions: Actions): { open(): void; showResult(test: Workout, result: FtpResult, chosen: () => void): void } {
+export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections: TrainingCollection[], routeName: () => string, actions: Actions): { open(): void; showResult(test: Workout, result: FtpResult, chosen: () => void): void } {
   const body = addPart(panel, "");
   const add = (parent: HTMLElement, tag: string, text = "", className = "") => {
     const part = addPart(parent, className, tag);
@@ -45,9 +48,10 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections:
   Object.assign(picker, { type: "file", accept: ".zwo,.erg,.mrc,.fit" });
 
   const isCurrent = ({ id }: { id: string }) => actions.current()?.id.split(":")[0] === id.split(":")[0];
+  const doing = () => (actions.isRiding() ? "You are doing this" : "Chosen");
   const describe = (parent: HTMLElement, workout: Workout, mark = "") => {
     add(parent, "b", mark + workout.name);
-    add(parent, "span", [`${clock(durationOf(workout))}`, `${workout.steps.length} steps`, isCurrent(workout) ? "You are doing this" : ""].filter(Boolean).join(" · "));
+    add(parent, "span", [`${clock(durationOf(workout))}`, `${workout.steps.length} steps`, isCurrent(workout) ? doing() : ""].filter(Boolean).join(" · "));
     add(parent, "div").innerHTML = workoutGraph(workout, highestFtp(workout) ?? actions.ftpW());
   };
 
@@ -154,7 +158,7 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections:
         if (ride.workout) describe(item, ride.workout, mark);
         else {
           add(item, "b", mark + ride.name);
-          add(item, "span", `20 or 50 minutes${isCurrent(ride) ? " · You are doing this" : ""}`);
+          add(item, "span", `20 or 50 minutes${isCurrent(ride) ? ` · ${doing()}` : ""}`);
         }
         item.addEventListener("click", () => showRide(of, ride));
       }
@@ -239,7 +243,7 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections:
     const buttons = document.createElement("div");
     buttons.className = "stack";
     if (isCurrent(workout)) {
-      add(buttons, "button", "Stop this program", "primary").addEventListener("click", () => {
+      add(buttons, "button", actions.isRiding() ? "Stop this program" : "Ride without it", "primary").addEventListener("click", () => {
         actions.stop();
         if (found) showRide(found.collection, found.ride);
         else showWorkout(workout);
@@ -263,9 +267,10 @@ export function showWorkoutMenu(panel: HTMLElement, own: Workout[], collections:
         actions.start(workout, needsFtp(workout) ? ftp.valueAsNumber : undefined);
         then?.();
       };
-      add(buttons, "button", `Start on ${routeName}`, "primary").addEventListener("click", () => start());
-      add(buttons, "button", "Choose another route for it").addEventListener("click", () => start(actions.chooseRoute));
+      add(buttons, "button", actions.isRiding() ? `Start on ${routeName()}` : "Choose this program", "primary").addEventListener("click", () => start());
+      if (actions.isRiding()) add(buttons, "button", "Choose another route for it").addEventListener("click", () => start(actions.chooseRoute));
     }
+    add(body, "p", `${HEALTH.training} ${HEALTH.stop}`, "privacy");
     body.append(buttons);
     if (own.includes(workout)) add(buttons, "button", "Delete this program", "delete").addEventListener("click", () => showDelete(workout));
     if (found) addBack(body, found.collection.name, () => showCollection(found.collection));

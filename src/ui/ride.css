@@ -424,3 +424,32 @@ body:has(#menus:not([hidden])) canvas { filter: brightness(0.68) saturate(0.85);
   .sections { padding: 0.9rem; }
   .controls:has(#menus:not([hidden])) :is(#settings, #devices) { display: none; }
 }
+
+/* The page before a ride. The buttons at the top right stay, without those that need a ride. */
+.in-lobby #pause, .in-lobby #release { visibility: hidden; }
+.in-lobby .controls { z-index: 3; }
+.lobby { position: fixed; inset: 0; z-index: 1; overflow-y: auto; line-height: 1.45; background: linear-gradient(180deg, rgb(12 20 36 / 82%), rgb(12 20 36 / 70%) 45%, #101826), url("start-picture.webp") 50% 40% / cover; }
+.lobby-inside { display: grid; gap: 1.4rem; max-width: 72rem; min-height: 100%; margin: 0 auto; padding: 2.2rem 1.5rem; align-content: safe center; }
+.lobby p { margin: 0; }
+.lobby h1 { max-width: calc(100% - 9rem); margin: 0; font-size: clamp(1.9rem, 4.5vw, 3rem); line-height: 1.1; letter-spacing: -0.03em; overflow-wrap: anywhere; text-shadow: 0 3px 14px rgb(0 0 0 / 45%); }
+.lobby .lead { margin-top: -0.9rem; font-size: 1.1rem; }
+.lobby .about { color: var(--soft); font-size: 0.9rem; }
+.lobby-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem; }
+.lobby-card { display: flex; flex-direction: column; gap: 0.6rem; padding: 1.2rem; border: 1px solid var(--line); border-radius: 1.2rem; background: var(--card); box-shadow: var(--raised); }
+.lobby-card h2 { margin: 0; font-size: 1.25rem; }
+.lobby-card .content { display: grid; gap: 0.4rem; margin-top: 0.3rem; }
+.lobby-card .content b { font-size: 1.1rem; }
+.lobby-card div.choice { margin-top: 0; }
+.lobby-card .choice svg { height: 3rem; margin-top: 0.4rem; }
+.lobby-card .stack { margin-top: auto; padding-top: 0.6rem; }
+.lobby-card button { min-height: 2.8rem; }
+.ready::before { content: "✓ "; color: var(--accent); font-weight: 700; }
+.lobby-start { display: grid; justify-items: center; gap: 0.5rem; text-align: center; }
+.lobby-start button { min-width: min(20rem, 100%); padding: 0.9rem 2rem; border-radius: 1rem; font-size: 1.4rem; font-weight: 800; }
+.lobby-start p:empty { display: none; }
+.basics { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.8rem 1.4rem; margin: 0; padding: 0; list-style: none; font-size: 0.92rem; }
+.basics b, .basics span { display: block; }
+.basics span { color: var(--soft); }
+.health { padding: 0.9rem 1.1rem; border: 1px solid rgb(255 197 61 / 45%); border-radius: 1rem; background: rgb(30 22 6 / 70%); font-size: 0.92rem; }
+.health details { margin-top: 0.4rem; }
+.health details p { margin-top: 0.5rem; }

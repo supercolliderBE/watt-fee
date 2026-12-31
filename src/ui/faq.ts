@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { DISPLAY_NAME } from "../core/name.ts";
 import { MAKER } from "./credits.ts";
+import { HEALTH } from "./health.ts";
 
 const link = (address: string, text: string, className = "") => `<a${className && ` class="${className}"`} href="${address}" target="_blank" rel="noreferrer">${text}</a>`;
 const list = (...items: string[]) => `<ul>${items.map((item) => `<li>${item}</li>`).join("")}</ul>`;
@@ -89,6 +90,7 @@ export const FAQ: { id: string; title: string; questions: [question: string, ans
       ${list("Routes: GPX, from 500 m to 300 km, without large gaps in the recording.", "Training programs: ZWO, ERG, MRC and FIT.")}
       <p>Only add files that you may use. They stay on your computer.</p>`],
     ["What is FTP, and do I need it?", "<p>Roughly the highest power that you can hold for an hour. Training programs use it to fit you. You can ride without it. Do not know yours? Menu, Training programs, has three tests to find it. They are hard: only do one when you are healthy and rested.</p>"],
+    ["Is it safe for me?", `<p>${HEALTH.short}</p><p>${HEALTH.training}</p><p>${HEALTH.stop}</p><p>${HEALTH.own}</p>`],
     ["Were the training programs made by a coach?", "<p>No. We made them ourselves, from what is generally known about training, and no coach has checked them. Skip what does not feel right, and ask a doctor first if you have a health problem.</p>"],
     ["Can I ride without internet?", "<p>Yes. Open the game once with internet, and the browser keeps it. Then choose <b>Save for offline</b> at a route or a whole collection: Menu, then Routes. Routes that you rode before normally work too. In the app, all routes that come with the game are already inside, and you only save your own.</p><p>A browser can throw saved things away when the disk gets full, or when you clear its data. Safari also does it when you have not opened the game for a week. So look before you go: a saved route says so.</p>"],
   ] },

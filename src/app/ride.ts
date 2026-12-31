@@ -48,9 +48,10 @@ import { keepScreenOn } from "../ui/keep-screen-on.ts";
 import { askProfile } from "../ui/profile-form.ts";
 import { DEVICES, showRideControls, type DeviceKind } from "../ui/ride-controls.ts";
 import { showPrize } from "../ui/prize-card.ts";
-import { showRouteMenu } from "../ui/route-menu.ts";
+import { showRouteMenu, summaryOfOwn } from "../ui/route-menu.ts";
 import { rideFileName, showRideList } from "../ui/ride-list.ts";
 import { letDraw, showLoading } from "../ui/loading-screen.ts";
+import { type LobbyState, showLobby } from "../ui/lobby.ts";
 import { addPart, showRideScreen } from "../ui/ride-screen.ts";
 import { showFolder } from "../ui/folder-menu.ts";
 import { fileNameOf, saveFile } from "../ui/save-file.ts";
@@ -116,63 +117,27 @@ const ownRoutes = await routeStore.list().then((routes) => Promise.all(routes.ma
   log.add(`Saved routes could not be read: ${error}`);
   return [];
 });
-const routeId = store.loadRouteId();
 const loadBuiltIn = async (id: string | undefined) => (await loadStage(id)) ?? (await loadFamous(id));
-let isRouteMissing = false;
-const chosen = ownRoutes.find(({ id }) => id === routeId) ?? await loadBuiltIn(routeId).catch((error: unknown) => {
-  isRouteMissing = true;
-  log.add(`The route could not be loaded: ${error}`);
-  return undefined;
-});
-const route = chosen ?? (await loadFamous(DEFAULT_ROUTE_ID))!;
-
 const countryOf = ({ location }: Route) => location?.country;
-
-const ride = new Ride(route, [{ id: "me", massKg: profile.riderKg + profile.bikeKg }]);
-const rider = ride.riders[0]!;
-const place = { name: route.name, country: countryOf(route), flag: route.location?.flag };
-const loading = showLoading(document.body, ride.road, place);
-const LAND = 0.85; // so much of the loading is getting the real land
-let ground: Ground | undefined;
-if (location.protocol === "watt-fee:") useMapsFrom("maps/"); // the desktop app brings the maps of all routes in the game
-if (route.location) {
-  try {
-    const { location } = route;
-    const { drawn } = ride.road;
-    const parts = [0, 0, 0];
-    const show = (which: number) => (part: number) => {
-      parts[which] = part;
-      const what = ["hills", "woods and water", "villages and side roads"][parts.findIndex((one) => one < 1)];
-      loading.show(`Loading the real ${what ?? "land"}`, (LAND * parts.reduce((a, b) => a + b)) / parts.length);
-    };
-    // Without the map of woods and water there are still real hills.
-    const covers = CoverTiles.around(location, drawn, show(1)).catch((error: unknown) => {
-      log.add(`The real woods and water could not be loaded: ${error}`);
-      return undefined;
-    });
-    const streets = streetMapAround(location, drawn, show(2)).catch((error: unknown) => {
-      log.add(`The real buildings, side roads and rivers could not be loaded: ${error}`);
-      return undefined;
-    });
-    ground = new Ground(await TerrainTiles.around(location, drawn, show(0)), location, await covers, await streets);
-  } catch (error) {
-    log.add(`The real land could not be loaded: ${error}`);
-  }
-}
-loading.show("Building the road and the houses", LAND);
-await letDraw();
-const world = new World(ride.road, route.seed, ground, countryOf(route), route.segments[0]!.surfaces, route.setting.crater);
-ride.surfaces = world.surfaces;
-const timeOfDay = store.loadTimeOfDay() ?? "changes";
-const weather = store.loadWeather() ?? "changes";
+const STANDARD = FAMOUS_ROUTES.find(({ id }) => id === DEFAULT_ROUTE_ID)!;
+/** What the start page tells about a route, or about the standard one if it is gone. */
+const summaryWith = (id: string | undefined): LobbyState["route"] => {
+  const own = ownRoutes.find((one) => one.id === id);
+  if (own) return { ...summaryOfOwn(own), country: countryOf(own) };
+  return [...FAMOUS_ROUTES, ...COLLECTIONS.flatMap(({ routes }) => routes)].find((one) => one.id === id) ?? STANDARD;
+};
+/** The route and the training program for the ride. */
+let chosenRoute = summaryWith(store.loadRouteId());
+let planned: { workout: Workout; ftpW: number | undefined } | undefined;
+/** Before this the start page is shown, and there is no ride, world or view yet. */
+let isRiding = false;
+let hasStarted = false;
+let timeOfDay = store.loadTimeOfDay() ?? "changes";
+let weather = store.loadWeather() ?? "changes";
 const graphics = loadGraphics(localStorage);
 /** Finds the best level for this computer, unless the rider chose one. */
 let guide = graphics === "automatic" ? new GraphicsGuide(loadFoundGraphics(localStorage)) : undefined;
 let drawnGraphics: Graphics = graphics === "automatic" ? guide!.level : graphics;
-loading.show("Planting the trees", 0.93);
-await letDraw();
-const view = new RideView(document.body, ride, world, route.name, sprintPower(profile.riderKg, store.loadFtp()), profile.look ?? "neutral", timeOfDay, weather, Math.floor(Math.random() * 1000), drawnGraphics);
-const updateScreen = showRideScreen(document.body, ride, place, profile.name);
 const power = new LatestValue();
 const shownPower = new RecentAverage();
 const heartRate = new LatestValue();
@@ -329,8 +294,8 @@ const controls = showRideControls(document.body, { rider: riderNow, hillFeel, ro
   },
   changeRider: () => {
     void keepRide(true);
-    ride.isPaused = true;
-    trySaving(() => riders.keepProgram(program?.run.workout.id));
+    if (isRiding) ride.isPaused = true;
+    trySaving(() => riders.keepProgram(workoutNow()?.id));
     void askProfile(document.body, riderNow(), { title: "User settings" }, (page) => {
       const cancel = addPart(page, "wide", "button");
       cancel.textContent = "Cancel";
@@ -365,17 +330,22 @@ const controls = showRideControls(document.body, { rider: riderNow, hillFeel, ro
     trySaving(() => store.saveRoadFeel(feel));
   },
   setTimeOfDay: (time) => {
-    view.setTimeOfDay(time);
+    timeOfDay = time;
+    if (isRiding) view.setTimeOfDay(time);
     trySaving(() => store.saveTimeOfDay(time));
   },
   setWeather: (choice) => {
-    view.setWeather(choice);
+    weather = choice;
+    if (isRiding) view.setWeather(choice);
     trySaving(() => store.saveWeather(choice));
   },
   setGraphics: (choice) => {
     guide = choice === "automatic" ? new GraphicsGuide(drawnGraphics) : undefined;
     if (choice === "automatic") controls.setFoundGraphics(drawnGraphics);
-    else view.setGraphics((drawnGraphics = choice));
+    else {
+      drawnGraphics = choice;
+      if (isRiding) view.setGraphics(choice);
+    }
     trySaving(() => saveGraphics(localStorage, choice));
   },
   setVolume: (value) => {
@@ -392,6 +362,8 @@ const controls = showRideControls(document.body, { rider: riderNow, hillFeel, ro
   openRides: () => void showRides(),
   openData: () => showData(),
 });
+/** The program that the rider is doing, or chose for the ride. */
+const workoutNow = () => (isRiding ? program?.run.workout : planned?.workout);
 const openRoutes = () => {
   showAllRoutes();
   controls.show("routes");
@@ -408,7 +380,7 @@ const stopProgram = () => {
   program?.panel.remove();
   program?.cueCard.remove();
   program = undefined;
-  ride.isEndless = false;
+  if (isRiding) ride.isEndless = false;
 };
 const startProgram = (workout: Workout, ftpW: number | undefined) => {
   stopProgram();
@@ -505,8 +477,8 @@ const workouts = store.loadWorkouts();
 const idBefore = riders.takeProgram();
 const chosenBefore = workouts.find(({ id }) => id === idBefore) ?? findWorkout(TRAINING, idBefore);
 const ftpBefore = store.loadFtp();
-if (chosenBefore && (ftpBefore || !needsFtp(chosenBefore))) startProgram(chosenBefore, ftpBefore);
-const workoutMenu = showWorkoutMenu(controls.workoutMenu, workouts, TRAINING, route.name, {
+if (chosenBefore && (ftpBefore || !needsFtp(chosenBefore))) planned = { workout: chosenBefore, ftpW: ftpBefore };
+const workoutMenu = showWorkoutMenu(controls.workoutMenu, workouts, TRAINING, () => chosenRoute.name, {
   read: async (file) => {
     if (file.size > LARGEST_WORKOUT_BYTES) throw new WorkoutProblem("This file is too large to be a training program.");
     const { name, steps, cues } = readWorkoutFile(new Uint8Array(await file.arrayBuffer()));
@@ -520,6 +492,7 @@ const workoutMenu = showWorkoutMenu(controls.workoutMenu, workouts, TRAINING, ro
     store.removeWorkout(workout.id);
     share();
     if (program?.run.workout === workout) stopProgram();
+    if (planned?.workout === workout) planned = undefined;
   },
   ftpW: () => store.loadFtp(),
   saveFtp: (ftpW) => {
@@ -539,16 +512,25 @@ const workoutMenu = showWorkoutMenu(controls.workoutMenu, workouts, TRAINING, ro
     share();
   },
   riderKg: profile.riderKg,
-  current: () => program?.run.workout,
+  isRiding: () => isRiding,
+  current: workoutNow,
   start: (workout, ftpW) => {
+    if (!isRiding) {
+      planned = { workout, ftpW };
+      if (ftpW) trySaving(() => store.saveFtp(ftpW));
+      return controls.show(undefined);
+    }
     startProgram(workout, ftpW);
     controls.show(current.trainer.state === "connected" ? undefined : "settings");
   },
-  stop: stopProgram,
+  stop: () => {
+    planned = undefined;
+    stopProgram();
+  },
   chooseRoute: openRoutes,
 });
 const isBusy = () => hasStarted || [current.trainer, ...Object.values(sensors ?? {})].some(({ state }) => state !== "disconnected");
-const showAllRoutes = showRouteMenu(controls.routeMenu, FAMOUS_ROUTES, FAMOUS_ROUTES.find(({ id }) => id === DEFAULT_ROUTE_ID)!, ownRoutes, COLLECTIONS, route, {
+const showAllRoutes = showRouteMenu(controls.routeMenu, FAMOUS_ROUTES, STANDARD, ownRoutes, COLLECTIONS, () => chosenRoute, {
   read: async (file) => {
     if (file.size > LARGEST_FILE_BYTES) throw new RouteProblem("This file is too large to be a normal ride.");
     const { name, points } = readGpx(await file.text());
@@ -566,14 +548,17 @@ const showAllRoutes = showRouteMenu(controls.routeMenu, FAMOUS_ROUTES, FAMOUS_RO
     await forgetMaps([id]).catch((error: unknown) => log.add(`Saved land was not deleted: ${error}`));
   },
   countryOf,
+  isRiding: () => isRiding,
   ride: ({ id }) => {
     trySaving(() => {
       store.saveRouteId(id);
-      riders.keepProgram(program?.run.workout.id);
+      if (isRiding) riders.keepProgram(workoutNow()?.id);
     });
-    location.reload();
+    if (isRiding) return location.reload();
+    chosenRoute = summaryWith(id);
+    controls.show(undefined);
   },
-  isBusy,
+  isBusy: () => isRiding && isBusy(),
   offline: offlineRoutes(async (id) => ownRoutes.find((own) => own.id === id) ?? loadBuiltIn(id), (id) => [FAMOUS_ROUTES, ...COLLECTIONS.map(({ routes }) => routes)].some((all) => all.some((one) => one.id === id)), isGameKept),
 });
 const showRides = showRideList(controls.rideMenu, {
@@ -629,8 +614,6 @@ const showData = showDataMenu(controls.dataMenu, {
   read: dataReader(riders),
   isBusy,
 });
-if (isRouteMissing) controls.setMessage(`Your route could not be loaded, so this is ${route.name}. Without internet, you can ride the routes that you rode before or saved for offline. With internet, reload the page to try again.`);
-else if (route.location && !ground) controls.setMessage("The real hills could not be loaded, so the land is made up. Check the internet connection and reload the page to try again.");
 const updateScreenLock = keepScreenOn(() => [current.trainer, ...Object.values(sensors ?? {})].some(({ state }) => state !== "disconnected"), (error) => log.add(`The screen may turn off: ${error}`));
 // May not complete while the page closes, so nothing relies on it.
 window.addEventListener("pagehide", () => {
@@ -650,7 +633,7 @@ window.addEventListener("focus", () => {
 document.addEventListener("visibilitychange", () => document.hidden && current.roadFeel.update("tarmac", 0));
 
 window.addEventListener("keydown", (event) => {
-  if (pretend.state !== "connected" || event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
+  if (!isRiding || pretend.state !== "connected" || event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
   if (event.key === "ArrowUp") pretend.changeRiderPower(10);
   else if (event.key === "ArrowDown") pretend.changeRiderPower(-10);
   else if (event.key === "ArrowRight") pretend.changeRiderCadence(5);
@@ -664,9 +647,107 @@ window.addEventListener("keydown", (event) => {
 
 const shown = ({ state, name }: Sensor, note?: string) => ({ connection: state, name, ...(note && { note }) });
 
+const NOT_CONNECTED = { connection: "disconnected", name: "" } as const;
+/** Tells the panel with the buttons what is connected. `load` is what the trainer does now. */
+const showDevices = (load: string, heartRateBpm?: number, estimatedAt?: string) => {
+  const { trainer, hills } = current;
+  const { simulation: hasHills, targetPower: canHold, roadFeel: hasRoadFeel = false } = trainer.capabilities;
+  controls.update({
+    devices: {
+      main: { connection: trainer.state, name: trainer.name, note: hasHills ? load : "measures your power. You see the hills, but cannot feel them." },
+      speed: sensors ? shown(sensors.speed) : NOT_CONNECTED,
+      cadence: sensors ? shown(sensors.cadence) : NOT_CONNECTED,
+      heartRate: sensors ? shown(sensors.heartRate, heartRateBpm === undefined ? "no clear heartbeat yet. If it is a strap, wet the contacts, tighten it and wait about 10 seconds." : undefined) : NOT_CONNECTED,
+    },
+    hasHills, hasRoadFeel, canRelease: hasHills || canHold, hasProgram: program !== undefined, isReleased: hills.isReleased, hasStarted, isPaused: isRiding && ride.isPaused, estimatedAt,
+  });
+};
+
+/** Shows the start page, until the rider goes and the route is there. */
+const route = await new Promise<Route>((resolve) => {
+  const lobby = showLobby(document.body, profile.name ?? "", {
+    openSensors: bluetooth && (() => controls.show("devices")),
+    setPretend: (isPretend) => {
+      if (!isPretend) return void pretend.disconnect();
+      current = pretendSetup;
+      void pretend.connect();
+    },
+    openRoutes,
+    openWorkouts: () => {
+      workoutMenu.open();
+      controls.show("workouts");
+    },
+    removeWorkout: () => (planned = undefined),
+    ride: async () => {
+      const { id, name } = chosenRoute;
+      const found = ownRoutes.find((own) => own.id === id) ?? await loadBuiltIn(id).catch((error: unknown) => log.add(`The route could not be loaded: ${error}`));
+      if (!found) throw new Error(`${name} could not be loaded. Without internet, you can ride the routes that you rode before or saved for offline.`);
+      clearInterval(timer);
+      controls.setMessage("");
+      lobby.close();
+      resolve(found);
+    },
+  });
+  const update = () => {
+    showDevices("ready", heartRate.get(Date.now()));
+    const all: Sensor[] = [...(current === pretendSetup ? [] : [current.trainer]), ...Object.values(sensors ?? {})];
+    lobby.update({
+      sensors: all.filter(({ state }) => state === "connected").map(({ name }) => name), isPretend: pretend.state === "connected",
+      route: chosenRoute, workout: planned?.workout, ftpW: store.loadFtp(), nextRide: training()?.next?.ride.name,
+    });
+  };
+  document.body.classList.add("in-lobby");
+  controls.show(undefined);
+  update();
+  const timer = setInterval(update, 200);
+});
+const ride = new Ride(route, [{ id: "me", massKg: profile.riderKg + profile.bikeKg }]);
+const rider = ride.riders[0]!;
+const place = { name: route.name, country: countryOf(route), flag: route.location?.flag };
+const loading = showLoading(document.body, ride.road, place);
+const LAND = 0.85; // so much of the loading is getting the real land
+let ground: Ground | undefined;
+if (location.protocol === "watt-fee:") useMapsFrom("maps/"); // the desktop app brings the maps of all routes in the game
+if (route.location) {
+  try {
+    const { location } = route;
+    const { drawn } = ride.road;
+    const parts = [0, 0, 0];
+    const show = (which: number) => (part: number) => {
+      parts[which] = part;
+      const what = ["hills", "woods and water", "villages and side roads"][parts.findIndex((one) => one < 1)];
+      loading.show(`Loading the real ${what ?? "land"}`, (LAND * parts.reduce((a, b) => a + b)) / parts.length);
+    };
+    // Without the map of woods and water there are still real hills.
+    const covers = CoverTiles.around(location, drawn, show(1)).catch((error: unknown) => {
+      log.add(`The real woods and water could not be loaded: ${error}`);
+      return undefined;
+    });
+    const streets = streetMapAround(location, drawn, show(2)).catch((error: unknown) => {
+      log.add(`The real buildings, side roads and rivers could not be loaded: ${error}`);
+      return undefined;
+    });
+    ground = new Ground(await TerrainTiles.around(location, drawn, show(0)), location, await covers, await streets);
+  } catch (error) {
+    log.add(`The real land could not be loaded: ${error}`);
+  }
+}
+loading.show("Building the road and the houses", LAND);
+await letDraw();
+const world = new World(ride.road, route.seed, ground, countryOf(route), route.segments[0]!.surfaces, route.setting.crater);
+ride.surfaces = world.surfaces;
+loading.show("Planting the trees", 0.93);
+await letDraw();
+const view = new RideView(document.body, ride, world, route.name, sprintPower(profile.riderKg, store.loadFtp()), profile.look ?? "neutral", timeOfDay, weather, Math.floor(Math.random() * 1000), drawnGraphics);
+const updateScreen = showRideScreen(document.body, ride, place, profile.name);
+document.body.classList.remove("in-lobby");
+isRiding = true;
+if (planned) startProgram(planned.workout, planned.ftpW);
+controls.show(isBusy() ? undefined : "settings");
+if (route.location && !ground) controls.setMessage("The real hills could not be loaded, so the land is made up. Check the internet connection and reload the page to try again.");
+
 let previous = performance.now();
 let loggedAt = -Infinity;
-let hasStarted = false;
 let wasFinished = false;
 let isFirst = true;
 if (guide) controls.setFoundGraphics(guide.level);
@@ -763,18 +844,8 @@ const frame = (now: number) => {
   updateScreen({ powerW: steadyW, heartRateBpm, isEstimated: estimatedW !== undefined });
   if (program) tellStage(program);
   program?.panel.update({ powerW: steadyW, isPaused: ride.isPaused, note: program.test?.note });
-  const load = targetW !== undefined ? `holds ${targetW} W for your training program` : !hasHills ? "measures your power. You see the hills, but cannot feel them." : hills.isReleased ? "released, easy pedalling" : `hill on the trainer ${hills.trainerPercent.toFixed(1)} %`;
-  const off = { connection: "disconnected", name: "" } as const;
-  controls.update({
-    devices: {
-      main: { connection: trainer.state, name: trainer.name, note: load },
-      speed: sensors ? shown(sensors.speed) : off,
-      cadence: sensors ? shown(sensors.cadence) : off,
-      heartRate: sensors ? shown(sensors.heartRate, heartRateBpm === undefined ? "no clear heartbeat yet. If it is a strap, wet the contacts, tighten it and wait about 10 seconds." : undefined) : off,
-    },
-    hasHills, hasRoadFeel: trainer.capabilities.roadFeel ?? false, canRelease: hasHills || canHold, hasProgram: program !== undefined, isReleased: hills.isReleased, hasStarted, isPaused: ride.isPaused,
-    estimatedAt: estimatedW === undefined ? undefined : speedKmh !== undefined ? `${STEADY.speedKmh} km/h` : `${STEADY.cadenceRpm} rpm`,
-  });
+  const load = targetW !== undefined ? `holds ${targetW} W for your training program` : hills.isReleased ? "released, easy pedalling" : `hill on the trainer ${hills.trainerPercent.toFixed(1)} %`;
+  showDevices(load, heartRateBpm, estimatedW === undefined ? undefined : speedKmh !== undefined ? `${STEADY.speedKmh} km/h` : `${STEADY.cadenceRpm} rpm`);
   requestAnimationFrame(frame);
 };
 loading.show("Drawing the first picture", 0.97);

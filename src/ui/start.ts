@@ -2,6 +2,7 @@
 import { DISPLAY_NAME } from "../core/name.ts";
 import { CREDITS, MAKER } from "./credits.ts";
 import { desktopApp } from "./desktop-app.ts";
+import { HEALTH } from "./health.ts";
 import { faq, testers, works } from "./faq.ts";
 
 const POSSIBLE = [
@@ -14,8 +15,8 @@ const POSSIBLE = [
 
 const STEPS = [
   ["Launch the game", "The first time, you choose a rider, and give your name, your weights, and your FTP if you know it. After that, it remembers you."],
-  ["Connect your sensors", "Wake your trainer by turning the pedals, close other cycling apps, then launch the game and click Connect sensors. Choose yours from the list."],
-  ["Choose a route", "Open Menu, then Routes. If you want, choose a training program too."],
+  ["Connect your sensors", "Wake your trainer by turning the pedals, close other cycling apps, then click Connect sensors. Choose yours from the list."],
+  ["Choose a route", "And a training program, if you want one. Then click Ride."],
   ["Start pedalling", "The ride starts when you do. Pause stops the clock, and Release makes the trainer easy at once."],
 ];
 
@@ -67,7 +68,7 @@ export function showStart(root: HTMLElement, game: string, help: string | undefi
       <section id="works"><h2>What works, and what doesn't</h2><p>This is an early version, tested by very few people so far. If your trainer is not in the first list, you may be the first to try it.</p>${works("h3")}</section>
       <section id="faq"><h2>Questions and answers</h2><p>What happens with your data, how to save things, what is not possible yet, and how to tell us about a problem, an idea or a road. The same answers are in the menu of the game.</p>${faq("h3")}</section>
       <section id="why"><h2>Why this game exists</h2><p>${DISPLAY_NAME} is made by <a href="${MAKER.page}">${MAKER.name}</a>, for three reasons:</p><ul class="needs">${pairs(MISSION)}</ul><p class="after">Found a problem, have an idea, or miss a road? <a href="#contact">Get in touch</a>. <a href="${MAKER.code}">The code</a> is open too.</p></section>
-      <section class="last"><h2>Ready?</h2><p>The game is still being made, so some things may wobble. Put your bike on something that doesn't, fill a bottle, and stop if you feel unwell.</p><p class="go">${launch}</p></section>
+      <section class="last"><h2>Ready?</h2><p>The game is still being made, so some things may wobble. Put your bike on something that doesn't, and fill a bottle.</p><p class="after">${HEALTH.short} ${HEALTH.training}</p><p class="go">${launch}</p></section>
       <footer><details><summary>Credits and map sources</summary>${CREDITS}</details></footer>
     </main>`;
   // A link to a question also unfolds the answer.
