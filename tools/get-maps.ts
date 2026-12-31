@@ -8,7 +8,8 @@ import { fileOfMap, NOT_THERE } from "../src/adapters/terrain/map-pictures.ts";
 import { STREETS, streetMapAround } from "../src/adapters/terrain/street-map.ts";
 import { TerrainTiles } from "../src/adapters/terrain/terrain-tiles.ts";
 import { shrinkMap } from "./shrink-map.ts";
-import { isRoute, Road } from "../src/core/route/route.ts";
+import { unpackRoute } from "../src/core/route/packed.ts";
+import { Road } from "../src/core/route/route.ts";
 
 const root = join(import.meta.dirname, "..");
 const AT_ONCE = 5; // for each service: they are free and shared
@@ -17,8 +18,8 @@ const TRIES = 5;
 // The game itself says what it would load.
 const wanted = { hills: new Set<string>(), covers: new Set<string>(), streets: new Set<string>() };
 for (const name of readdirSync(join(root, "routes"), { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".json"))) {
-  const route: unknown = JSON.parse(readFileSync(join(root, "routes", name), "utf8"));
-  if (!isRoute(route) || !route.location) continue;
+  const route = unpackRoute(JSON.parse(readFileSync(join(root, "routes", name), "utf8")));
+  if (!route?.location) continue;
   const { drawn } = new Road(route.segments[0]!.points, route.segments[0]!.isLoop);
   await TerrainTiles.around(route.location, drawn, undefined, async (url) => (wanted.hills.add(url), new Float32Array()));
   await CoverTiles.around(route.location, drawn, undefined, async (url) => (wanted.covers.add(url), undefined));

@@ -7,7 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RouteCollection } from "../src/core/route/collection.ts";
 import { Elevation } from "../src/core/route/elevation.ts";
-import { Road, type Route } from "../src/core/route/route.ts";
+import { packRoute, unpackRoute } from "../src/core/route/packed.ts";
+import { Road } from "../src/core/route/route.ts";
 import { askRoads, isBuilt, makeRoute, metres, type Place, type RoadLine, type Way, summaryOfRoute, surfaceOf, surfacesOf } from "./road-maker.ts";
 
 interface Stop {
@@ -218,14 +219,14 @@ for (const stage of stages) {
   if (isTrial) continue;
   const { route, heights, builtM } = await makeRoute(line, `Stage ${stage.stage}: ${stage.name}`, `tour-2026-${id}`, { topM: stage.topM, steepest: stage.steepest });
   route.segments[0]!.surfaces = surfacesOf(route, ways.map((way) => (surfaceOf(way.tags) === "gravel" ? { ...way, tags: {} } : way))); // a race rides on paved roads
-  writeFileSync(new URL(`${route.id}.json`, folder), `${JSON.stringify(route)}\n`);
+  writeFileSync(new URL(`${route.id}.json`, folder), `${JSON.stringify(packRoute(route))}\n`);
   const road = new Road(route.segments[0]!.points, route.segments[0]!.isLoop);
   const gradients = road.samples.map(({ gradientPercent }) => gradientPercent);
   console.log(`  route ${(road.lengthM / 1000).toFixed(1)} km, ${heights[0]!.toFixed(0)} m to ${heights.at(-1)!.toFixed(0)} m, highest ${Math.max(...heights).toFixed(0)}, climbing ${new Elevation(road).climbPerLapM.toFixed(0)} m, gradient ${Math.min(...gradients).toFixed(1)} to ${Math.max(...gradients).toFixed(1)} %, bridges and tunnels ${(builtM / 1000).toFixed(1)} km`);
 }
 
 if (!isTrial) {
-  const routes = readdirSync(folder).filter((file) => file.startsWith("tour-2026-")).sort().map((file) => summaryOfRoute(JSON.parse(readFileSync(new URL(file, folder), "utf8")) as Route));
+  const routes = readdirSync(folder).filter((file) => file.startsWith("tour-2026-")).sort().map((file) => summaryOfRoute(unpackRoute(JSON.parse(readFileSync(new URL(file, folder), "utf8")))!));
   const collection: RouteCollection = { name: "French Grand Tour 2026", about: "All 21 stages, over the real roads.", routes };
   writeFileSync(new URL("collection.json", folder), `${JSON.stringify(collection)}\n`);
 }

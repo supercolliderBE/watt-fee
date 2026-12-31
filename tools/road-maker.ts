@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Makes a route of a line over the open map. Used by make-routes.ts and make-tour.ts.
 import { inflateSync } from "node:zlib";
+import { countryAt, flagAt } from "../src/adapters/places/country.ts";
 import { heightsOf, TerrainTiles } from "../src/adapters/terrain/terrain-tiles.ts";
 import type { RouteSummary } from "../src/core/route/collection.ts";
 import { Elevation } from "../src/core/route/elevation.ts";
@@ -160,6 +161,7 @@ export async function makeRoute(way: RoadLine, name: string, id: string, { topM,
   heights = agree(heights, even);
   const { route } = routeFromTrack(even.map(({ place }, i) => ({ latitude: place[0], longitude: place[1], heightM: heights[i]! })), name, id, 1);
   route.location = { ...route.location!, latitude: Number(route.location!.latitude.toFixed(7)), longitude: Number(route.location!.longitude.toFixed(7)) };
+  Object.assign(route.location, { country: countryAt(...way[0]!.place), flag: flagAt(...way[0]!.place) });
   // Where a hairpin nearly touches itself, making the route can leave one short step that is far too steep.
   const { points } = route.segments[0]!;
   limit(points.map(([, , height]) => height), steepest + 0.02).forEach((height, i) => (points[i]![2] = Math.round(height * 10) / 10));

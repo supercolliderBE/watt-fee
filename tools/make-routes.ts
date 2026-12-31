@@ -3,7 +3,8 @@
 // The road comes from OpenStreetMap and the heights from Terrain Tiles. Only needed to add or change a route.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { Elevation } from "../src/core/route/elevation.ts";
-import { Road, type Route } from "../src/core/route/route.ts";
+import { packRoute, unpackRoute } from "../src/core/route/packed.ts";
+import { Road } from "../src/core/route/route.ts";
 import { FAMOUS_ROADS } from "./famous-roads.ts";
 import { askRoads, isBuilt as isBuiltRoad, makeRoute, metres, STEP_M, summaryOfRoute, surfacesOf, type Place, type RoadLine, type Way } from "./road-maker.ts";
 
@@ -98,7 +99,7 @@ for (const { id, name, from, to, topM, tracks = false, road: roadName, steepest,
   // Nobody lays tarmac in Antarctica, but the map does not say so everywhere.
   route.segments[0]!.surfaces = from[0] < -60 ? [[0, "gravel"]] : surfacesOf(route, ways);
   if (crater) route.setting.crater = crater;
-  writeFileSync(new URL(`../routes/${id}.json`, import.meta.url), `${JSON.stringify(route)}\n`);
+  writeFileSync(new URL(`../routes/${id}.json`, import.meta.url), `${JSON.stringify(packRoute(route))}\n`);
   const road = new Road(route.segments[0]!.points, route.segments[0]!.isLoop);
   const gradients = road.samples.map(({ gradientPercent }) => gradientPercent);
   const highest = heights.indexOf(Math.max(...heights));
@@ -112,6 +113,6 @@ const folder = new URL("../routes/famous/", import.meta.url);
 mkdirSync(folder, { recursive: true });
 const summaries = Object.entries(FAMOUS_ROADS).flatMap(([country, roads]) => roads.flatMap(({ id }) => {
   const file = new URL(`../${id}.json`, folder);
-  return existsSync(file) ? [{ ...summaryOfRoute(JSON.parse(readFileSync(file, "utf8")) as Route), country }] : [];
+  return existsSync(file) ? [{ ...summaryOfRoute(unpackRoute(JSON.parse(readFileSync(file, "utf8")))!), country }] : [];
 }));
 writeFileSync(new URL("summary.json", folder), `${JSON.stringify(summaries)}\n`);

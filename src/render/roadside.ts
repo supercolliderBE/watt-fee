@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  BoxGeometry, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Mesh,
+  BoxGeometry, BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, Group, Mesh,
   FrontSide, MeshLambertMaterial, Object3D, PlaneGeometry, TubeGeometry, Vector3, type IUniform, type Side,
 } from "three";
 import type { Region } from "../world/region.ts";

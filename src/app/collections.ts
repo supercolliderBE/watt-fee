@@ -2,7 +2,8 @@
 import rhine from "../../routes/rhine/collection.json";
 import tour2026 from "../../routes/tour-2026/collection.json";
 import type { RouteCollection } from "../core/route/collection.ts";
-import { isRoute, type Route } from "../core/route/route.ts";
+import { unpackRoute } from "../core/route/packed.ts";
+import type { Route } from "../core/route/route.ts";
 import { FAMOUS_ROUTES } from "./famous-routes.ts";
 
 /** Climbs that are also in the list of countries. From the east to the west. */
@@ -67,5 +68,5 @@ const has = ({ routes }: RouteCollection, id: string | undefined) => routes.some
 /** Gets a stage of a long trip. These are long, so each is only loaded when someone rides it. */
 export async function loadStage(id: string | undefined): Promise<Route | undefined> {
   const file: { default: unknown } | undefined = has(tour2026, id) ? await import(`../../routes/tour-2026/${id}.json`) : has(rhine, id) ? await import(`../../routes/rhine/${id}.json`) : undefined;
-  return isRoute(file?.default) ? file.default : undefined;
+  return unpackRoute(file?.default);
 }

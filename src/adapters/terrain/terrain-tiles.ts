@@ -10,6 +10,8 @@ const SOURCE = "https://elevation-tiles-prod.s3.amazonaws.com/terrarium";
 const LEVELS: readonly Level[] = [{ zoom: 12, aroundM: 3500 }, { zoom: 10, aroundM: 42_000 }];
 /** In Antarctica the coarse map takes much land near the coast for the bottom of the sea. */
 const ANTARCTIC_LEVELS: readonly Level[] = [{ zoom: 12, aroundM: 3500 }, { zoom: 11, aroundM: 14_000 }, { zoom: 10, aroundM: 42_000 }];
+/** Closer to the pole, tiles are half as wide again. */
+const POLAR_LEVELS: readonly Level[] = [{ zoom: 11, aroundM: 7000 }, { zoom: 8, aroundM: 42_000 }];
 
 /** Gets the heights in one picture, row by row from the north-west. */
 type LoadTile = (url: string) => Promise<Float32Array>;
@@ -24,7 +26,7 @@ export class TerrainTiles implements HeightMap {
     location: RouteLocation, road: readonly { east: number; north: number }[], onProgress: (part: number) => void = () => {}, load: LoadTile = loadTile,
   ): Promise<TerrainTiles> {
     const map = new TerrainTiles();
-    map.levels = location.latitude < -60 ? ANTARCTIC_LEVELS : levelsAt(LEVELS, location.latitude);
+    map.levels = location.latitude < -70 ? POLAR_LEVELS : location.latitude < -60 ? ANTARCTIC_LEVELS : levelsAt(LEVELS, location.latitude);
     const wanted = map.levels.flatMap((level) => tilesAround(level, location, road));
     await inParallel(wanted, async ({ zoom, x, y }) => {
       map.tiles.set(keyOf(zoom, x, y), await load(`${SOURCE}/${zoom}/${x}/${y}.png`));

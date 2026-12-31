@@ -13,7 +13,7 @@ import { Crowd, makeSpots, type Spots, type View } from "./crowd.ts";
 import { lampLit } from "./lamps.ts";
 import { DETAIL, type Detail } from "./detail.ts";
 import { animalShape } from "./animals.ts";
-import { BASALT, isWater, landColor, landKind } from "./land-color.ts";
+import { BASALT, landColor, landKind } from "./land-color.ts";
 import { agaveShape, bushShape, flowerShape, rockShape, treeShape, tuftShape, twigTexture } from "./plants.ts";
 import { roadMeshes, roadsideMaterial } from "./road-mesh.ts";
 import { MOUTH_M, roundaboutMeshes } from "./roundabout.ts";

@@ -133,7 +133,7 @@ function wallsAround(faces: Faces, corners: Vector3[], fromM: number, topM: numb
 }
 
 function house(faces: Faces, box: Box, { heightM, isChurch }: Building, footM: number, area: number, look: Look): void {
-  const { style, wall, made, roof, some } = look;
+  const { style, wall, made, some } = look;
   const at = placesIn(box);
   const isShed = area < SHED_M2;
   const isHome = !isShed && !isChurch;

@@ -3,6 +3,8 @@ import { describe, expect, test } from "vitest";
 import { readGpx } from "../src/adapters/files/gpx.ts";
 import { Ride } from "../src/core/ride/ride.ts";
 import { Elevation } from "../src/core/route/elevation.ts";
+import { FIRST_ROUTE } from "./first-route.ts";
+import { packRoute, unpackRoute } from "../src/core/route/packed.ts";
 import { isRoute, Road } from "../src/core/route/route.ts";
 import { routeFromTrack, type TrackPoint } from "../src/core/route/track.ts";
 
@@ -105,4 +107,10 @@ describe("a route from a ride", () => {
     ride.advance(5);
     expect(ride.elapsedS).toBe(time);
   });
+});
+
+test("a packed route is the same after unpacking, and other files are refused", () => {
+  const route = { ...FIRST_ROUTE, segments: [{ ...FIRST_ROUTE.segments[0]!, points: [[0, 0, 12.3], [-9.7, 3.1, 12.4], [-19.2, -6.6, 11.9], [1234.5, 80000.1, -3]] as [number, number, number][] }] };
+  expect(unpackRoute(JSON.parse(JSON.stringify(packRoute(route))))).toEqual(route);
+  for (const other of [undefined, null, [], {}, { segments: [{}] }, { ...packRoute(route), format: "other" }]) expect(unpackRoute(other)).toBeUndefined();
 });

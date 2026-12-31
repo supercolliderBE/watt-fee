@@ -4,7 +4,8 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { RouteCollection } from "../src/core/route/collection.ts";
 import { Elevation } from "../src/core/route/elevation.ts";
-import { Road, type Route } from "../src/core/route/route.ts";
+import { packRoute, unpackRoute } from "../src/core/route/packed.ts";
+import { Road } from "../src/core/route/route.ts";
 import { makeRoute, metres, summaryOfRoute, type RoadLine } from "./road-maker.ts";
 
 /** Each stage, and the numbers of the sections in the file that it is made of. */
@@ -46,7 +47,7 @@ for (const [i, [name, numbers]] of STAGES.entries()) {
   const gaps = parts.slice(1).map((part, k) => metres(parts[k]!.at(-1)!.place, part[0]!.place));
   const line = parts.flat().filter(({ place }, k, all) => k === 0 || metres(place, all[k - 1]!.place) > 0.5);
   const { route } = await makeRoute(line, `Stage ${i + 1}: ${name}`, `rhine-stage-${String(i + 1).padStart(2, "0")}`, { steepest: STEEPEST });
-  writeFileSync(new URL(`${route.id}.json`, folder), `${JSON.stringify(route)}\n`);
+  writeFileSync(new URL(`${route.id}.json`, folder), `${JSON.stringify(packRoute(route))}\n`);
   const road = new Road(route.segments[0]!.points, route.segments[0]!.isLoop);
   const gradients = road.samples.map(({ gradientPercent }) => gradientPercent);
   const heights = road.samples.map(({ height }) => height);
@@ -54,7 +55,7 @@ for (const [i, [name, numbers]] of STAGES.entries()) {
   console.log(`${i + 1} ${name}: ${(road.lengthM / 1000).toFixed(1)} km, ${heights[0]!.toFixed(0)} m to ${heights.at(-1)!.toFixed(0)} m, ${extreme(heights, Math.min).toFixed(0)} to ${extreme(heights, Math.max).toFixed(0)}, climbing ${new Elevation(road).climbPerLapM.toFixed(0)} m, gradient ${extreme(gradients, Math.min).toFixed(1)} to ${extreme(gradients, Math.max).toFixed(1)} %, joins ${gaps.map((gap) => gap.toFixed(0)).join(", ") || "none"} m${road.isLoop ? ", LOOP" : ""}`);
 }
 
-const routes = readdirSync(folder).filter((name) => name.startsWith("rhine-stage-")).sort().map((name) => summaryOfRoute(JSON.parse(readFileSync(new URL(name, folder), "utf8")) as Route));
+const routes = readdirSync(folder).filter((name) => name.startsWith("rhine-stage-")).sort().map((name) => summaryOfRoute(unpackRoute(JSON.parse(readFileSync(new URL(name, folder), "utf8")))!));
 const collection: RouteCollection = {
   name: "Along the Rhine",
   about: `${routes.length} stages on the official cycle route, from the Swiss Alps to the North Sea. Contains information from EuroVelo GPX tracks downloaded from www.EuroVelo.com on ${DATE}, which is made available here under the Open Database License (ODbL).`,

@@ -40,6 +40,7 @@ test.each(ROADS)("$name is where it should be, as long and as high, and can be r
   const route = (await loadFamous(`famous-${id}`))!;
   expect(route.name).toBe(name);
   expect(countryAt(route.location!.latitude, route.location!.longitude)).toBe(country);
+  expect(route.location!.country).toBe(country); // or the borders would be loaded for it
   const road = new Road(route.segments[0]!.points, route.segments[0]!.isLoop);
   expect(Math.abs(road.lengthM - FAMOUS_ROUTES.find((summary) => summary.id === route.id)!.lengthM)).toBeLessThan(1);
   expect(Math.abs(road.lengthM / 1000 - km)).toBeLessThan(0.5 + km * 0.03);

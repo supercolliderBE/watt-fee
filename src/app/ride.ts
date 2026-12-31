@@ -6,7 +6,6 @@ import { SimulatedTrainer } from "../adapters/devices/simulated-trainer.ts";
 import { SpeedCadenceSensor } from "../adapters/devices/speed-cadence-sensor.ts";
 import { LARGEST_FILE_BYTES, readGpx } from "../adapters/files/gpx.ts";
 import { LARGEST_WORKOUT_BYTES, readWorkoutFile } from "../adapters/files/workout-file.ts";
-import { countryAt, flagAt } from "../adapters/places/country.ts";
 import { writeFitRide } from "../adapters/files/fit-ride.ts";
 import { SoundPlayer } from "../adapters/sound/sound-player.ts";
 import { writeBackup } from "../adapters/storage/backup.ts";
@@ -64,6 +63,7 @@ import { DEFAULT_ROUTE_ID, FAMOUS_ROUTES, loadFamous } from "./famous-routes.ts"
 import { openFolder } from "./folder.ts";
 import { dataReader, findRider } from "./find-rider.ts";
 import { keepGame, offlineRoutes } from "./offline.ts";
+import { withCountry } from "./with-country.ts";
 import { World } from "../world/generate.ts";
 import { Ground } from "../world/ground.ts";
 import { treatsOf } from "../world/roadside.ts";
@@ -112,7 +112,7 @@ const riderNow = () => store.load() ?? profile;
 document.body.replaceChildren();
 document.body.style.cssText = "margin: 0; overflow: hidden";
 
-const ownRoutes = await routeStore.list().catch((error: unknown): Route[] => {
+const ownRoutes = await routeStore.list().then((routes) => Promise.all(routes.map(withCountry))).catch((error: unknown): Route[] => {
   log.add(`Saved routes could not be read: ${error}`);
   return [];
 });
@@ -126,11 +126,11 @@ const chosen = ownRoutes.find(({ id }) => id === routeId) ?? await loadBuiltIn(r
 });
 const route = chosen ?? (await loadFamous(DEFAULT_ROUTE_ID))!;
 
-const countryOf = ({ location }: Route) => location && countryAt(location.latitude, location.longitude);
+const countryOf = ({ location }: Route) => location?.country;
 
 const ride = new Ride(route, [{ id: "me", massKg: profile.riderKg + profile.bikeKg }]);
 const rider = ride.riders[0]!;
-const place = { name: route.name, country: countryOf(route), flag: route.location && flagAt(route.location.latitude, route.location.longitude) };
+const place = { name: route.name, country: countryOf(route), flag: route.location?.flag };
 const loading = showLoading(document.body, ride.road, place);
 const LAND = 0.85; // so much of the loading is getting the real land
 let ground: Ground | undefined;
@@ -553,7 +553,8 @@ const showAllRoutes = showRouteMenu(controls.routeMenu, FAMOUS_ROUTES, FAMOUS_RO
     if (file.size > LARGEST_FILE_BYTES) throw new RouteProblem("This file is too large to be a normal ride.");
     const { name, points } = readGpx(await file.text());
     const seed = crypto.getRandomValues(new Uint16Array(1))[0]!;
-    return routeFromTrack(points, name ?? file.name.replace(/\.\w+$/, ""), crypto.randomUUID(), seed);
+    const { route, hasHeights } = routeFromTrack(points, name ?? file.name.replace(/\.\w+$/, ""), crypto.randomUUID(), seed);
+    return { route: await withCountry(route), hasHeights };
   },
   save: async (made) => {
     await routeStore.save(made);

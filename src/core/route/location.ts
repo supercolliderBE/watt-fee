@@ -7,6 +7,9 @@ export interface RouteLocation {
   longitude: number;
   /** Around the middle of the ride. A degree to the east is as many metres everywhere on a route as it is there. */
   middleLatitude: number;
+  /** Of the start, such as "Italy", with its flag as an emoji. Absent in routes from before this was kept. */
+  country?: string | undefined;
+  flag?: string | undefined;
 }
 
 const METRES_PER_DEGREE = 111_195;

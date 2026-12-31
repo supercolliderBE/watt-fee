@@ -69,7 +69,7 @@ test("the animals stand on the ground, and look along x", () => {
   }
 });
 
-test.each([[78.2, 10, 8], [62, 12, 10], [-77.85, 12, 10]])("at latitude %d, the finest heights come from level %d and the coarsest from %d", async (latitude, finest, coarsest) => {
+test.each([[78.2, 10, 8], [62, 12, 10], [-62.2, 12, 10], [-77.85, 11, 8]])("at latitude %d, the finest heights come from level %d and the coarsest from %d", async (latitude, finest, coarsest) => {
   const levels: number[] = [];
   const near = [{ east: 0, north: 0 }];
   await TerrainTiles.around({ latitude, longitude: 15, middleLatitude: latitude }, near, () => {}, async (url) => {
@@ -78,7 +78,7 @@ test.each([[78.2, 10, 8], [62, 12, 10], [-77.85, 12, 10]])("at latitude %d, the 
   });
   expect(Math.max(...levels)).toBe(finest);
   expect(Math.min(...levels)).toBe(coarsest);
-  expect(levels.length).toBeLessThan(250); // or it takes very long before the ride starts
+  expect(levels.length).toBeLessThan(80); // or it takes very long before the ride starts
 });
 
 test("cliffs that the map of heights has in the sea are taken away, but a lake keeps its height", () => {
