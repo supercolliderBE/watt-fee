@@ -18,8 +18,8 @@ export function picture(width: number, height: number, draw: (pen: CanvasRenderi
   return lampLit(new MeshLambertMaterial({ map }));
 }
 
-export function write(pen: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, color: string, widest?: number): void {
-  pen.font = FONT.replace("100", String(size));
+export function write(pen: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, color: string, widest?: number, isItalic = false): void {
+  pen.font = (isItalic ? "italic " : "") + FONT.replace("100", String(size));
   pen.fillStyle = color;
   pen.fillText(text, x, y, widest);
 }

@@ -20,28 +20,39 @@ export interface SignStyle {
   /** Warnings: a white or yellow triangle with a red edge, or a yellow diamond. */
   warning: "triangle" | "yellowTriangle" | "diamond";
   bend: Colors;
+  /** Where a village begins. Its edge has a colour of its own. */
+  place: { colors: Colors; edge: string; isCapitals?: boolean; hasIrish?: boolean };
 }
 
 export const [TEAL, YELLOW, DARK] = ["#127a7d", "#f2b632", "#1c2733"];
 const [WHITE, RED, BLUE, GREEN, BROWN, BLACK, AMBER] = ["#f4f4f0", "#c22f2a", "#1f5f99", "#1c6b45", "#6b4527", "#17191c", "#f5c21b"];
 
-const USUAL: SignStyle = { distance: [BLUE, WHITE], top: [TEAL, WHITE], topWord: "TOP", warning: "triangle", bend: [WHITE, RED] };
-const AMERICAN: Partial<SignStyle> = { distance: [GREEN, WHITE], top: [BROWN, WHITE], topWord: "SUMMIT", warning: "diamond", bend: [AMBER, BLACK] };
+const [SKY, TOWN_YELLOW] = ["#2f9fe0", "#f5d013"];
+const dark = (paper: string, isCapitals = false): SignStyle["place"] => ({ colors: [paper, BLACK], edge: BLACK, isCapitals });
+const light = (paper: string): SignStyle["place"] => ({ colors: [paper, WHITE], edge: WHITE });
+
+const USUAL: SignStyle = { distance: [BLUE, WHITE], top: [TEAL, WHITE], topWord: "TOP", warning: "triangle", bend: [WHITE, RED], place: dark(WHITE) };
+const AMERICAN: Partial<SignStyle> = { distance: [GREEN, WHITE], top: [BROWN, WHITE], topWord: "SUMMIT", warning: "diamond", bend: [AMBER, BLACK], place: light(GREEN) };
 const OWN: Record<string, Partial<SignStyle>> = {
-  France: { distance: "stone", top: [WHITE, DARK], topWord: "SOMMET", bend: [BLUE, WHITE] },
-  Italy: { top: [BROWN, WHITE], topWord: "CIMA", bend: [BLACK, WHITE] },
-  Switzerland: { distance: [WHITE, DARK], top: [BLUE, WHITE], topWord: "GIPFEL", bend: [BLACK, WHITE] },
-  Austria: { distance: [WHITE, DARK], top: [WHITE, DARK], topWord: "GIPFEL" },
-  Germany: { distance: [WHITE, DARK], top: [AMBER, BLACK], topWord: "GIPFEL" },
-  Slovenia: { top: [AMBER, BLACK], topWord: "VRH" },
-  Spain: { distance: [WHITE, DARK], top: [BROWN, WHITE], topWord: "CIMA", bend: [BLUE, WHITE] },
-  Colombia: { distance: [WHITE, DARK], top: [GREEN, WHITE], topWord: "ALTO", warning: "diamond", bend: [AMBER, BLACK] },
+  France: { distance: "stone", top: [WHITE, DARK], topWord: "SOMMET", bend: [BLUE, WHITE], place: { colors: [WHITE, BLACK], edge: RED, isCapitals: true } },
+  Italy: { top: [BROWN, WHITE], topWord: "CIMA", bend: [BLACK, WHITE], place: dark(WHITE, true) },
+  Switzerland: { distance: [WHITE, DARK], top: [BLUE, WHITE], topWord: "GIPFEL", bend: [BLACK, WHITE], place: light(BLUE) },
+  Austria: { distance: [WHITE, DARK], top: [WHITE, DARK], topWord: "GIPFEL", place: { colors: [WHITE, BLACK], edge: SKY } },
+  Germany: { distance: [WHITE, DARK], top: [AMBER, BLACK], topWord: "GIPFEL", place: dark(TOWN_YELLOW) },
+  Slovenia: { top: [AMBER, BLACK], topWord: "VRH", place: dark(TOWN_YELLOW) },
+  Spain: { distance: [WHITE, DARK], top: [BROWN, WHITE], topWord: "CIMA", bend: [BLUE, WHITE], place: { colors: [WHITE, BLACK], edge: RED, isCapitals: true } },
+  Colombia: { distance: [WHITE, DARK], top: [GREEN, WHITE], topWord: "ALTO", warning: "diamond", bend: [AMBER, BLACK], place: light(GREEN) },
   "United Kingdom": { distance: [WHITE, DARK], top: [BROWN, WHITE], topWord: "SUMMIT", bend: [BLACK, WHITE] },
-  Norway: { distance: [AMBER, BLACK], top: [AMBER, BLACK], topWord: "TOPPEN", warning: "yellowTriangle", bend: [BLACK, AMBER] },
-  Japan: { top: [BLUE, WHITE], topWord: "頂上", warning: "diamond", bend: [AMBER, BLACK] },
-  Svalbard: { distance: [AMBER, BLACK], top: [AMBER, BLACK], topWord: "TOPPEN", bend: [BLACK, AMBER] },
+  Norway: { distance: [AMBER, BLACK], top: [AMBER, BLACK], topWord: "TOPPEN", warning: "yellowTriangle", bend: [BLACK, AMBER], place: light(BLUE) },
+  Japan: { top: [BLUE, WHITE], topWord: "頂上", warning: "diamond", bend: [AMBER, BLACK], place: light(BLUE) },
+  Svalbard: { distance: [AMBER, BLACK], top: [AMBER, BLACK], topWord: "TOPPEN", bend: [BLACK, AMBER], place: light(BLUE) },
   Antarctica: { distance: [GREEN, WHITE], topWord: "TOP", warning: "diamond", bend: [AMBER, BLACK] },
-  "South Africa": { distance: [GREEN, WHITE], top: [BROWN, WHITE], topWord: "SUMMIT" },
+  "South Africa": { distance: [GREEN, WHITE], top: [BROWN, WHITE], topWord: "SUMMIT", place: light(GREEN) },
+  Ireland: { distance: [WHITE, DARK], top: [BROWN, WHITE], topWord: "SUMMIT", warning: "diamond", bend: [AMBER, BLACK], place: { ...dark(WHITE, true), hasIrish: true } },
+  Portugal: { distance: [WHITE, DARK], top: [BROWN, WHITE], topWord: "ALTO", bend: [BLACK, WHITE] },
+  Netherlands: { place: light(BLUE) },
+  Sweden: { warning: "yellowTriangle", place: light(BLUE) },
+  Luxembourg: { place: dark(TOWN_YELLOW, true) },
   "United States": AMERICAN, Canada: AMERICAN, Australia: AMERICAN, "New Zealand": AMERICAN,
 };
 
@@ -53,6 +64,8 @@ export function signModel(sign: Sign, style: SignStyle): Group {
   if (sign.kind === "distance" && style.distance === "stone") return kilometreStone(sign.km);
   if (sign.kind === "descent") return warning(sign, style.warning);
   if (sign.kind === "animal") return warning(sign, style.warning);
+  if (sign.kind === "place") return placeSign(sign, style.place);
+  if (sign.kind === "top" && sign.name) return nameBoard([...linesOf(sign.name), `${sign.heightM.toFixed(0)} m`], style.top, style.top[1], false);
   const [width, height] = { distance: [1.1, 0.75], climb: [1.9, 1.25], top: [1.5, 1], bend: [0.9, 0.9] }[sign.kind] as [number, number];
   const [w, h] = [width * 256, height * 256];
   const front = picture(w, h, (pen) => {
@@ -82,6 +95,47 @@ export function signModel(sign: Sign, style: SignStyle): Group {
   const group = new Group().add(board);
   for (const side of width > 1.2 ? [-1, 1] : [0]) group.add(pole(middle + height / 2, side * width * 0.35, metal));
   return group;
+}
+
+/** Names in two or three languages get a line for each, as on the real signs. */
+export const linesOf = (name: string) => name.split(/\s+[-–|]\s+|\s*\/\s*/).filter(Boolean).slice(0, 3);
+
+function placeSign({ name, latin, irish, isEnd }: Extract<Sign, { kind: "place" }>, { colors, edge, isCapitals, hasIrish }: SignStyle["place"]): Group {
+  const own = linesOf(name).map((line) => (isCapitals ? line.toLocaleUpperCase() : line));
+  const isIrish = irish !== undefined && hasIrish === true; // the map also has Irish names for places elsewhere
+  return nameBoard([...(isIrish ? [irish] : []), ...own, ...(latin ? [latin] : [])], colors, isEnd && edge === RED ? BLACK : edge, isEnd, isIrish);
+}
+
+/** A board that is as large as its lines need. With `isEnd`, a red line goes through it. */
+function nameBoard(lines: string[], [paper, ink]: Colors, edge: string, isEnd: boolean, isFirstItalic = false): Group {
+  const [PER_M, LINE_M] = [200, 0.46]; // larger than real ones, to be read from a bike on a screen
+  const width = Math.min(3.4, Math.max(1.8, 0.5 + 0.27 * Math.max(...lines.map((line) => line.length))));
+  const height = 0.36 + LINE_M * lines.length;
+  const [w, h] = [width * PER_M, height * PER_M];
+  const front = picture(w, h, (pen) => {
+    pen.fillStyle = paper;
+    pen.fillRect(0, 0, w, h);
+    lines.forEach((line, i) => {
+      const y = h / 2 + (i - (lines.length - 1) / 2) * LINE_M * PER_M;
+      write(pen, line, w / 2, y + 4, 76, ink, w - 64, isFirstItalic && i === 0);
+    });
+    pen.lineWidth = 10;
+    pen.strokeStyle = edge;
+    pen.strokeRect(11, 11, w - 22, h - 22);
+    if (isEnd) {
+      pen.lineWidth = 15;
+      pen.strokeStyle = RED;
+      pen.beginPath();
+      pen.moveTo(18, h - 18);
+      pen.lineTo(w - 18, 18);
+      pen.stroke();
+    }
+  });
+  const metal = metalOf();
+  const middle = 1.4 + height / 2;
+  const plate = new Mesh(new BoxGeometry(0.04, height, width), [metal, front, metal, metal, metal, metal]);
+  plate.position.y = middle;
+  return new Group().add(plate, ...[-1, 1].map((side) => pole(middle + height / 2, side * width * 0.36, metal)));
 }
 
 function pole(topM: number, side: number, metal: MeshLambertMaterial): Mesh {

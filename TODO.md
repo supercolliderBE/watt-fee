@@ -73,6 +73,8 @@ The game needs the browser to pass on Bluetooth. Chrome, Edge and Opera do; Fire
 The others are suggestions. Names of races are often protected, so collections get names of their own.
 
 - [ ] Search in the routes menu, once there are many more
+- [ ] **Feeling that you are there** (SPEC.md, under Milestone 3): [x] 1, real names on signs, [ ] 2, lines and posts of the road, and riding on the left, [ ] 3, land that belongs to the place, [ ] 4, things and sounds that are only there
+- [ ] Before the next version of the apps: delete the street maps in `maps/` (they were saved without names) and run `node tools/get-maps.ts`
 - [x] **Road surfaces:** gravel and cobbles that you see, hear and feel (SPEC.md, under Milestone 4)
 - [ ] Check the road feel on the real Tacx Neo 2T: Koppenberg, starting with "Road feel" low. Does it shake on the cobbles, stop on tarmac, and stop with Release, Pause and a training program?
 - [x] **Climates:** trees and colours that fit the place (SPEC.md, under Milestone 3)

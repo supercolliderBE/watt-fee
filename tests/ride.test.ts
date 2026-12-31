@@ -241,3 +241,10 @@ describe("a ride", () => {
     expect(rider.riddenM - riddenM).toBeGreaterThan(speedMps * 0.9);
   });
 });
+
+test("just before the end of a road is not its start", () => {
+  for (const lengthM of [997, 1234.5, 12603.7, 26281.3]) {
+    const road = new Road([[0, 0, 0], [lengthM / 2, 0, 50], [lengthM, 0, 100]], false);
+    for (const short of [1e-13, 1e-12, 4e-12, 1e-9]) expect(road.at(road.lengthM - short).height).toBeCloseTo(road.samples.at(-1)!.height, 3);
+  }
+});

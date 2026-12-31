@@ -37,6 +37,8 @@ const layer = (name: string, tags: [string, string | number][], shape: number[],
 const square = (x: number, y: number, size: number): [number, number][] => [[x, y], [x + size, y], [x + size, y + size], [x, y + size]];
 const piece = Uint8Array.from([
   ...layer("building", [["render_height", 12]], outlines(square(1000, 1000, 40), square(1010, 1010, 10).reverse(), square(4090, 2000, 40)), 3),
+  ...layer("place", [["class", "village"], ["name", "船津"], ["name:latin", "Funatsu"]], [...number(9), ...signed(2048), ...signed(2048)], 1),
+  ...layer("mountain_peak", [["class", "saddle"], ["name", "Passo Alto"]], [...number(9), ...signed(100), ...signed(100)], 1),
   ...layer("poi", [["class", "place_of_worship"], ["subclass", "christian"]], [...number(9), ...signed(1020), ...signed(1020)], 1),
   ...layer("water", [], outlines(square(0, 0, 4096)), 3),
 ]);
@@ -54,7 +56,8 @@ test("reads shapes and their tags, of the wanted layers only", () => {
 test("a building is found once, without its courtyard, and a church is known", async () => {
   const [x, y] = [8665, 5795]; // the square of the location
   const load = async (_: number, a: number, b: number) => (a === x && b === y ? piece : undefined);
-  const { buildings } = await streetMapAround(location, [{ east: 0, north: 0 }], () => {}, load);
+  const { buildings, places } = await streetMapAround(location, [{ east: 0, north: 0 }], () => {}, load);
+  expect(places).toMatchObject([{ kind: "village", name: "船津", latin: "Funatsu" }, { kind: "pass", name: "Passo Alto" }]);
   expect(buildings).toHaveLength(1); // the third one belongs to the next square
   expect(buildings[0]).toMatchObject({ heightM: 12, isChurch: true });
   // 40 of 4096 parts of a square of about 1680 m

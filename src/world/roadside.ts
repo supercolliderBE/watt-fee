@@ -5,8 +5,10 @@ import type { RoadFinder } from "../core/route/road-finder.ts";
 import type { Road } from "../core/route/route.ts";
 import type { TurningPlace } from "../core/route/turning-place.ts";
 import type { Climate } from "./climate.ts";
+import type { NamedPlace } from "../core/route/named-place.ts";
 import type { Place } from "./generate.ts";
 import type { Land } from "./land.ts";
+import { nameOfTop, placeSigns } from "./place-names.ts";
 import { noise, randomNumbers } from "./random.ts";
 import type { Spans } from "./spans.ts";
 import type { PlacedBuilding, Village } from "./village.ts";
@@ -65,7 +67,10 @@ export type Post = Pick<Place, "east" | "north" | "height">;
 export type Sign =
   | { kind: "distance"; km: number }
   | { kind: "climb"; lengthM: number; percent: number }
-  | { kind: "top"; heightM: number }
+  /** With the name of the pass or the mountain, if it has one. */
+  | { kind: "top"; heightM: number; name?: string }
+  /** Where a village or a town begins or ends. */
+  | { kind: "place"; name: string; latin?: string; irish?: string; isEnd: boolean }
   | { kind: "descent"; percent: number }
   | { kind: "bend"; isLeft: boolean }
   | { kind: "animal"; animal: Animal };
@@ -99,6 +104,8 @@ const GARDEN_M = 27; // no fence this close to a house
 const MOST_SLOPE_M = 1.8; // between the highest and the lowest corner of a house
 const SHARP_BEND_M = 130; // radius
 const SIGNS_APART_M = 15;
+const FINISH_CLEAR_M = 8; // before the arch
+const PLACE_SIGN = { awayM: 5.9, wideM: 1.6, stepM: 8, mostM: 64 }; // it can stand a little earlier, where there is room
 const BEARS_FROM = 74; // degrees north: not on the mainland of Norway
 const ANIMAL_SIGN = { firstM: 160, everyM: 5000 };
 export const HOUSE_SIZES = { house: { long: 11, deep: 7.5 }, barn: { long: 15, deep: 9 } };
@@ -129,12 +136,16 @@ export class RoadsideBuilder {
     this.rangeOf = rangeOf;
     // No signs on bridges, in tunnels or on side roads.
     const spanned = this.spanned = (spans?.all ?? []).map(({ from, to }) => [road.drawn[from]!.distanceM - 5, road.drawn[to]!.distanceM + 5] as const);
-    this.signs = planSigns(road, animalOf(land.ground)).filter(({ distanceM, side }) => {
-      const { east, north, heading } = road.at(distanceM);
-      return !spanned.some(([from, to]) => distanceM > from && distanceM < to)
-        && (ways?.isFree(east + Math.sin(heading) * side * SIGN_AWAY_M, north - Math.cos(heading) * side * SIGN_AWAY_M, 0.3) ?? true)
-        && (village?.isFree(east + Math.sin(heading) * side * SIGN_AWAY_M, north - Math.cos(heading) * side * SIGN_AWAY_M, 0.3) ?? true);
+    const hasRoom = (distanceM: number, side: number, wideM: number, awayM = SIGN_AWAY_M) => {
+      const { east, north } = this.flatBeside(distanceM, side * awayM);
+      return !spanned.some(([from, to]) => distanceM > from && distanceM < to) && (ways?.isFree(east, north, wideM) ?? true) && (village?.isFree(east, north, wideM) ?? true);
+    };
+    const places = land.ground?.places ?? [];
+    const named = placeSigns(road, places, country, village).map(({ distanceM, sign }) => {
+      const earlier = Array.from({ length: PLACE_SIGN.mostM / PLACE_SIGN.stepM + 1 }, (_, i) => distanceM - i * PLACE_SIGN.stepM);
+      return { distanceM: earlier.find((at) => at > ARCH_M && hasRoom(at, 1, PLACE_SIGN.wideM, PLACE_SIGN.awayM)) ?? distanceM, side: 1, sign };
     });
+    this.signs = planSigns(road, animalOf(land.ground), places, named).filter(({ distanceM, side }) => hasRoom(distanceM, side, 0.3));
   }
 
   /** On a road that the ride already used, only the signs are new. */
@@ -145,7 +156,7 @@ export class RoadsideBuilder {
     return {
       arches: archesOf(road).filter(isHere).map(({ distanceM, text }) => ({ ...this.beside(distanceM, 0), height: road.at(distanceM).height, text })),
       signs: [
-        ...this.signs.filter(isHere).map(({ distanceM, side, sign }) => ({ ...this.beside(distanceM, side * SIGN_AWAY_M), sign })),
+        ...this.signs.filter(isHere).map(({ distanceM, side, sign }) => ({ ...this.beside(distanceM, side * (sign.kind === "place" ? PLACE_SIGN.awayM : SIGN_AWAY_M)), sign })),
         // An arrow on the island: keep right.
         ...this.islands(index).map(({ turn }) => {
           const angle = turn.heading + Math.PI + ISLAND_SIGN_TURN;
@@ -329,8 +340,8 @@ export function archesOf(road: Road): { distanceM: number; text: string }[] {
   return endsAtStart ? [{ distanceM: ARCH_M, text: "START / FINISH" }] : [{ distanceM: ARCH_M, text: "START" }, { distanceM: road.lengthM, text: "FINISH" }];
 }
 
-function planSigns(road: Road, animal: Animal | undefined): { distanceM: number; side: number; sign: Sign }[] {
-  const signs: ReturnType<typeof planSigns> = [];
+function planSigns(road: Road, animal: Animal | undefined, places: readonly NamedPlace[], named: { distanceM: number; side: number; sign: Sign }[]): { distanceM: number; side: number; sign: Sign }[] {
+  const signs = [...named];
   const add = (distanceM: number, sign: Sign, side = 1) => {
     if (road.isLoop || distanceM >= 0) signs.push({ distanceM: road.isLoop ? (distanceM + road.lengthM) % road.lengthM : distanceM, side, sign });
   };
@@ -340,7 +351,8 @@ function planSigns(road: Road, animal: Animal | undefined): { distanceM: number;
     const topM = startM + lengthM;
     const top = road.at(topM).height;
     add(startM - 60, { kind: "climb", lengthM, percent: ((top - road.at(startM).height) / lengthM) * 100 });
-    add(topM, { kind: "top", heightM: top });
+    const name = nameOfTop(places, road.at(topM));
+    add(topM, { kind: "top", heightM: top, ...(name && { name }) });
     let steepest = 0;
     const endM = road.isLoop ? topM + road.lengthM : road.lengthM;
     for (let at = topM; at < endM && road.at(at).gradientPercent < 1; at += 5) steepest = Math.min(steepest, road.at(at).gradientPercent);
@@ -356,7 +368,7 @@ function planSigns(road: Road, animal: Animal | undefined): { distanceM: number;
   signs.sort((a, b) => a.distanceM - b.distanceM);
   const lastAt = new Map<number, number>();
   for (const sign of signs) {
-    sign.distanceM = Math.min(road.lengthM - 1, Math.max(sign.distanceM, (lastAt.get(sign.side) ?? -Infinity) + SIGNS_APART_M));
+    sign.distanceM = Math.min(road.lengthM - FINISH_CLEAR_M, Math.max(sign.distanceM, (lastAt.get(sign.side) ?? -Infinity) + SIGNS_APART_M));
     lastAt.set(sign.side, sign.distanceM);
   }
   return signs;

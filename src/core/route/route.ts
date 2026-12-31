@@ -146,7 +146,8 @@ export class Road {
       if (distanceM === this.lengthM) return this.samples[count - 1]!;
       if (distanceM > this.lengthM) return this.turns![1].link(distanceM - this.lengthM);
     }
-    const lap = ((distanceM % this.lengthM) + this.lengthM) % this.lengthM;
+    // Not on a road from one place to another: there, a distance that is a rounding error short of the end would become the start.
+    const lap = this.isLoop ? ((distanceM % this.lengthM) + this.lengthM) % this.lengthM : distanceM;
     const exact = (lap / this.lengthM) * (this.isLoop ? count : count - 1);
     const a = this.samples[Math.floor(exact) % count]!;
     const b = this.samples[(Math.floor(exact) + 1) % count]!;

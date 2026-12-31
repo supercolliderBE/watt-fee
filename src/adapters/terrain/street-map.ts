@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { areaOf, type Building } from "../../core/route/building.ts";
 import { toMetres, type RouteLocation } from "../../core/route/location.ts";
+import type { NamedPlace } from "../../core/route/named-place.ts";
 import type { Way } from "../../core/route/way.ts";
 import { inParallel, loadSaved, tilesAround, type Level } from "./map-pictures.ts";
 import { readShapes, type Shape } from "./vector-tile.ts";
@@ -17,20 +18,23 @@ const ROADS: Record<string, [kind: Way["kind"], widthM: number]> = {
   minor: ["street", 4.5], service: ["street", 3], track: ["track", 2.6], path: ["path", 1.3],
 };
 const WATERS: Record<string, number> = { river: 9, canal: 7, stream: 1.8 };
+/** Classes in the layers with names, and what they are here. */
+const NAMED: Record<string, NamedPlace["kind"]> = { city: "city", town: "town", village: "village", hamlet: "hamlet", quarter: "quarter", saddle: "pass", peak: "peak", volcano: "peak" };
+const LONGEST_NAME = 60;
 const CHURCH_WITHIN_M = 25; // of the place that is marked as a church
 
 type LoadTile = (zoom: number, x: number, y: number) => Promise<Uint8Array | undefined>;
 
-/** All buildings, roads and rivers near a road. Fails if any part of the map cannot be loaded. */
+/** All buildings, roads, rivers and names near a road. Fails if any part of the map cannot be loaded. */
 export async function streetMapAround(
   location: RouteLocation, road: readonly { east: number; north: number }[], onProgress: (part: number) => void = () => {}, load: LoadTile = tileLoader(),
-): Promise<{ buildings: Building[]; ways: Way[] }> {
+): Promise<{ buildings: Building[]; ways: Way[]; places: NamedPlace[] }> {
   // The squares arrive in any order. They are put together in a fixed one, so that a route always gets the same world.
-  const squares = tilesAround(LEVEL, location, road).map((tile) => ({ tile, found: [] as Building[], ways: [] as Way[] }));
-  await inParallel(squares, async ({ tile: { zoom, x, y }, found, ways }) => {
+  const squares = tilesAround(LEVEL, location, road).map((tile) => ({ tile, found: [] as Building[], ways: [] as Way[], places: [] as NamedPlace[] }));
+  await inParallel(squares, async ({ tile: { zoom, x, y }, found, ways, places }) => {
     const file = await load(zoom, x, y);
     if (!file) return;
-    const shapes = readShapes(file, ["building", "poi", "transportation", "waterway"]);
+    const shapes = readShapes(file, ["building", "poi", "transportation", "waterway", "place", "mountain_peak"]);
     const place = (point: { x: number; y: number }) => {
       const longitude = ((x + point.x) / 2 ** zoom) * 360 - 180;
       const latitude = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + point.y)) / 2 ** zoom))) * 180) / Math.PI;
@@ -56,6 +60,13 @@ export async function streetMapAround(
       if (nearest && awayFrom(nearest) < CHURCH_WITHIN_M) nearest.building.isChurch = true;
     }
     for (const { building } of here) found.push(building);
+    for (const { tags, parts } of [...(shapes.get("place") ?? []), ...(shapes.get("mountain_peak") ?? [])]) {
+      const [kind, at] = [NAMED[String(tags.class)], parts[0]?.[0]];
+      const name = String(tags.name ?? "");
+      if (!kind || !at || !name || name.length > LONGEST_NAME || at.x < 0 || at.x >= 1 || at.y < 0 || at.y >= 1) continue;
+      const [latin, irish] = [tags["name:latin"], tags["name:ga"]].map((other) => (other && other !== name ? String(other) : undefined));
+      places.push({ kind, name, ...(latin && !/\p{Script=Latin}/u.test(name) && { latin }), ...(irish && { irish }), ...place(at) });
+    }
     for (const layer of ["transportation", "waterway"]) {
       for (const { tags, parts } of shapes.get(layer) ?? []) {
         const [kind, widthM] = layer === "waterway" ? (["water", WATERS[String(tags.class)]] as const) : (ROADS[String(tags.class)] ?? []);
@@ -66,7 +77,7 @@ export async function streetMapAround(
       }
     }
   }, onProgress);
-  return { buildings: squares.flatMap(({ found }) => found), ways: squares.flatMap(({ ways }) => ways) };
+  return { buildings: squares.flatMap(({ found }) => found), ways: squares.flatMap(({ ways }) => ways), places: squares.flatMap(({ places }) => places) };
 }
 
 const middleOf = (points: Shape["parts"][number]) => ({

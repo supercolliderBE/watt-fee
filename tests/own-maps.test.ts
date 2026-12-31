@@ -42,6 +42,6 @@ test("a smaller file of heights has the same heights, in steps of 25 cm", () => 
 
 test("a smaller piece of the street map keeps only what the game reads", () => {
   const layer = (name: string) => Buffer.from([26, name.length + 2, 10, name.length, ...Buffer.from(name)]);
-  const file = Buffer.concat([layer("place"), layer("building"), layer("landuse"), layer("waterway")]);
+  const file = Buffer.concat([layer("landcover"), layer("building"), layer("landuse"), layer("waterway")]);
   expect(shrinkMap("https://a.org/planet/14/1/1.pbf", file)).toEqual(Buffer.concat([layer("building"), layer("waterway")]));
 });
