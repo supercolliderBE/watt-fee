@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { DoubleSide, MeshLambertMaterial, type Texture } from "three";
 import { lampLit } from "./lamps.ts";
+import { PHOTO, uniformsOf, type CloseUp } from "./close-up.ts";
 import { extend, SPOTS } from "./shading.ts";
 import { bend, shiny } from "./shine.ts";
 import { weathered } from "./weathered.ts";
@@ -12,12 +13,12 @@ import { weathered } from "./weathered.ts";
  * of it is gravel, and cobbles, and metres along the road again, counted from close by because small stones need exact numbers.
  * `roofed` is 1 in a tunnel, where it stays dry.
  */
-export function tarmacMaterial(widthM: number, lengthM: number, grain: Texture, isInSnow = false): MeshLambertMaterial {
-  return shiny(lampLit(weathered(extend(new MeshLambertMaterial({ side: DoubleSide }), { grain: { value: grain } }, {
+export function tarmacMaterial(widthM: number, lengthM: number, grain: Texture, isInSnow = false, closeUp?: CloseUp): MeshLambertMaterial {
+  return shiny(lampLit(weathered(extend(new MeshLambertMaterial({ side: DoubleSide }), { grain: { value: grain }, ...(closeUp && uniformsOf(closeUp, "road")) }, {
     common: "attribute vec2 road;\nattribute vec3 surface;\nattribute float roofed;\nvarying vec2 vRoad;\nvarying vec3 vSurface;\nvarying float vRoofed;",
     begin_vertex: "vRoad = road;\nvSurface = surface;\nvRoofed = roofed;",
   }, {
-    common: isInSnow ? SURFACE.replace(GRASS_ON_GRAVEL, "vec3(1.5, 1.57, 1.65)") : SURFACE,
+    common: isInSnow ? SURFACE.replace(GRASS_ON_GRAVEL, "vec3(1.5, 1.57, 1.65)") : closeUp ? PHOTOGRAPHED : SURFACE,
     emissivemap_fragment: WET,
     normal_fragment_maps: bend("roadRelief"),
     map_fragment: `diffuseColor.rgb = surfaceOf(vRoad, vSurface, ${(widthM / 2).toFixed(2)}, ${lengthM.toFixed(1)});`,
@@ -179,3 +180,9 @@ vec3 surfaceOf(vec2 p, vec3 kind, float halfWidth, float lengthM) {
   return color;
 }
 `;
+
+/** The same road, with stones from a photograph: a country road, sealed with chips of pale stone. */
+const PHOTOGRAPHED = SURFACE
+  .replace("vec3 tarmac(vec2 p", () => `uniform sampler2D roadPhoto;\n${PHOTO}\nvec3 tarmac(vec2 p`)
+  .replace("float tone = 0.325", "vec4 chips = photo(roadPhoto, p, 1.15);\n  float tone = 0.385")
+  .replace("tone += rough * (0.34 * stones + 0.16 * larger);", "tone += rough * (0.1 * larger + 0.13 * (min(chips.g, 1.9) - 1.0));\n  roadRelief = 0.004 * chips.a * (1.0 - smoothstep(0.004, 0.02, max(pixel.x, pixel.y)));");

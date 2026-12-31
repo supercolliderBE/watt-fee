@@ -5,6 +5,7 @@ import {
 } from "three";
 import type { Region } from "../world/region.ts";
 import { HOUSE_SIZES, type Post, type Roadside } from "../world/roadside.ts";
+import { StoneWalls, type CloseUp } from "./close-up.ts";
 import { fenceModel, fenceStyleOf } from "./fences.ts";
 import { lampLit } from "./lamps.ts";
 import { BRIGHT_FRAMES, COLUMN_M, FLOOR_M, NO_SHUTTERS, PLAIN, PLANKS, PLASTER, STONES, TILES } from "./made-of.ts";
@@ -28,9 +29,11 @@ export class RoadsideModels {
 
   private style: HouseStyle;
   private signs: SignStyle;
+  private stoneWalls: StoneWalls | undefined;
   private fence: ReturnType<typeof fenceStyleOf>;
 
-  constructor(roadWidthM: number, routeName: string, region: Region, country: string | undefined) {
+  constructor(roadWidthM: number, routeName: string, region: Region, country: string | undefined, closeUp?: CloseUp) {
+    this.stoneWalls = closeUp && new StoneWalls(closeUp);
     this.style = styleOf(region);
     this.signs = signStyleOf(country);
     this.fence = fenceStyleOf(region);
@@ -51,7 +54,7 @@ export class RoadsideModels {
     houses.forEach((house, i) => add(new Mesh(houseShape(house.kind, house.height - house.lowestM + 0.5, Math.floor(index / 4) + i), this.walls), house, house.turn));
     if (buildings.length > 0) add(new Mesh(villageShape(buildings, this.style), this.walls), { east: 0, north: 0, height: 0 }, 0);
     for (const treat of treats) add(treatModel(treat.kind, treat.sizeM), treat, treat.turn);
-    for (const posts of fences) add(fenceModel(posts, this.fence, this.wood, this.walls), posts[0]!, 0);
+    for (const posts of fences) add(this.stoneWalls?.model(posts) ?? fenceModel(posts, this.fence, this.wood, this.walls), posts[0]!, 0);
   }
 }
 

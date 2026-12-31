@@ -12,6 +12,7 @@ import { DEFAULT_VOLUME, rideSounds } from "../core/ride/ride-sounds.ts";
 import { Ride } from "../core/ride/ride.ts";
 import { toDegrees } from "../core/route/location.ts";
 import { TRAINING } from "../core/workout/collections/all.ts";
+import { loadCloseUp, PHOTO_SHARPNESS } from "../render/close-up.ts";
 import { RideView } from "../render/ride-view.ts";
 import { showDataMenu } from "../ui/data-menu.ts";
 import { keepScreenOn } from "../ui/keep-screen-on.ts";
@@ -291,7 +292,10 @@ const world = new World(ride.road, route.seed, ground, countryOf(route), route.s
 ride.surfaces = world.surfaces;
 loading.show("Planting the trees", 0.93);
 await letDraw();
-const view = new RideView(scene, ride, world, route.name, sprintPower(profile.riderKg, store.loadFtp()), profile.look ?? "neutral", timeOfDay, weather, Math.floor(Math.random() * 1000), graphics.drawn);
+// So far only here, as a trial. "Automatic" starts at "normal", and often goes up when the ride has begun.
+const hasCloseUp = world.land.hasLimestone && (graphics.drawn === "beautiful" || (graphics.choice === "automatic" && graphics.drawn !== "simple"));
+const closeUp = hasCloseUp ? await loadCloseUp(PHOTO_SHARPNESS) : undefined;
+const view = new RideView(scene, ride, world, route.name, sprintPower(profile.riderKg, store.loadFtp()), profile.look ?? "neutral", timeOfDay, weather, Math.floor(Math.random() * 1000), graphics.drawn, closeUp);
 const updateScreen = showRideScreen(scene, ride, place, profile.name);
 document.body.classList.remove("in-lobby");
 riding = { ride, view };

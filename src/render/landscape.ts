@@ -15,6 +15,7 @@ import { DETAIL, type Detail } from "./detail.ts";
 import { animalShape } from "./animals.ts";
 import { BASALT, landColor, landKind } from "./land-color.ts";
 import { agaveShape, bushShape, flowerShape, rockShape, treeShape, tuftShape, twigTexture } from "./plants.ts";
+import { boulderMaterial, clumpMaterial, clumpShape, limestoneLand, PHOTO, ROCK_FORMS, uniformsOf, type CloseUp } from "./close-up.ts";
 import { roadMeshes, roadsideMaterial } from "./road-mesh.ts";
 import { MOUTH_M, roundaboutMeshes } from "./roundabout.ts";
 import { RoadsideModels } from "./roadside.ts";
@@ -138,6 +139,7 @@ export class Landscape {
   private world: World;
   private climate: Climate;
   private treeKinds: TreeKind[];
+  private rockForms: number;
   readonly streetLamps: StreetLamps;
   private roadside: RoadsideModels;
   private tarmac: MeshLambertMaterial;
@@ -161,21 +163,22 @@ export class Landscape {
   private grassM: IUniform<number> = { value: DETAIL.beautiful.grassM };
   private color = new Color();
 
-  constructor(world: World, grain: Texture, routeName: string, detail: Detail) {
+  constructor(world: World, grain: Texture, routeName: string, detail: Detail, closeUp?: CloseUp) {
     this.world = world;
-    this.roadside = new RoadsideModels(ROAD_WIDTH_M, routeName, world.region, world.country);
+    this.rockForms = closeUp ? ROCK_FORMS : 3;
+    this.roadside = new RoadsideModels(ROAD_WIDTH_M, routeName, world.region, world.country, closeUp);
     this.streetLamps = new StreetLamps(world.region);
     const isInSnow = world.land.ground?.climate === "antarctic";
-    this.tarmac = tarmacMaterial(ROAD_WIDTH_M, world.road.isLoop ? world.road.lengthM : 1e9, grain, isInSnow);
-    this.verge = vergeMaterial(grain, isInSnow);
-    this.landMaterial = landMaterial(grain, this.time);
+    this.tarmac = tarmacMaterial(ROAD_WIDTH_M, world.road.isLoop ? world.road.lengthM : 1e9, grain, isInSnow, closeUp);
+    this.verge = vergeMaterial(grain, isInSnow, closeUp);
+    this.landMaterial = landMaterial(grain, this.time, world.land.hasLimestone, closeUp);
     this.wayMaterial = onLand(wayMaterial(grain));
-    this.riverMaterial = onLand(landMaterial(grain, this.time));
+    this.riverMaterial = onLand(landMaterial(grain, this.time, world.land.hasLimestone));
 
     // Shadows come from the simplest form of a tree. Leaves get no shadows themselves: that would be slow, and
     // too dark. Their light depends on where in the crown they are.
     const unseen = new MeshLambertMaterial({ colorWrite: false, depthWrite: false });
-    const leaves = weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, map: twigTexture(), alphaTest: 0.4, alphaToCoverage: true }), { time: this.time }, TREE.vertex, { ...TREE.fragment, normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.85;");
+    const leaves = weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, map: closeUp?.pictures.twigs ?? twigTexture(), alphaTest: 0.4, alphaToCoverage: true }), { time: this.time }, TREE.vertex, { ...TREE.fragment, normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.85;");
     const bushes = weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, map: leaves.map, alphaTest: 0.4, alphaToCoverage: true }), {}, {}, { normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.85;");
     // Further away there are no twigs, only solid shapes: a graphics card does much less for what is hidden behind them.
     const solid = weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), {}, {}, { normal_fragment_begin: SOFT_LIGHT, lights_fragment_begin: throughLeaves("true") }), "snowHere *= 0.85;");
@@ -210,7 +213,9 @@ export class Landscape {
           diffuseColor.rgb *= 1.0 + 6.0 * stoneRelief;`,
         normal_fragment_maps: bend("stoneRelief"),
       })));
-    for (const form of [0, 1, 2]) this.crowds.set(`rock${form}`, [new Crowd(this.group, rockShape(31 + form), stone, 0, 500, { casts: true, receives: true })]);
+    const boulders = closeUp && boulderMaterial(closeUp);
+    for (let form = 0; form < this.rockForms; form++) this.crowds.set(`rock${form}`, closeUp ? [0, 1].map((level) =>
+      new Crowd(this.group, closeUp.stones.get(`rock${form}_${level}`)!, boulders!, 0, 0, { casts: true, receives: true })) : [new Crowd(this.group, rockShape(31 + form), stone, 0, 500, { casts: true, receives: true })]);
 
     const animal = animalOf(world.land.ground);
     if (animal) {
@@ -234,10 +239,10 @@ export class Landscape {
         transformed *= 1.0 - smoothstep(0.55, 1.0, distance(cameraPosition.xz, stands) / grassM);
         transformed.x += 0.16 * position.y * position.y * sin(time * 1.7 + stands.x * 0.35 + stands.y * 0.2);`,
     };
-    const blades = lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { time: this.time, grassM: this.grassM }, small,
-      { common: MEADOW, color_fragment: "diffuseColor.rgb = meadow(diffuseColor.rgb, vPlace);", normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.8;"));
+    const bladesLook = { common: MEADOW, color_fragment: "diffuseColor.rgb = meadow(diffuseColor.rgb, vPlace);", normal_fragment_begin: SOFT_LIGHT };
+    const blades = closeUp ? clumpMaterial(closeUp, { time: this.time, grassM: this.grassM }, small, bladesLook) : lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { time: this.time, grassM: this.grassM }, small, bladesLook), "snowHere *= 0.8;"));
     const petals = lampLit(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { time: this.time, grassM: this.grassM }, small, { normal_fragment_begin: SOFT_LIGHT }));
-    this.crowds.set("tuft", [true, false].map((isDetailed) => new Crowd(this.group, tuftShape(isDetailed), blades, 0, 0, { receives: true })));
+    this.crowds.set("tuft", [true, false].map((isDetailed) => new Crowd(this.group, closeUp ? clumpShape(isDetailed) : tuftShape(isDetailed), blades, 0, 0, { receives: true })));
     for (const [kind, flower] of Object.entries(flowersOf(world.region))) {
       this.crowds.set(kind, [new Crowd(this.group, flowerShape(flower), petals, 0, 0, { receives: true })]);
     }
@@ -254,7 +259,7 @@ export class Landscape {
     for (const [kind, crowds] of this.crowds) {
       const reaches = this.treeKinds.some((tree) => kind.startsWith(tree)) ? [[0, near], [near, middle], [middle, FAR_M], [0, roundM], [roundM, castsM]]
         : kind.startsWith("bush") ? [[0, NEAR_M * treeDetail], [NEAR_M * treeDetail, 500], [0, Math.min(NEAR_M, castsM)]]
-          : kind.startsWith("rock") ? [[0, 500]] : kind === "animal" ? [[0, 450]] : kind === "iceberg" ? [[0, FAR_M]] : kind === "tuft" ? [[0, bladesM, grassPart], [bladesM, grassM, grassPart]] : [[0, grassM, grassPart]];
+          : kind.startsWith("rock") ? (crowds.length > 1 ? [[0, 45], [45, 500]] : [[0, 500]]) : kind === "animal" ? [[0, 450]] : kind === "iceberg" ? [[0, FAR_M]] : kind === "tuft" ? [[0, bladesM, grassPart], [bladesM, grassM, grassPart]] : [[0, grassM, grassPart]];
       crowds.forEach((crowd, i) => crowd.setReach(...(reaches[i] as [number, number, number?])));
     }
     this.grassM.value = grassM;
@@ -421,7 +426,7 @@ export class Landscape {
     const isSpecial = (i: number) => i % 3 === 0 && this.crowds.has("bush special");
     add("bush", stretch.bushes.filter((_, i) => !isSpecial(i)), varied);
     add("bush special", stretch.bushes.filter((_, i) => isSpecial(i)), varied);
-    for (const form of [0, 1, 2]) add(`rock${form}`, half(stretch.rocks, form, 3), world.land.volcano ? blackened : varied);
+    for (let form = 0; form < this.rockForms; form++) add(`rock${form}`, half(stretch.rocks, form, this.rockForms), world.land.volcano ? blackened : varied);
     for (const kind of ["daisy", "buttercup", "poppy", "bellflower"] as const) add(kind, stretch.flowers.filter((flower) => flower.kind === kind), () => {});
     add("animal", stretch.animals, varied);
     add("iceberg", stretch.icebergs, iced);
@@ -454,6 +459,7 @@ export class Landscape {
       thing.traverse((part) => {
         if (part instanceof Points) part.geometry.dispose();
         if (!(part instanceof Mesh)) return;
+        if (part.userData["isShared"]) return part.dispose();
         part.geometry.dispose();
         if ("dispose" in part && typeof part.dispose === "function") part.dispose();
         for (const material of [part.material].flat()) if (material.map) [material.map, material].forEach((used) => used.dispose());
@@ -516,7 +522,7 @@ function landMesh(land: Land, { east, north, heights }: LandTile, colors: Color[
       const [x0, y0] = [east + column * CELL_M, north + row * CELL_M];
       const cover = land.coverAt(x0, y0);
       const up = (2 * CELL_M) / size;
-      water.push(landKind(land, cover, x0, y0, up));
+      water.push(landKind(land, cover, x0, y0, height, up));
       colors.push(landColor(land, cover, x0, y0, height, up));
       if (row === TILE_CELLS || column === TILE_CELLS) continue;
       const corner = row * row1 + column;
@@ -579,12 +585,12 @@ function cutOut({ corners: hole, topM }: Hole, corner: Flat, positions: number[]
  * Also used for land further away, where its small patches cannot be seen: they would flicker. Where `water` is 1 it
  * is water, with small waves, which mirrors the sky.
  */
-export function landMaterial(grain: Texture, time: IUniform<number>): MeshLambertMaterial {
-  return shiny(lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true }), { grain: { value: grain }, time }, {
+export function landMaterial(grain: Texture, time: IUniform<number>, hasLimestone = false, closeUp?: CloseUp): MeshLambertMaterial {
+  return shiny(lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true }), { grain: { value: grain }, time, ...(closeUp && uniformsOf(closeUp, "ground", "limestone")) }, {
     common: "attribute float water;\nvarying float vWater;\nvarying vec3 vAway;\nvarying vec2 vPlace;",
     begin_vertex: "vPlace = vec2(position.x + modelMatrix[3].x, -position.z - modelMatrix[3].z);\nvWater = water;\nvAway = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition;",
   }, {
-    common: `uniform sampler2D grain;\nuniform float time;\nvarying float vWater;\nvarying vec3 vAway;\n${MEADOW}${LAVA}`,
+    common: `uniform sampler2D grain;\nuniform float time;\nvarying float vWater;\nvarying vec3 vAway;\n${MEADOW}${LAVA}${closeUp ? `uniform sampler2D groundPhoto, limestonePhoto;\n${PHOTO}` : ""}`,
     color_fragment: `
       diffuseColor.rgb *= 1.0 + 0.1 * spots(vPlace / 170.0) + 0.1 * spots(vPlace / 610.0 + 20.0);
       vec3 plain = diffuseColor.rgb;
@@ -614,7 +620,7 @@ export function landMaterial(grain: Texture, time: IUniform<number>): MeshLamber
         diffuseColor.rgb *= 1.0 + 0.32 * smoothstep(0.2, 0.42, steep) * layers * (1.0 - smoothstep(700.0, 2500.0, awayM));
       }
       vec3 lava = vec3(0.0);
-      float heat = -vWater;
+      ${hasLimestone ? `${limestoneLand(closeUp !== undefined)}\nfloat heat = 0.0;` : "float heat = -vWater;"}
       if (heat > 0.01) {
         float crust;
         lava = lavaAt(vPlace, heat, time, length(vAway), crust);
@@ -631,5 +637,5 @@ export function landMaterial(grain: Texture, time: IUniform<number>): MeshLamber
       }`,
     normal_fragment_maps: bend("landRelief"),
     emissivemap_fragment: "totalEmissiveRadiance += lava;",
-  }), "snowHere *= 1.0 - max(smoothstep(0.42, 0.58, vWater), smoothstep(0.05, 0.3, -vWater));")), "mirrors = wet; rough = mix(0.17, 0.3, smoothstep(50.0, 600.0, vFogDepth));");
+  }), `snowHere *= 1.0 - max(smoothstep(0.42, 0.58, vWater), smoothstep(0.05, 0.3, ${hasLimestone ? "0.0" : "-vWater"}));`)), "mirrors = wet; rough = mix(0.17, 0.3, smoothstep(50.0, 600.0, vFogDepth));");
 }

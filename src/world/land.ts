@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { isInBurren } from "./burren.ts";
 import { RoadFinder } from "../core/route/road-finder.ts";
 import type { Cover } from "../core/route/location.ts";
 import type { Road } from "../core/route/route.ts";
@@ -57,6 +58,8 @@ export class Land {
   private usualDifferenceM = 0;
   private averageM: number;
   private road: Road;
+  /** Whether bare limestone comes through the grass. */
+  readonly hasLimestone: boolean;
   private spans: Spans | undefined;
   private seed: number;
   private finder: RoadFinder;
@@ -68,6 +71,7 @@ export class Land {
     this.road = road;
     this.spans = spans;
     this.ground = ground;
+    this.hasLimestone = ground !== undefined && isInBurren(ground.location);
     this.seed = seed;
     this.finder = new RoadFinder(road.drawn, 100);
     const heights = road.samples.map(({ height }) => height);

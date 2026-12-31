@@ -154,7 +154,7 @@ export class FarLand {
         for (const [a, b] of land.ground ? LOOKS : []) {
           const [e, n] = [east + (cc - 1 + a) * cellM, north + (rr - 1 + b) * cellM];
           const cover = land.ground?.coverAt(e, n);
-          wet += landKind(land, cover, e, n, (2 * cellM) / length, cellM) / LOOKS.length;
+          wet += landKind(land, cover, e, n, heights[at]!, (2 * cellM) / length, cellM) / LOOKS.length;
           mixed.add(landColor(land, cover, e, n, heights[at]!, (2 * cellM) / length, color).multiplyScalar(1 / LOOKS.length));
         }
         water.push(wet);

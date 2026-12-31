@@ -2,6 +2,7 @@
 import { Color } from "three";
 import type { Cover } from "../core/route/location.ts";
 import type { Land } from "../world/land.ts";
+import { limestoneAt } from "../world/burren.ts";
 import { noise } from "../world/random.ts";
 import type { Climate } from "../world/climate.ts";
 
@@ -26,6 +27,7 @@ const CLIMATES: Record<Climate, { color: Color; on: Partial<Record<Cover, number
   arctic: { color: new Color(0x857a5e), on: { grass: 0.75, shrubs: 0.7, trees: 0.9, moss: 0.6, bare: 0.4, wetland: 0.5, buildings: 0.7 } },
   antarctic: { color: new Color(0x5c5550), on: { bare: 0.85, grass: 0.9 } },
 };
+const THIN_GRASS = new Color(0x7f8648);
 /** Water is level. Where the map has it on a slope, a satellite saw a dark shadow. */
 export const isWater = (cover: Cover | undefined, up: number): boolean => cover === "water" && up > 0.97;
 const part = (value: number) => Math.min(1, Math.max(0, value));
@@ -56,15 +58,17 @@ function usualColor({ ground, lowestM, highestM }: Land, cover: Cover | undefine
     .lerp(SNOW, part((height - ground.snowLineM + 100) / 300) * part((up - 0.6) / 0.15));
 }
 
-/** What land is made of, for the material: 1 for water, 0 for land, and down to -1 for hot lava. */
-export function landKind({ volcano }: Land, cover: Cover | undefined, east: number, north: number, up: number, cellM?: number): number {
-  return isWater(cover, up) ? 1 : -(volcano?.heatAt(east, north, cellM) ?? 0);
+/** What land is made of, for the material: 1 for water, 0 for land, and down to -1 for hot lava, or for bare limestone. */
+export function landKind({ volcano, hasLimestone }: Land, cover: Cover | undefined, east: number, north: number, height: number, up: number, cellM?: number): number {
+  return isWater(cover, up) ? 1 : hasLimestone ? -limestoneAt(east, north, height, cover) : -(volcano?.heatAt(east, north, cellM) ?? 0);
 }
 
 /** The colour of land at a place. On a volcano, what is bare is black from old lava, and so is the ground beside lava that still flows. */
 export function landColor(land: Land, cover: Cover | undefined, east: number, north: number, height: number, up: number, color = new Color()): Color {
   usualColor(land, cover, east, north, height, up, color);
   const { volcano, ground } = land;
+  // Between limestone the grass is thin, and paler than in a meadow.
+  if (land.hasLimestone && cover !== "water") return color.lerp(THIN_GRASS, 0.62);
   const climate = ground && CLIMATES[ground.climate];
   const strength = climate?.on[cover ?? "grass"];
   // Higher up it is cooler, and rains more.

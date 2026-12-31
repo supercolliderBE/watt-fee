@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { limestoneAt } from "./burren.ts";
 import type { Cover } from "../core/route/location.ts";
 import { RoadFinder } from "../core/route/road-finder.ts";
 import type { Road } from "../core/route/route.ts";
@@ -71,6 +72,8 @@ const GROWS: Record<"trees" | "bushes" | "rocks" | "flowers" | "grass", Partial<
   flowers: { grass: 1, wetland: 0.8, moss: 0.6, shrubs: 0.5, crops: 0.3, buildings: 0.3, trees: 0.2 },
   grass: { grass: 1, wetland: 1, crops: 0.8, shrubs: 0.8, buildings: 0.7, moss: 0.5, trees: 0.45, bare: 0.06 },
 };
+/** Where the wind from the sea keeps trees low. */
+const SMALL = [2.8, 3] as const;
 const TREE_CLEAR_M = 9; // from the middle of the road
 const TUNNEL_CLEAR_M = 7.5;
 const HOUSE_CLEAR_M = 13; // from the middle of a house
@@ -186,7 +189,13 @@ export class World {
     const chance = (kind: keyof typeof GROWS, place: Place, madeUp: number) => {
       const cover = land.coverAt(place.east, place.north);
       if (kind === "trees" && climate === "dry" && isWarm(place) && (cover === "shrubs" || cover === "bare" || cover === "grass")) return CACTI_IN_THE_OPEN;
-      return (cover ? (GROWS[kind][cover] ?? 0) : madeUp) * (kind === "rocks" ? 1 : GROWTH[climate][kind]);
+      const usual = (cover ? (GROWS[kind][cover] ?? 0) : madeUp) * (kind === "rocks" ? 1 : GROWTH[climate][kind]);
+      if (!land.hasLimestone) return usual;
+      // Hazel and hawthorn, hardly any trees, and loose stones everywhere.
+      const bare = limestoneAt(place.east, place.north, place.height, cover);
+      if (kind === "rocks") return usual + (cover === "water" ? 0 : 0.12 + 0.9 * bare);
+      if (kind === "bushes") return usual + (cover === "water" ? 0 : 0.18);
+      return usual * (kind === "trees" ? 0.35 : 1 - 0.85 * bare);
     };
     const woods = (place: Place) => noise(seed + 5, place.east / 130, place.north / 130) + 0.5 * noise(seed + 6, place.east / 45, place.north / 45);
     const { ground } = land;
@@ -201,8 +210,8 @@ export class World {
       const isHigh = highness(place) > 0.17 + 0.28 * random();
       if (ground && !land.coverAt(place.east, place.north) && place.height > ground.treeLineM - 150 * random()) continue;
       const conifers = noise(seed + 7, place.east / 180, place.north / 180) + (random() - 0.5) * 0.7 > 0 || isHigh;
-      const kind: TreeKind = climate !== "temperate" ? treeAt(climate, high(place) + 0.14 * (random() - 0.5), random()) : conifers ? (random() < 0.7 ? "spruce" : "pine") : random() < 0.6 ? "oak" : "birch";
-      const [min, more] = SIZES[kind];
+      const kind: TreeKind = climate !== "temperate" ? treeAt(climate, high(place) + 0.14 * (random() - 0.5), random()) : conifers && !land.hasLimestone ? (random() < 0.7 ? "spruce" : "pine") : random() < 0.6 ? "oak" : "birch";
+      const [min, more] = land.hasLimestone ? SMALL : SIZES[kind];
       const tree = { ...place, kind, sizeM: min + more * random() };
       if (isFree(tree, this.village ? 3 : 0.5)) made.trees.push(tree);
     }
@@ -213,7 +222,7 @@ export class World {
       const bush = { ...place, sizeM: 0.6 + 1.1 * random() };
       if (isFree(bush, bush.sizeM)) made.bushes.push(bush);
     }
-    for (let i = tries(ROCKS_PER_M); i > 0; i--) {
+    for (let i = tries(ROCKS_PER_M * (land.hasLimestone ? 3 : 1)); i > 0; i--) {
       if (i % PART === 0) yield;
       const place = beside(5.5, 260 * random() ** 1.5);
       // More of them high up.

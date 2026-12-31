@@ -13,6 +13,7 @@ import { daylightAt, overcast, type Daylight } from "./daylight.ts";
 import { useLayer } from "./depth-layers.ts";
 import { DETAIL, type Detail } from "./detail.ts";
 import { FarLand } from "./far-land.ts";
+import type { CloseUp } from "./close-up.ts";
 import { FAR_M, landMaterial, Landscape } from "./landscape.ts";
 import { Lens } from "./lens.ts";
 import { Party, type PartyPlan } from "./party.ts";
@@ -90,7 +91,7 @@ export class RideView {
   /** From 0 to 1. It follows the speed slowly, so that the view never jumps. */
   private rush = 0;
 
-  constructor(parent: HTMLElement, ride: Ride, world: World, routeName: string, sprintW: number, look: Look, timeOfDay: TimeOfDay, weather: WeatherChoice, weatherSeed: number, graphics: Graphics) {
+  constructor(parent: HTMLElement, ride: Ride, world: World, routeName: string, sprintW: number, look: Look, timeOfDay: TimeOfDay, weather: WeatherChoice, weatherSeed: number, graphics: Graphics, closeUp?: CloseUp) {
     this.detail = DETAIL[graphics];
     this.weatherSeed = weatherSeed;
     this.timeOfDay = timeOfDay;
@@ -116,7 +117,7 @@ export class RideView {
     this.sky = new Sky(!land.ground);
     if (land.ground) {
       const fog = (this.fog = new FogExp2(0, CLEAR_AIR));
-      this.farLand = new FarLand(land, landMaterial(grain, { value: 0 }), this.sun, this.around, fog);
+      this.farLand = new FarLand(land, landMaterial(grain, { value: 0 }, land.hasLimestone), this.sun, this.around, fog);
       if (land.volcano) {
         this.smoke = new VolcanoSmoke(land.volcano, VIEW_M);
         this.scene.add(this.smoke.near);
@@ -124,7 +125,7 @@ export class RideView {
       }
     } else this.fog = new Fog(0, 250, VIEW_M); // hides where the made-up land ends
     this.scene.fog = this.fog;
-    this.landscape = new Landscape(world, grain, routeName, this.detail);
+    this.landscape = new Landscape(world, grain, routeName, this.detail, closeUp);
     this.scene.add(this.landscape.group, this.precipitation.group, this.party.group);
     this.riders = ride.riders.map((rider) => ({ rider, model: new RiderModel(sprintW, look), heading: ride.roadAt(rider).heading }));
     this.cameraHeading = this.riders[0]!.heading;
