@@ -232,11 +232,9 @@ test("programs and FTP are kept beside everything else", () => {
   const store = new BrowserStorage({ getItem: () => saved, setItem: (_, value) => void (saved = value) });
   store.saveFtp(230);
   store.saveWorkout(workout);
-  store.saveWorkoutId("w");
   store.save({ riderKg: 71, bikeKg: 8 });
-  expect([store.loadFtp(), store.loadWorkouts(), store.loadWorkoutId()]).toEqual([230, [workout], "w"]);
+  expect([store.loadFtp(), store.loadWorkouts()]).toEqual([230, [workout]]);
   store.removeWorkout("w");
-  store.saveWorkoutId(undefined);
-  expect([store.loadWorkouts(), store.loadWorkoutId()]).toEqual([[], undefined]);
+  expect(store.loadWorkouts()).toEqual([]);
   expect(JSON.parse(saved).workouts).toEqual([{ id: "new", kind: "unknown" }]);
 });

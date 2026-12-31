@@ -324,6 +324,7 @@ const controls = showRideControls(document.body, { rider: riderNow, hillFeel, ro
   changeRider: () => {
     void keepRide(true);
     ride.isPaused = true;
+    trySaving(() => riders.keepProgram(program?.run.workout.id));
     void askProfile(document.body, riderNow(), { title: "User settings" }, (page) => {
       const cancel = addPart(page, "wide", "button");
       cancel.textContent = "Cancel";
@@ -401,7 +402,6 @@ const stopProgram = () => {
   program?.panel.remove();
   program = undefined;
   ride.isEndless = false;
-  trySaving(() => store.saveWorkoutId(undefined));
 };
 const startProgram = (workout: Workout, ftpW: number | undefined) => {
   stopProgram();
@@ -413,10 +413,8 @@ const startProgram = (workout: Workout, ftpW: number | undefined) => {
   program = { run, panel, ...(isTest && { test: watchTest(run) }) };
   ride.isEndless = true;
   log.add(`Training program: ${workout.steps.length} steps, ${run.durationS} s, FTP ${ftpW ?? "not needed, in"} W`);
-  // Choosing a route starts the page again.
   trySaving(() => {
     if (ftpW) store.saveFtp(ftpW);
-    store.saveWorkoutId(workout.id);
     const found = findRide(TRAINING, workout.id);
     if (found) store.saveTrainingId(found.collection.id); // who starts a ride of a collection, follows it
   });
@@ -487,7 +485,7 @@ const endTest = () => {
   controls.show("workouts");
 };
 const workouts = store.loadWorkouts();
-const idBefore = store.loadWorkoutId();
+const idBefore = riders.takeProgram();
 const chosenBefore = workouts.find(({ id }) => id === idBefore) ?? findWorkout(TRAINING, idBefore);
 const ftpBefore = store.loadFtp();
 if (chosenBefore && (ftpBefore || !needsFtp(chosenBefore))) startProgram(chosenBefore, ftpBefore);
@@ -551,7 +549,10 @@ const showAllRoutes = showRouteMenu(controls.routeMenu, FAMOUS_ROUTES, FAMOUS_RO
   },
   countryOf,
   ride: ({ id }) => {
-    trySaving(() => store.saveRouteId(id));
+    trySaving(() => {
+      store.saveRouteId(id);
+      riders.keepProgram(program?.run.workout.id);
+    });
     location.reload();
   },
   isBusy,

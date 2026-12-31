@@ -9,6 +9,7 @@ const DATA = "watt-fee.data";
 const DATABASE = "watt-fee";
 const RIDES = "watt-fee.rides";
 const CHOSEN = "watt-fee.rider";
+const PROGRAM = "watt-fee.program";
 const ASK = "?";
 
 export interface Rider {
@@ -58,6 +59,18 @@ export class Riders {
   /** The next time that the page is loaded, it asks who is riding. */
   askAgain(): void {
     this.session.setItem(CHOSEN, ASK);
+  }
+
+  /** Keeps the training program while the game itself loads the page again, because the rider chose a route or changed their settings. */
+  keepProgram(id: string | undefined): void {
+    this.session.setItem(PROGRAM, id ?? "");
+  }
+
+  /** The program that was kept. Only once: whoever opens the game rides freely, until they start a program. */
+  takeProgram(): string | undefined {
+    const id = this.session.getItem(PROGRAM) || undefined;
+    if (id) this.keepProgram(undefined);
+    return id;
   }
 
   newSlot(): string {

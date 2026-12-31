@@ -134,16 +134,6 @@ export class BrowserStorage implements ProfileStore {
     this.saveIn("removed", { [id]: by });
   }
 
-  /** The training program that the rider is doing. */
-  loadWorkoutId(): string | undefined {
-    const settings = this.read().settings as { workoutId?: unknown } | null | undefined;
-    return typeof settings?.workoutId === "string" ? settings.workoutId : undefined;
-  }
-
-  saveWorkoutId(id: string | undefined): void {
-    this.saveIn("settings", { workoutId: id });
-  }
-
   /** The ids of the rides in training collections that the rider has done. */
   loadDone(): Set<string> {
     return new Set(this.loadDoneAt().keys());

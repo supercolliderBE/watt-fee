@@ -45,3 +45,10 @@ test("a lonely rider is asked only on request, and nobody is known on the first 
 test("the name of a rider is safe in a file name", () => {
   expect(["Kim", " Zoë de Vries ", "../a:b", "李", "?!", undefined].map((name) => `x-${fileNameOf(name)}1`)).toEqual(["x-Kim-1", "x-Zoë-de-Vries-1", "x-a-b-1", "x-李-1", "x-1", "x-1"]);
 });
+
+test("a training program is kept when a route is chosen, but not when the game is opened again", () => {
+  const session = fake();
+  new Riders(fake(), session).keepProgram("w");
+  expect(new Riders(fake(), session).takeProgram()).toBe("w");
+  expect(new Riders(fake(), session).takeProgram()).toBeUndefined();
+});
