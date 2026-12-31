@@ -159,7 +159,7 @@ export class Landscape {
 
   constructor(world: World, grain: Texture, routeName: string, detail: Detail) {
     this.world = world;
-    this.roadside = new RoadsideModels(ROAD_WIDTH_M, routeName, world.country);
+    this.roadside = new RoadsideModels(ROAD_WIDTH_M, routeName, world.region);
     this.tarmac = tarmacMaterial(ROAD_WIDTH_M, world.road.isLoop ? world.road.lengthM : 1e9, grain);
     this.verge = vergeMaterial(grain);
     this.landMaterial = landMaterial(grain, this.time);

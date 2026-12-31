@@ -13,7 +13,8 @@ const WALL_STEP_M = 3;
 const SEEN_M = 600; // from the road; buildings further away are left out
 const LARGEST_M = 60; // from the middle to the farthest corner, of nearly all buildings
 
-export type PlacedBuilding = Building & Flat & { radiusM: number };
+/** `road` is the nearest place on the road, which its front looks at. */
+export type PlacedBuilding = Building & Flat & { radiusM: number; road: Flat };
 
 /** The real buildings beside a road, sorted by the part of the road that they belong to. */
 export class Village {
@@ -55,7 +56,7 @@ export class Village {
       const radiusM = Math.max(...corners.map((corner) => Math.hypot(corner.east - middle.east, corner.north - middle.north)));
       if (arches.some((arch) => Math.hypot(arch.east - middle.east, arch.north - middle.north) < 60 && !isApart(corners, arch, ARCH_CLEAR_M))) continue;
       if (ways && ![middle, ...wallsOf(corners)].every(({ east, north }) => ways.isFree(east, north, -0.3))) continue; // on a side road or in a river
-      placed.push({ ...building, corners, ...middle, radiusM });
+      placed.push({ ...building, corners, ...middle, radiusM, road: at.sample });
     }
     for (const building of thinned(placed)) {
       const at = nearest(building, SEEN_M * 1.1, true);

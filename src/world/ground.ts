@@ -12,7 +12,7 @@ export class Ground {
   readonly treeLineM: number;
   readonly climate: Climate;
   private map: HeightMap;
-  private location: RouteLocation;
+  readonly location: RouteLocation;
   private covers: CoverMap | undefined;
 
   /** Real buildings, roads and rivers near the road, if they are known. */

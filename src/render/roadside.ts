@@ -3,13 +3,16 @@ import {
   BoxGeometry, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Mesh,
   FrontSide, MeshLambertMaterial, Object3D, PlaneGeometry, TubeGeometry, Vector3, type IUniform, type Side,
 } from "three";
+import type { Region } from "../world/region.ts";
 import { HOUSE_SIZES, type Post, type Roadside, type Sign } from "../world/roadside.ts";
 import { lampLit } from "./lamps.ts";
+import { BRIGHT_FRAMES, COLUMN_M, FLOOR_M, NO_SHUTTERS, PLAIN, PLANKS, PLASTER, STONES, TILES } from "./made-of.ts";
 import { picture, write } from "./picture.ts";
 import { extend, randomNumbers, SPOTS } from "./shading.ts";
 import { bend, shiny } from "./shine.ts";
 import { weathered } from "./weathered.ts";
 import { treatModel } from "./treats.ts";
+import { styleOf, type HouseStyle } from "./house-style.ts";
 import { villageShape } from "./village.ts";
 
 // In Three.js, x is east, y is up and z is south. Models look along x, so their right side is z.
@@ -25,10 +28,10 @@ export class RoadsideModels {
   private roadWidthM: number;
   private routeName: string;
 
-  private country: string | undefined;
+  private style: HouseStyle;
 
-  constructor(roadWidthM: number, routeName: string, country: string | undefined) {
-    this.country = country;
+  constructor(roadWidthM: number, routeName: string, region: Region) {
+    this.style = styleOf(region);
     this.roadWidthM = roadWidthM;
     this.routeName = routeName;
   }
@@ -44,7 +47,7 @@ export class RoadsideModels {
     for (const arch of arches) add(archModel(this.roadWidthM, arch.text, this.routeName), arch, arch.turn);
     for (const place of signs) add(signModel(place.sign), place, place.turn);
     houses.forEach((house, i) => add(new Mesh(houseShape(house.kind, house.height - house.lowestM + 0.5, Math.floor(index / 4) + i), this.walls), house, house.turn));
-    if (buildings.length > 0) add(new Mesh(villageShape(buildings, this.country), this.walls), { east: 0, north: 0, height: 0 }, 0);
+    if (buildings.length > 0) add(new Mesh(villageShape(buildings, this.style), this.walls), { east: 0, north: 0, height: 0 }, 0);
     for (const treat of treats) add(treatModel(treat.kind, treat.sizeM), treat, treat.turn);
     for (const posts of fences) add(fenceModel(posts, this.wood), posts[0]!, 0);
   }
@@ -172,17 +175,6 @@ function fenceModel(posts: Post[], wood: MeshLambertMaterial): InstancedMesh {
   return mesh;
 }
 
-// What a surface is made of. The material below draws it.
-export const [PLAIN, TILES, PLANKS, PLASTER, STONES] = [0, 1, 2, 3, 4];
-/** Lines on a road: metres along it, and beside its middle. */
-export const PAINTED = 20;
-/** Walls of real buildings: these with windows, and 5 more without. */
-export const WALLS = { plaster: 5, brick: 6, wood: 7, stone: 8 };
-export const NO_WINDOWS = 5;
-export const GRAVEL = 14;
-export const COLUMN_M = 3; // about, between two windows
-export const FLOOR_M = 2.8;
-
 const COLUMN_M_GLSL = COLUMN_M.toFixed(1);
 const WALL = /* glsl */ `
 // How well a pattern that comes back every \`size\` metres can be seen, across and up. With fewer than two pixels for each,
@@ -227,6 +219,18 @@ vec3 wall(vec3 color, vec2 q, float kind, inout float relief) {
     color *= 1.0 + near * (0.16 * (chance(vec2(floor(board), 3.0)) - 0.5) + 0.07 * shown(vec2(1.0, 0.04)) * spots(vec2(q.x * 1.2, q.y * 45.0)));
     return color * (1.0 - near * 0.45 * (1.0 - smoothstep(0.0, 0.1, at)));
   }
+  if (kind > 3.5) {
+    // Dark beams with plaster between them: posts, rails, and here and there one that leans.
+    float beamAt = q.y / ${FLOOR_M.toFixed(1)};
+    vec2 field = vec2(q.x / 1.5, beamAt * 2.0);
+    vec2 p = (fract(field) - 0.5) * vec2(1.5, ${(FLOOR_M / 2).toFixed(2)});
+    vec2 from = vec2(0.75, ${(FLOOR_M / 4).toFixed(2)}) - abs(p); // metres to the edges of a field
+    float leans = chance(floor(field) + 5.0);
+    float slant = leans < 0.3 ? abs(p.y - p.x * ${(FLOOR_M / 3).toFixed(3)}) * 0.73 : leans < 0.6 ? abs(p.y + p.x * ${(FLOOR_M / 3).toFixed(3)}) * 0.73 : 9.0;
+    float beam = 1.0 - smoothstep(0.075 - 0.6 * pixel, 0.085 + 0.6 * pixel, min(min(from.x, from.y), slant + 0.02));
+    relief = near * (0.02 * beam + 0.003 * spots(q * 9.0));
+    return mix(color, vec3(0.085, 0.052, 0.032) * (1.0 + 0.3 * near * spots(q * vec2(17.0, 3.0))), beam * mix(0.55, 1.0, clamp(1.6 - 9.0 * pixel, 0.0, 1.0)));
+  }
   near = shown(vec2(0.4, 0.27));
   vec2 bent = q + 0.07 * vec2(spots(q * 2.3), spots(q * 2.3 + 40.0));
   float row = floor(bent.y / 0.27);
@@ -250,10 +254,12 @@ vec3 openings(vec3 color, vec2 on, inout float relief, inout vec3 lamp) {
   float house = floor(on.x / 20.0);
   float choice = chance(vec2(house, 7.0));
   vec3 paint = choice < 0.25 ? vec3(0.05, 0.17, 0.12) : choice < 0.5 ? vec3(0.24, 0.07, 0.04) : choice < 0.75 ? vec3(0.1, 0.17, 0.26) : vec3(0.23, 0.14, 0.07);
-  bool hasShutters = chance(vec2(house, 21.0)) > 0.35;
+  bool hasShutters = house < ${NO_SHUTTERS}.0 && chance(vec2(house, 21.0)) > 0.35;
+  bool isBright = house > ${BRIGHT_FRAMES}.0 - 0.5;
+  if (isBright) paint = choice < 0.25 ? vec3(0.55, 0.05, 0.03) : choice < 0.5 ? vec3(0.02, 0.16, 0.42) : choice < 0.75 ? vec3(0.03, 0.3, 0.13) : vec3(0.75, 0.33, 0.02);
   float near = clamp(1.4 - 9.0 * max(fwidth(p.x), fwidth(p.y)), 0.0, 1.0);
   float side = abs(p.x);
-  vec3 white = vec3(0.78, 0.76, 0.7);
+  vec3 white = isBright ? paint : vec3(0.78, 0.76, 0.7);
   if (isDoor) {
     if (p.y > 2.25 || side > 0.62) return color;
     if (side > 0.5 || p.y > 2.12) {
@@ -315,7 +321,7 @@ export const LIT: IUniform<number> = { value: 0 };
 
 /** Glass mirrors, and roofs and painted lines do when they are wet. */
 const GLOSS = /* glsl */ `
-  float wetTop = made > 19.5 || (made > 0.5 && made < 1.5) ? wetness * (1.0 - snowHere) : 0.0;
+  float wetTop = made > 19.5 || (made > 0.5 && made < 1.5) || (made > 15.5 && made < 16.5) ? wetness * (1.0 - snowHere) : 0.0;
   mirrors = max(glass, 0.7 * wetTop);
   front = mix(0.04, 0.11, glass);
   rough = mix(0.3, 0.1, glass);`;
@@ -341,7 +347,17 @@ export function builtMaterial(side: Side = FrontSide): MeshLambertMaterial {
         float seen = clamp(1.4 - 14.0 * max(fwidth(on.x) * 0.3, fwidth(on.y)), 0.0, 1.0);
         float gone = mix(clamp(worn, 0.0, 0.5) * 0.4, smoothstep(-0.08, 0.12, flakes + worn - 0.55), seen);
         diffuseColor.rgb = mix(diffuseColor.rgb * (0.93 + 0.07 * spots(on * vec2(0.4, 3.0))), vec3(0.085, 0.086, 0.09), 0.85 * gone);
-      } else if (made > 13.5) {
+      } else if (made > 16.5) {
+        // Thatch: bundles of reed that lie down the roof.
+        sharp = shown(vec2(0.12, 0.9));
+        diffuseColor.rgb *= 1.0 + 0.12 * spots(on * vec2(0.6, 0.35)) + sharp * (0.35 * spots(on * vec2(14.0, 1.3)) + 0.2 * spots(on * vec2(31.0, 2.6)));
+        relief = sharp * 0.02 * spots(on * vec2(14.0, 1.3));
+      } else if (made > 15.5) {
+        sharp = shown(vec2(0.4, 100.0));
+        float rib = abs(fract(on.x / 0.4) - 0.5);
+        diffuseColor.rgb *= 1.0 + 0.07 * spots(on * vec2(0.5, 0.2)) - 0.07 * smoothstep(0.1, 0.5, spots(on * vec2(1.9, 0.25))) + sharp * (0.16 * smoothstep(0.4, 0.47, rib) - 0.12 * smoothstep(0.33, 0.4, rib) * (1.0 - smoothstep(0.4, 0.43, rib)));
+        relief = sharp * 0.03 * smoothstep(0.36, 0.46, rib);
+      } else if (made > 14.5) {
         diffuseColor.rgb *= 0.95 + 0.1 * spots(on * 0.4) + 0.3 * sharp * (chance(floor(on * 14.0)) - 0.5);
       } else if (made > 4.5) {
         bool hasWindows = made < 9.5;

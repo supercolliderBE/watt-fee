@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshLambertMaterial } from "three";
 import { MOUTH_M } from "./roundabout.ts";
-import { builtMaterial, PAINTED, STONES } from "./roadside.ts";
+import { PAINTED, STONES } from "./made-of.ts";
+import { builtMaterial } from "./roadside.ts";
 import { between, type RoadPoint, turnBetween } from "../core/route/route.ts";
 import { surfaceAt } from "../core/route/surface.ts";
 import { VERGE_OVER_M, VERGE_WIDE_M } from "./verge.ts";

@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { Color } from "three";
+import type { Region } from "../world/region.ts";
+import { METAL, SHAGGY, TILES } from "./made-of.ts";
+
+export type Wall = "plaster" | "brick" | "wood" | "stone" | "framed";
+
+/** How houses are built somewhere. Everything that is not given is as in most of Europe. */
+export interface HouseStyle {
+  /** What walls are made of, with their colours. A kind that is there twice comes twice as often. */
+  walls: (readonly [Wall, readonly Color[]])[];
+  roofs: readonly Color[];
+  roofMade: number;
+  /** `hip` slopes to all four sides. Of `flat`, there is a part between the others. */
+  shape: "gable" | "hip";
+  flat: number;
+  /** How steep: the height of the roof, for each metre that the house is deep. */
+  steep: number;
+  highestRoofM: number;
+  /** How far the roof reaches past the walls. */
+  overM: number;
+  board: Color;
+  /** The ends of a house can stand up above its roof, in steps or in curves. */
+  gable: "plain" | "stepped" | "curved";
+  /** Corners of a roof that bend up. */
+  liftM: number;
+  chimneys: "two" | "ends" | "one" | "none";
+  windowsInRoof: "dormers" | "skylights" | "both" | "none";
+  shutters: "some" | "none";
+  /** Doors and window frames in bright colours. */
+  isBright: boolean;
+  balcony: { color: Color; hasFlowers: boolean } | undefined;
+  veranda: boolean;
+  /** Wood above a ground floor of plaster. */
+  woodAbove: readonly Color[] | undefined;
+  /** Ends of beams that stick out of the wall. */
+  hasBeams: boolean;
+  mostFloors: number;
+  church: { wall: readonly [Wall, Color]; tower: "spire" | "bells" | "onion" | "battlement" | "small"; towerColor: Color; towerMade: Wall };
+}
+
+const colors = (...values: number[]) => values.map((value) => new Color(value));
+const one = (value: number) => new Color(value);
+const RED = colors(0xb0603f, 0xa4543a, 0xbb7250);
+const BROWN = colors(0x6f5240, 0x7d5b43, 0x8f5a45);
+const GREY = colors(0x5d646c, 0x6a6f73, 0x4f565e);
+const PASTEL = colors(0xeee6d3, 0xe3c9a0, 0xf2efe8, 0xe8c9a8, 0xdcc7a8, 0xf0dfb4, 0xe2b99a);
+const BRICK = colors(0x9d5a45, 0xa9694f, 0x8b5343, 0xb08263);
+const STONE = colors(0xbcb09a, 0xaca595, 0xc4b494);
+const GREY_STONE = colors(0x9a9890, 0x8b8a84, 0xa8a498);
+const WHITES = colors(0xf4f1ea, 0xf7f5f0, 0xece6da);
+const [WHITE, TIMBER, STONE_GREY] = [one(0xf0ece2), one(0x7a5233), one(0xb9b1a2)];
+
+const USUAL: HouseStyle = {
+  walls: [["plaster", PASTEL]], roofs: [...RED, ...BROWN, ...GREY], roofMade: TILES, shape: "gable", flat: 0, steep: 0.36, highestRoofM: 4.5, overM: 0.45, board: WHITE, gable: "plain", liftM: 0,
+  chimneys: "two", windowsInRoof: "both", shutters: "some", isBright: false, balcony: undefined, veranda: false, woodAbove: undefined, hasBeams: false, mostFloors: 99,
+  church: { wall: ["plaster", WHITE], tower: "spire", towerColor: STONE_GREY, towerMade: "stone" },
+};
+const bells = (towerColor: Color, towerMade: Wall = "stone"): HouseStyle["church"] => ({ wall: ["plaster", WHITE], tower: "bells", towerColor, towerMade });
+const small = (color: number): HouseStyle["church"] => ({ wall: ["wood", one(color)], tower: "small", towerColor: one(color), towerMade: "wood" });
+
+const OWN: Record<Region, Partial<HouseStyle>> = {
+  elsewhere: {},
+  // Broad chalets: wood on a white ground floor, with a flat wide roof and flowers.
+  alps: {
+    walls: [["plaster", WHITES], ["plaster", PASTEL], ["stone", STONE]], roofs: [...BROWN, ...GREY], steep: 0.27, overM: 1.05, board: TIMBER, windowsInRoof: "skylights", chimneys: "one",
+    balcony: { color: TIMBER, hasFlowers: true }, woodAbove: colors(0x7a5236, 0x8a6040, 0x5f4230, 0x9a7048),
+    church: { wall: ["plaster", WHITE], tower: "onion", towerColor: WHITE, towerMade: "plaster" },
+  },
+  flanders: { walls: [["brick", BRICK], ["brick", BRICK], ["brick", colors(0x7f4a3c, 0x93523f)], ["plaster", WHITES]], roofs: [...RED, ...RED, ...GREY], steep: 0.5, highestRoofM: 6, overM: 0.15, gable: "stepped", windowsInRoof: "dormers", shutters: "none", chimneys: "ends",
+    church: { wall: ["brick", one(0x9d5a45)], tower: "spire", towerColor: one(0x8b5343), towerMade: "brick" } },
+  ardennes: { walls: [["stone", GREY_STONE], ["stone", GREY_STONE], ["plaster", WHITES]], roofs: GREY, steep: 0.45, highestRoofM: 5.5, overM: 0.25, shutters: "none", church: { ...USUAL.church, wall: ["stone", GREY_STONE[0]!], towerColor: GREY_STONE[1]! } },
+  germany: { walls: [["framed", WHITES], ["framed", colors(0xeee0bd, 0xe9d3b0)], ["plaster", PASTEL]], roofs: [...RED, ...BROWN], steep: 0.55, highestRoofM: 6.5, windowsInRoof: "dormers", church: { ...USUAL.church, tower: "onion", towerColor: WHITE, towerMade: "plaster" } },
+  france: { walls: [["stone", STONE], ["plaster", PASTEL], ["plaster", WHITES]], roofs: GREY, steep: 0.52, highestRoofM: 6, windowsInRoof: "dormers" },
+  provence: { walls: [["plaster", colors(0xe6c08a, 0xe0ad78, 0xeed3a4, 0xd99e72)], ["stone", STONE]], roofs: colors(0xc58561, 0xb97a55, 0xcc9570), steep: 0.17, windowsInRoof: "none", chimneys: "one", church: bells(STONE[2]!) },
+  italy: { walls: [["plaster", colors(0xe3b877, 0xdba06a, 0xe9cf9c, 0xd08e66, 0xeadfc6)], ["plaster", colors(0xe3b877, 0xeadfc6)], ["stone", STONE]], roofs: RED, steep: 0.19, windowsInRoof: "none", chimneys: "one", church: bells(one(0xb98a63), "brick") },
+  // Houses with flat roofs, one above the other, in the colours of ice cream.
+  southItaly: { walls: [["plaster", colors(0xf0d9b0, 0xe8b58e, 0xf3ead8, 0xe6c6a0, 0xe3a78c, 0xd9d3bd)]], roofs: RED, flat: 0.65, steep: 0.17, windowsInRoof: "none", chimneys: "none", balcony: { color: one(0x4a4d50), hasFlowers: false }, church: bells(one(0xe6cfa0), "plaster") },
+  spain: { walls: [["plaster", WHITES], ["plaster", WHITES], ["plaster", colors(0xf0dfb4, 0xe8c79a)]], roofs: colors(0xb9764f, 0xc48a60, 0xa9643f), flat: 0.25, steep: 0.18, windowsInRoof: "none", chimneys: "one", shutters: "none", balcony: { color: one(0x2d3033), hasFlowers: true }, church: bells(WHITE, "plaster") },
+  northSpain: { walls: [["stone", STONE], ["plaster", WHITES], ["stone", GREY_STONE]], roofs: RED, steep: 0.24, overM: 0.7, windowsInRoof: "none", chimneys: "one", balcony: { color: TIMBER, hasFlowers: true }, church: bells(STONE[0]!) },
+  // Mallorca and the Canary Islands.
+  islands: { walls: [["plaster", WHITES], ["stone", colors(0xd6bd8d, 0xcdb182)], ["plaster", colors(0xf0cf8e, 0xe5a57e, 0xf3e6c4)]], roofs: colors(0xc08055, 0xb06d45), flat: 0.4, steep: 0.17, windowsInRoof: "none", chimneys: "none", balcony: { color: one(0x5f3d26), hasFlowers: true }, church: bells(one(0xd6bd8d)) },
+  england: { walls: [["stone", colors(0xc9b48a, 0xbfa97f, 0xb7ab92)], ["brick", BRICK], ["framed", WHITES], ["brick", BRICK]], roofs: [...GREY, one(0x8a5440)], steep: 0.42, overM: 0.2, windowsInRoof: "none", shutters: "none", chimneys: "ends", church: { wall: ["stone", one(0xb7ab92)], tower: "battlement", towerColor: one(0xaca28b), towerMade: "stone" } },
+  // White cottages with a chimney at each end.
+  scotland: { walls: [["plaster", colors(0xf6f5f1, 0xefeeea)], ["plaster", colors(0xf6f5f1)], ["stone", GREY_STONE]], roofs: GREY, steep: 0.44, overM: 0.12, windowsInRoof: "dormers", shutters: "none", chimneys: "ends", mostFloors: 2, church: { wall: ["stone", GREY_STONE[1]!], tower: "small", towerColor: GREY_STONE[0]!, towerMade: "stone" } },
+  nordic: { walls: [["wood", colors(0x8e2f25, 0x9a3a2c)], ["wood", colors(0xf0eee6, 0xe8e4d6)], ["wood", colors(0xd3a24a, 0x8e2f25, 0x6f8796)]], roofs: [...GREY, one(0x3a3d42), one(0x5c7034)], steep: 0.42, overM: 0.5, windowsInRoof: "none", shutters: "none", chimneys: "one", mostFloors: 3, church: small(0xf4f2ec) },
+  // Dark tiles with corners that bend up, over white walls and dark wood.
+  japan: { walls: [["framed", colors(0xf0ebdc, 0xe6dfcc)], ["wood", colors(0x5a4332, 0x6b5140)], ["plaster", colors(0xe9e4d6, 0xd9d2c0)]], roofs: colors(0x474d55, 0x565c63, 0x3d434b), shape: "hip", steep: 0.3, overM: 0.95, board: one(0x5a4332), liftM: 0.35, windowsInRoof: "none", shutters: "none", chimneys: "none", mostFloors: 2 },
+  // White walls, with doors, windows and balconies in the brightest colours.
+  andes: { walls: [["plaster", WHITES], ["plaster", WHITES], ["plaster", colors(0xf2d16b, 0x7fb7c9, 0xe58a62)], ["brick", BRICK]], roofs: colors(0xb0603f, 0xa4543a, 0x9a5a40), flat: 0.2, steep: 0.22, overM: 0.8, windowsInRoof: "none", shutters: "none", isBright: true, chimneys: "none", balcony: { color: one(0xc8452f), hasFlowers: true }, mostFloors: 3, church: bells(WHITE, "plaster") },
+  // White, with curved ends, below dark thatch.
+  cape: { walls: [["plaster", colors(0xf8f7f3, 0xf4f1ea)], ["plaster", colors(0xf8f7f3, 0xefe6d2)]], roofs: colors(0x5b5046, 0x6a5d4f, 0x4d453d), roofMade: SHAGGY, steep: 0.48, highestRoofM: 5.5, overM: 0.35, gable: "curved", windowsInRoof: "none", chimneys: "one", mostFloors: 2, church: { ...USUAL.church, towerColor: WHITE, towerMade: "plaster" } },
+  australia: { walls: [["wood", colors(0xeceade, 0xd9e0d8, 0xe6d9b8, 0xb9c7c9)], ["brick", BRICK], ["wood", colors(0xeceade)]], roofs: colors(0x8f9a9c, 0x7c4a3c, 0x5f6f68, 0xa8aeae), roofMade: METAL, shape: "hip", steep: 0.27, overM: 0.5, windowsInRoof: "none", shutters: "none", chimneys: "one", veranda: true, mostFloors: 2, church: small(0xeceade) },
+  // Low wooden houses with a veranda, below a roof of metal.
+  hawaii: { walls: [["wood", colors(0xe9ede0, 0x9fc1a5, 0xa9cbd6, 0xefd98f, 0xe7a88c, 0xf4f2ea)], ["wood", colors(0x7fa88c, 0xf4f2ea, 0xd9e6e8)]], roofs: colors(0x9aa5a3, 0x5d7f6e, 0x8c4a3a, 0x6f8b98), roofMade: METAL, shape: "hip", steep: 0.29, overM: 0.9, windowsInRoof: "none", shutters: "none", chimneys: "none", veranda: true, mostFloors: 1, church: small(0xf6f4ee) },
+  newEngland: { walls: [["wood", colors(0xf2f0e8, 0xf2f0e8, 0xb7c0c0, 0x93433a, 0xd8c795)], ["brick", BRICK]], roofs: colors(0x4f555b, 0x5d5650, 0x474b50), steep: 0.46, highestRoofM: 5.5, overM: 0.3, windowsInRoof: "dormers", chimneys: "one", mostFloors: 3, church: small(0xf6f4ee) },
+  rockies: { walls: [["wood", colors(0x7a5236, 0x8a6040, 0x6a4a34)], ["wood", colors(0x9a7a58, 0x6f7f74)], ["stone", GREY_STONE]], roofs: colors(0x4d6152, 0x6f4236, 0x5d646c), roofMade: METAL, steep: 0.5, highestRoofM: 5.5, overM: 0.8, board: TIMBER, windowsInRoof: "none", shutters: "none", chimneys: "one", veranda: true, mostFloors: 2, church: small(0xefeadd) },
+  // Clay, with round beams that stick out.
+  adobe: { walls: [["plaster", colors(0xc9986e, 0xbb8a63, 0xd6ad84, 0xb57f5a)]], roofs: RED, flat: 0.85, steep: 0.18, windowsInRoof: "none", shutters: "none", chimneys: "none", hasBeams: true, mostFloors: 2, church: { ...bells(one(0xc9986e), "plaster"), wall: ["plaster", one(0xd6ad84)] } },
+};
+
+export const styleOf = (region: Region): HouseStyle => ({ ...USUAL, ...OWN[region] });

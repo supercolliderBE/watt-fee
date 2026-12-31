@@ -7,7 +7,8 @@ import type { Span } from "../world/spans.ts";
 import { Ways, type PlacedWay } from "../world/ways.ts";
 import { lampLit } from "./lamps.ts";
 import { DECK_M, PARAPET, TUBE, TUNNEL_HALF_M, TUNNEL_HIGH_M } from "./road-mesh.ts";
-import { Faces, PLAIN, STONES } from "./roadside.ts";
+import { PLAIN, STONES } from "./made-of.ts";
+import { Faces } from "./roadside.ts";
 import { extend, SPOTS } from "./shading.ts";
 import { weathered } from "./weathered.ts";
 

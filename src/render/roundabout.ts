@@ -3,7 +3,7 @@ import { BufferGeometry, Color, Float32BufferAttribute, Mesh, type MeshLambertMa
 import type { Surface } from "../core/route/surface.ts";
 import { RING_M, type TurningPlace } from "../core/route/turning-place.ts";
 import { ROAD_WIDTH_M } from "../world/generate.ts";
-import { PLAIN, STONES } from "./roadside.ts";
+import { PLAIN, STONES } from "./made-of.ts";
 
 const HALF_M = ROAD_WIDTH_M / 2;
 const [INNER_M, OUTER_M] = [RING_M - HALF_M, RING_M + HALF_M];

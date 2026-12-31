@@ -7,6 +7,7 @@ import { CACTI_IN_THE_OPEN, GROWTH, treeAt, type TreeKind } from "./climate.ts";
 import type { Ground } from "./ground.ts";
 import { atOnce, Land } from "./land.ts";
 import { noise, randomNumbers } from "./random.ts";
+import { regionAt, type Region } from "./region.ts";
 import { Spans } from "./spans.ts";
 import { Village } from "./village.ts";
 import { Volcano } from "./volcano.ts";
@@ -84,6 +85,8 @@ export class World {
   readonly land: Land;
   /** Where the road starts, if that is known. */
   readonly country: string | undefined;
+  /** How houses look there. */
+  readonly region: Region;
   /** The middle of each stretch. */
   readonly stretches: readonly { east: number; north: number }[];
   private seed: number;
@@ -99,6 +102,8 @@ export class World {
   constructor(road: Road, seed: number, ground?: Ground, country?: string, surfaces?: SurfaceList, crater?: [latitude: number, longitude: number]) {
     this.road = road;
     this.country = country;
+    const { middleLatitude, longitude } = ground?.location ?? { middleLatitude: 50, longitude: 0 };
+    this.region = regionAt(country, middleLatitude, longitude, ground?.climate ?? "temperate");
     this.seed = seed;
     this.spans = ground?.ways && new Spans(ground.ways, road);
     this.ways = this.spans && new Ways(ground!.ways!, road, this.spans, STRETCH_SAMPLES);
