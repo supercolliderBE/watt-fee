@@ -321,6 +321,23 @@ label.choice { gap: 0.3rem; }
 }
 @media (prefers-reduced-motion: reduce) { .prize, .prize-check, .prize-stamp { animation: none; } }
 
+/* The countdown to a new stage of a training program, above the rider. It lets clicks through, and takes no place from what is above it. */
+.stage-cue { height: 0; pointer-events: none; }
+.stage-cue .card { position: relative; display: grid; justify-items: center; text-align: center; animation: cue-in 0.45s cubic-bezier(0.3, 1.8, 0.5, 1); }
+.countdown { padding: calc(0.6 * var(--u)) calc(3 * var(--u)) calc(1 * var(--u)); }
+.countdown-number { color: var(--power); font-size: calc(13 * var(--u)); font-weight: 800; line-height: 1; text-shadow: 0 calc(0.4 * var(--u)) calc(1 * var(--u)) rgb(0 0 0 / 45%); }
+.countdown-snacks { display: flex; justify-content: center; width: calc(15 * var(--u)); font-size: calc(3.6 * var(--u)); line-height: 1.3; }
+.countdown-snacks .eaten { opacity: 0; animation: eaten 0.5s; }
+.new-stage { gap: calc(0.3 * var(--u)); padding: calc(1.2 * var(--u)) calc(3 * var(--u)) calc(1.4 * var(--u)); border: calc(0.35 * var(--u)) solid var(--cadence); white-space: nowrap; }
+.new-stage.is-harder { border-color: var(--power); }
+.new-stage.is-easier, .new-stage.is-last { border-color: var(--accent); }
+.stage-number { color: var(--soft); font-size: calc(2 * var(--u)); }
+.stage-what { font-size: calc(4.4 * var(--u)); font-weight: 800; line-height: 1.15; }
+.stage-joke { color: var(--power); font-size: calc(2.4 * var(--u)); font-weight: 600; }
+@keyframes cue-in { from { transform: scale(0.4) rotate(-7deg); } }
+@keyframes eaten { from { opacity: 1; } to { opacity: 0; transform: translateY(calc(-3 * var(--u))) scale(1.7) rotate(40deg); } }
+@media (prefers-reduced-motion: reduce) { .stage-cue .card, .countdown-snacks .eaten { animation: none; } }
+
 /* The training that the rider follows */
 .your-training { display: grid; gap: 0.45rem; margin-top: 0.8rem; padding: 0.8rem 0.8rem 0.8rem 0.7rem; border-radius: 0.8rem; background: rgb(255 255 255 / 8%); font-size: 0.85rem; }
 .your-training .training-title b { font-size: 1.1rem; }

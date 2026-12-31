@@ -25,7 +25,7 @@ import { RecentAverage } from "../core/recent-average.ts";
 import { DEFAULT_HILL_FEEL, HillControl } from "../core/ride/hill-control.ts";
 import { DEFAULT_ROAD_FEEL, RoadFeel } from "../core/ride/road-feel.ts";
 import { sprintPower } from "../core/ride/posture.ts";
-import { juryScore, type Occasion, prizeFor, type Trophy } from "../core/ride/prize.ts";
+import { juryScore, type Occasion, picturesOf, prizeFor, type Trophy } from "../core/ride/prize.ts";
 import { RideRecorder, summaryOf } from "../core/ride/ride-recorder.ts";
 import { birdsAwake } from "../core/ride/day.ts";
 import { DEFAULT_VOLUME, rideSounds } from "../core/ride/ride-sounds.ts";
@@ -39,6 +39,7 @@ import type { Sensor, Trainer } from "../core/trainer.ts";
 import { completes, findRide, findWorkout, nextRide, ridesOf, trainingNow } from "../core/workout/collection.ts";
 import { TRAINING } from "../core/workout/collections/all.ts";
 import { type FtpTestResult, highestFtp, isFtpTest, watchTest } from "../core/workout/ftp-test.ts";
+import { type StageCue, StageCues } from "../core/workout/stage-cues.ts";
 import { WorkoutRun } from "../core/workout/workout-run.ts";
 import { needsFtp, WorkoutProblem, type Workout } from "../core/workout/workout.ts";
 import { RideView } from "../render/ride-view.ts";
@@ -56,7 +57,8 @@ import { showFolder } from "../ui/folder-menu.ts";
 import { fileNameOf, saveFile } from "../ui/save-file.ts";
 import { SessionLog } from "../ui/session-log.ts";
 import { cleanWorkoutName, showWorkoutMenu } from "../ui/workout-menu.ts";
-import { showWorkoutPanel } from "../ui/workout-panel.ts";
+import { showStageCue } from "../ui/stage-cue.ts";
+import { describeStep, showWorkoutPanel } from "../ui/workout-panel.ts";
 import { COLLECTIONS, loadStage } from "./collections.ts";
 import { DEFAULT_ROUTE_ID, FAMOUS_ROUTES, loadFamous } from "./famous-routes.ts";
 import { openFolder } from "./folder.ts";
@@ -253,7 +255,7 @@ const keepRide = async (isEnd = false) => {
 };
 
 /** The training program that the rider is doing. */
-let program: { run: WorkoutRun; panel: ReturnType<typeof showWorkoutPanel>; test?: FtpTestResult } | undefined;
+let program: { run: WorkoutRun; panel: ReturnType<typeof showWorkoutPanel>; cues: StageCues; cueCard: ReturnType<typeof showStageCue>; cue?: StageCue | undefined; test?: FtpTestResult } | undefined;
 
 const pretend = new SimulatedTrainer();
 const pretendSetup = prepare(pretend);
@@ -404,6 +406,7 @@ const showNextRide = () => {
 showNextRide();
 const stopProgram = () => {
   program?.panel.remove();
+  program?.cueCard.remove();
   program = undefined;
   ride.isEndless = false;
 };
@@ -414,7 +417,8 @@ const startProgram = (workout: Workout, ftpW: number | undefined) => {
   const isTest = isFtpTest(workout);
   // The graph of a ramp test is drawn for the highest FTP it can find, or its last steps would look the same.
   const panel = showWorkoutPanel(document.querySelector<HTMLElement>(".effort")!, run, highestFtp(workout) ?? ftpW ?? store.loadFtp(), isTest ? () => endTest() : undefined);
-  program = { run, panel, ...(isTest && { test: watchTest(run) }) };
+  const cueCard = showStageCue(document.querySelector<HTMLElement>(".top")!, picturesOf(treatsOf(countryOf(route))), (step) => describeStep(run, step));
+  program = { run, panel, cues: new StageCues(run, Math.random), cueCard, ...(isTest && { test: watchTest(run) }) };
   ride.isEndless = true;
   log.add(`Training program: ${workout.steps.length} steps, ${run.durationS} s, FTP ${ftpW ?? "not needed, in"} W`);
   trySaving(() => {
@@ -423,6 +427,15 @@ const startProgram = (workout: Workout, ftpW: number | undefined) => {
     if (found) store.saveTrainingId(found.collection.id); // who starts a ride of a collection, follows it
   });
   showNextRide();
+};
+/** Counts down to a new stage of the program, and says what it is. It changes nothing on the trainer. */
+const tellStage = (running: NonNullable<typeof program>) => {
+  const cue = running.cues.update(ride.isPaused || current.hills.isReleased);
+  running.cueCard.update(cue);
+  const { cue: before } = running;
+  running.cue = cue;
+  if (cue?.kind === "count" && !(before?.kind === "count" && before.left === cue.left)) player.pop(cue.left);
+  if (cue?.kind === "stage" && cue !== before) player.stage(cue.change === "harder" ? "up" : cue.change === "easier" ? "down" : "bell");
 };
 let partyToTry = (["route", "ride", "test", "week", "collection"] as const).find((kind) => kind === new URLSearchParams(location.search).get("party"));
 interface Feat {
@@ -747,6 +760,7 @@ const frame = (now: number) => {
   // A real rider's power jumps, so an average is shown. A pretend rider does what was chosen, at once.
   const steadyW = estimatedW ?? (current === pretendSetup ? power : shownPower).get(time);
   updateScreen({ powerW: steadyW, heartRateBpm, isEstimated: estimatedW !== undefined });
+  if (program) tellStage(program);
   program?.panel.update({ powerW: steadyW, isPaused: ride.isPaused, note: program.test?.note });
   const load = targetW !== undefined ? `holds ${targetW} W for your training program` : !hasHills ? "measures your power. You see the hills, but cannot feel them." : hills.isReleased ? "released, easy pedalling" : `hill on the trainer ${hills.trainerPercent.toFixed(1)} %`;
   const off = { connection: "disconnected", name: "" } as const;

@@ -40,6 +40,8 @@ const STAMPS: Record<string, string> = {
   fries: "🍟", waffle: "🧇", chocolate: "🍫", sushi: "🍣", onigiri: "🍙", paella: "🥘", sangria: "🍹", teapot: "🫖", egg: "🥚", salmon: "🐟", cake: "🍰", honey: "🍯",
   sausage: "🌭", burger: "🍔", donut: "🍩", pineapple: "🍍", bean: "🫘", avocado: "🥑", pie: "🥧", lamington: "🍰", boerewors: "🌭", potjie: "🍲",
 };
+/** The snacks of a country as small pictures. */
+export const picturesOf = (snacks: readonly string[]): string[] => snacks.map((snack) => STAMPS[snack] ?? "🍌");
 /** One kilojoule on the pedals costs a body about one kilocalorie, because most of the energy becomes heat. */
 const KCAL_PER_JOULE = 1 / 1000;
 

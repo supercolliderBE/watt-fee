@@ -6,6 +6,13 @@ import { workoutGraph } from "./workout-graph.ts";
 
 const CLOSE_W = 10; // near enough to the target
 
+/** Such as "3:00 at 200 W". */
+export function describeStep(run: WorkoutRun, { durationS, power, isSteady }: WorkoutStep): string {
+  if (!power) return `${clock(durationS)} ${isSteady ? "at your own pace" : "free, on the hills"}`;
+  const { from, to } = run.watts(power);
+  return `${clock(durationS)} at ${from === to ? from : `${from} to ${to}`} W`;
+}
+
 /** Shows a training program during a ride, below the numbers in `parent`. `stopTest` is for an FTP test, which cannot be made easier. Returns functions that update it and take it away. */
 export function showWorkoutPanel(parent: HTMLElement, run: WorkoutRun, ftpW: number | undefined, stopTest?: () => void) {
   const panel = addPart(parent, "program");
@@ -41,11 +48,6 @@ export function showWorkoutPanel(parent: HTMLElement, run: WorkoutRun, ftpW: num
     add(buttons, "Skip step", "Skip this step", () => run.skipStep());
   }
 
-  const describe = ({ durationS, power, isSteady }: WorkoutStep) => {
-    if (!power) return `${clock(durationS)} ${isSteady ? "at your own pace" : "free, on the hills"}`;
-    const { from, to } = run.watts(power);
-    return `${clock(durationS)} at ${from === to ? from : `${from} to ${to}`} W`;
-  };
   const show = (part: HTMLElement, text: string) => {
     if (part.textContent !== text) part.textContent = text;
   };
@@ -67,7 +69,7 @@ export function showWorkoutPanel(parent: HTMLElement, run: WorkoutRun, ftpW: num
         : run.isWaiting ? (run.elapsedS > 0 ? "Pedal to go on" : "Pedal to start")
         : run.cue ?? [effort, step.cadenceRpm && `aim for ${step.cadenceRpm} rpm`].filter(Boolean).join(" · "));
       status.classList.toggle("on", isOn && !isWaiting && !run.cue);
-      show(upcoming, next ? `Next: ${describe(next)}` : "Last step");
+      show(upcoming, next ? `Next: ${describeStep(run, next)}` : "Last step");
       if (index !== shownIndex) {
         shownIndex = index;
         steps.forEach((shape, i) => shape.setAttribute("class", i < index ? "done" : i === index ? "current" : ""));

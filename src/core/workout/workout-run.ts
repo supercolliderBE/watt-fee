@@ -33,6 +33,11 @@ export class WorkoutRun {
     return this.waiting;
   }
 
+  /** How long until it starts or goes on, while the rider has just begun to pedal. */
+  get startsInS(): number | undefined {
+    return this.waiting && this.changedS > 0 ? STEADY_S - this.changedS : undefined;
+  }
+
   get isDone(): boolean {
     return this.elapsedS >= this.durationS;
   }

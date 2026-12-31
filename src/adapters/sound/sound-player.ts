@@ -2,6 +2,7 @@
 import type { RideSounds } from "../../core/ride/ride-sounds.ts";
 import { playCheering } from "./cheering.ts";
 import { load, SoundMix } from "./sound-mix.ts";
+import { playPop, playStage, type StageSound } from "./stage-sounds.ts";
 
 /** Plays the sounds of a ride. A browser only allows sound after the rider clicks or presses a key, so it waits for that. */
 export class SoundPlayer {
@@ -53,6 +54,15 @@ export class SoundPlayer {
   stopCheering(): void {
     this.stopCheers?.();
     this.stopCheers = undefined;
+  }
+
+  /** One of the last seconds before a new stage of a training program. */
+  pop(left: number): void {
+    if (this.playing?.context.state === "running") playPop(this.playing.context, this.playing.loud, left);
+  }
+
+  stage(sound: StageSound): void {
+    if (this.playing?.context.state === "running") playStage(this.playing.context, this.playing.loud, sound);
   }
 
   /** While the page is hidden the ride waits, so its sounds wait too. */
