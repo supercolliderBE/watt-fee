@@ -52,8 +52,8 @@ const cloth = (shininess: number, foldM: number, print = "", large = "0.0") => l
       float fold = ${foldM.toFixed(5)} * (spots(onCloth) + 0.5 * spots(onCloth * 2.3 + 7.0));
       {
         float along = vOnShape.x, back = vOnShape.y, side = vOnShape.z;
-        vec2 wide = vec2(vCloth.x * 5.0 + vCloth.y * 17.0 - 1.4 * flutter, vCloth.z * 8.0);
-        fold += (${large}) * (0.019 * abs(spots(wide)) + 0.007 * wind * spots(wide * 1.9 + vec2(-2.3 * flutter, 3.0)));
+        vec2 wide = vec2(vCloth.x * 5.0 + vCloth.y * 17.0 + 1.4 * flutter, vCloth.z * 8.0); // the folds run from the neck to the waist, with the wind
+        fold += (${large}) * (0.019 * abs(spots(wide)) + 0.007 * wind * spots(wide * 1.9 + vec2(2.3 * flutter, 3.0)));
       }
       ${bend("fold")}
     `,
