@@ -129,8 +129,13 @@ const SKINNED = shiny(real(new MeshPhongMaterial({ shininess: 14, specular: 0x1a
   float strands = spots(vec2(atan(beside, behind) * 60.0, high * 90.0));
   diffuseColor.rgb = mix(tone, vec3(0.045, 0.026, 0.016) * (1.0 + 0.5 * strands), hair);
 `, relief("0.00008 * spots(vCloth.xy * 140.0) + 0.00006 * spots(vCloth.zy * 170.0) + hair * 0.0012 * strands")), "rough = 0.55; front = 0.03; mirrors = 0.6 * vOpen * (1.0 - hair);");
-const GLASS = glossy(0x0a0c10, "rough = 0.12; front = 0.22; tint = vec3(1.0, 0.72, 0.45);");
-GLASS.side = DoubleSide;
+/** A mirror with a colour that goes from gold at the bottom to blue at the top, and differs with the side from which one looks. */
+const LENSES = shiny(lampLit(extend(new MeshLambertMaterial({ side: DoubleSide }), {}, { common: "attribute vec2 onLens; varying vec2 vOnLens;", begin_vertex: "vOnLens = onLens;" }, {
+  common: "varying vec2 vOnLens;",
+  color_fragment: `float shift = clamp(vOnLens.y + 0.25 * vOnLens.x * vOnLens.x, 0.0, 1.0);
+  vec3 film = mix(mix(vec3(1.0, 0.5, 0.12), vec3(0.85, 0.14, 0.3), smoothstep(0.05, 0.5, shift)), vec3(0.16, 0.2, 0.75), smoothstep(0.45, 1.0, shift));
+  diffuseColor.rgb = 0.16 * film;`,
+})), "rough = 0.13; front = 0.55; tint = 0.25 + 0.95 * film;");
 const GLOVE = real(new MeshPhongMaterial({ color: 0x17191d, shininess: 10, specular: 0x222222 }), "", relief("0.0006 * spots(vCloth.xz * 90.0)"));
 const bodySocks = ({ main }: Kit) => real(new MeshPhongMaterial({ color: SOCK, shininess: 4, specular: 0x111111 }), `diffuseColor.rgb = mix(diffuseColor.rgb, ${glsl(main)}, smoothstep(0.101, 0.102, vOnShape.x));`, relief("0.0003 * sin(vOnShape.y * 90.0)"));
 /** Here `onShape.x` goes from 0 at the hips to 1 at the end of the leg. */
@@ -274,6 +279,7 @@ export class RiderModel {
     if (body) this.dress(body, look, kit);
     else this.shape(look, build, kit);
     this.group.rotation.order = "YZX";
+    if (look === "female") this.group.scale.setScalar(0.95); // she is 1.65 m, on a smaller bike
     this.move({ turnedM: 0, speedMps: 0, powerW: 0, cadenceRpm: 0, gradientPercent: 0, bend: 0 }, 0);
   }
 
@@ -535,23 +541,45 @@ const ponytail = (): Object3D => new Group().add(
   loft(HAIR, [[0.01, 0.004, 0.012, 0.012], [-0.025, 0.004, 0.021, 0.019], [-0.08, -0.012, 0.027, 0.022], [-0.14, -0.035, 0.023, 0.018], [-0.19, -0.062, 0.012, 0.01], [-0.215, -0.08, 0.003, 0.003]], undefined, (_, angle) => 1 + 0.07 * Math.cos(5 * angle)),
 );
 
+/** Cycling glasses: one curved lens with room for the nose, a frame along its top, and arms to the ears. */
+function glasses({ pale }: Kit): Mesh[] {
+  const [ACROSS, UP, TURN] = [40, 8, 1.18];
+  /** `across` goes from -1 to 1, and `up` from 0 to 1. */
+  const place = (across: number, up: number) => {
+    const [turn, far] = [across * TURN, Math.abs(across)];
+    const top = 1.503 - 0.006 * far ** 2;
+    const low = 1.4575 + 0.016 * Math.exp(-((across / 0.15) ** 2)) + 0.026 * far ** 3; // it goes up at the nose and at the sides
+    const round = 0.005 * Math.sin(Math.PI * up) + 0.004 * up; // it is also round from top to bottom, and leans over the cheeks
+    return at(0.302 + (0.099 + round) * Math.cos(turn), low + (top - low) * up, (0.084 + round) * Math.sin(turn));
+  };
+  const [places, ups, corners]: [number[], number[], number[]] = [[], [], []];
+  for (let i = 0; i <= ACROSS; i++) {
+    for (let k = 0; k <= UP; k++) {
+      places.push(...place((2 * i) / ACROSS - 1, k / UP).toArray());
+      ups.push((2 * i) / ACROSS - 1, k / UP);
+      const a = i * (UP + 1) + k;
+      if (i < ACROSS && k < UP) corners.push(a, a + UP + 1, a + 1, a + 1, a + UP + 1, a + UP + 2);
+    }
+  }
+  const shape = new BufferGeometry();
+  shape.setAttribute("position", new Float32BufferAttribute(places, 3));
+  shape.setAttribute("onLens", new Float32BufferAttribute(ups, 2));
+  shape.setIndex(corners);
+  shape.computeVertexNormals();
+  const edge = (up: number, thick: number, material: Material) => new Mesh(new TubeGeometry(new CatmullRomCurve3(Array.from({ length: 25 }, (_, i) => place(i / 12 - 1, up))), 48, thick, 6), material);
+  const frame = glossy(pale.getHex(), LACQUER);
+  return [new Mesh(shape, LENSES), edge(1, 0.0026, frame), edge(0, 0.0009, BLACK), ...[-1, 1].map((side) => tube(frame, 0.0026, place(side, 0.9), at(0.262, 1.496, side * 0.088)))];
+}
+
 /** Helmet, straps and glasses for the real head, in the place where its body was made. */
 function headgear(kit: Kit): Group {
   const hat = helmet(kit);
   hat.position.set(0.292, 1.53, 0);
   hat.scale.setScalar(0.96);
-  // One wide glass around the eyes, and its frame.
-  const [middle, half, turn] = [at(0.302, 1.483), at(0.1, 0.021, 0.086), 1.2];
-  const glass = new Mesh(new CylinderGeometry(1, 0.93, 2, 32, 4, true, Math.PI / 2 - turn, 2 * turn), GLASS);
-  glass.scale.copy(half);
-  glass.position.copy(middle);
-  const edge = (angle: number) => at(middle.x + half.x * Math.cos(angle), middle.y + half.y, half.z * Math.sin(angle));
-  const rim = new CatmullRomCurve3(Array.from({ length: 13 }, (_, i) => edge(turn * (i / 6 - 1))));
-  const made = new Group().add(hat, glass, new Mesh(new TubeGeometry(rim, 32, 0.0028, 6), BLACK));
+  const made = new Group().add(hat, ...glasses(kit));
   for (const side of [-1, 1]) {
     const [jaw, chin] = [at(0.318, 1.44, side * 0.075), at(0.35, 1.392, side * 0.012)];
     made.add(
-      tube(BLACK, 0.0028, edge(side * turn), at(0.262, 1.5, side * 0.088)),
       tube(BLACK, 0.003, at(0.335, 1.55, side * 0.08), jaw), tube(BLACK, 0.003, at(0.235, 1.54, side * 0.078), jaw), tube(BLACK, 0.003, jaw, chin),
     );
   }

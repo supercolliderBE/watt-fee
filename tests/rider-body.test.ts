@@ -38,6 +38,7 @@ test.each(LOOKS)("the %s body keeps its feet on the pedals and its hands on the 
   for (let i = 0; i < 300; i++) {
     rider.move({ turnedM: i / 10, speedMps: 8, powerW: 200, cadenceRpm: 85, gradientPercent: 0, bend: 0 }, 0.02);
     if (i < 200 || i % 9) continue;
+    rider.group.scale.setScalar(1);
     rider.group.updateMatrixWorld(true);
     for (const side of [-1, 1]) expect(away(gloves, new Vector3(0.52, 0.965, side * 0.2))).toBeLessThan(0.04);
     for (const { foot } of rider["legs"]) expect(away(sock, foot.localToWorld(new Vector3(-0.115, 0.1, 0)))).toBeLessThan(0.06);

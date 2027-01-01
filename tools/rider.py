@@ -7,7 +7,7 @@ The body is measured as it stands, then bent into the position on the bike while
 In the game, the parts of rider-model.ts move it from there. Distances are in metres. In the game x is ahead, y up and z right.
 """
 import gzip, json, math, struct, sys
-import bpy, numpy as np
+import bmesh, bpy, numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
@@ -106,6 +106,32 @@ def skeleton(at, faces, zones):
     return found
 
 
+# How thick each part of the female body becomes, compared with the scan: a light, trained cyclist with a BMI of about 19, as professionals have.
+LEAN = {"pelvis": 0.87, "lumbar": 0.94, "chest": 0.965, "neck": 0.95, "head": 0.98, "thigh": 0.925, "shin": 1.0, "upper": 0.93, "lower": 0.97, "hand": 0.95, "foot": 0.97, "f": 0.95}
+
+
+def leaner(body, rings, names, weights):
+    """The same body with less on its bones: every point comes closer to the line through the middle of its part."""
+    J = {name: body[r].mean(0) for name, r in rings.items()}
+    for name in ("waist", "ribs", "collar", "neck", "skull"):
+        J[name][0] = 0
+    lines = {"pelvis": (J["hip"] * [0, 1, 1], J["waist"]), "lumbar": (J["waist"], J["ribs"]), "chest": (J["ribs"], J["collar"]), "neck": (J["neck"], J["skull"]), "head": (J["skull"], J["skull"] + [0, 0, 0.1]),
+             "thigh": (J["hip"], J["knee"]), "shin": (J["knee"], J["ankle"]), "foot": (J["ankle"], J["ankle"] - [0, 0.1, 0.05]), "upper": (J["shoulder"], J["elbow"]), "lower": (J["elbow"], J["wrist"]), "hand": (J["wrist"], J["f20"])}
+    made = np.zeros_like(body)
+    for g, name in enumerate(names):
+        is_finger = name[0] == "f" and name[1].isdigit()
+        part = "hand" if is_finger else name.rstrip("01")
+        side = -1 if (name[1] if is_finger else name[-1]) == "1" else 1
+        start, end = [p * [side, 1, 1] for p in lines[part]]
+        along = unit(end - start)
+        on_line = start + np.outer((body - start) @ along, along)
+        line = on_line.copy()
+        if part == "thigh":  # narrower hips too
+            line[:, 0] *= 0.87 + 0.13 * slope(0, np.linalg.norm(end - start), (body - start) @ along)
+        made += weights[:, g:g + 1] * (line + (body - on_line) * LEAN["f" if is_finger else part])
+    return made
+
+
 def dressed(look, body, faces, zones, rings, weights=None):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
@@ -118,6 +144,13 @@ def dressed(look, body, faces, zones, rings, weights=None):
     size = LEG_M / (np.linalg.norm(J["hip"] - J["knee"]) + np.linalg.norm(J["knee"] - J["ankle"]))
     body, J = body * size, {k: v * size for k, v in J.items()}
     long = {k: np.linalg.norm(J[a] - J[b]) for k, a, b in (("thigh", "hip", "knee"), ("shin", "knee", "ankle"), ("upper", "shoulder", "elbow"), ("lower", "elbow", "wrist"))}
+    whole = bpy.data.meshes.new("whole")
+    whole.from_pydata([tuple(p) for p in body], [], faces)
+    solid = bmesh.new()
+    solid.from_mesh(whole)
+    tall = body[:, 2].max()
+    print(look, "height", round(float(tall), 2), "weight for that height (BMI)", round(abs(solid.calc_volume()) * 1040 / tall ** 2, 1))
+    solid.free()
     print(look, "size", round(size, 3), {k: round(float(v), 3) for k, v in long.items()}, "height", round(float(body[:, 2].max()), 3))
 
     # The bones, each from its name's joint to the next, and how each moves when the rider sits down.
@@ -197,6 +230,7 @@ def dressed(look, body, faces, zones, rings, weights=None):
     bpy.context.view_layer.objects.active = rig
     bpy.ops.object.parent_set(type="ARMATURE_AUTO")
     names = [g.name for g in skin.vertex_groups]
+    first = weights
     if weights is None:
         weights = np.zeros((len(body), len(names)))
         for v in skin.data.vertices:
@@ -204,10 +238,7 @@ def dressed(look, body, faces, zones, rings, weights=None):
                 weights[v.index, g.group] = g.weight
         assert weights.sum(1).min() > 0.01, "Blender found no bone for some points"
         weights /= weights.sum(1, keepdims=True)
-    for g, group in enumerate(skin.vertex_groups):
-        group.remove(range(len(body)))
-        for i in np.nonzero(weights[:, g] > 0.001)[0]:
-            group.add([int(i)], weights[i, g], "REPLACE")
+        first = weights
 
     # Sits down in the first half of the time, and then the cloth comes to rest.
     SIT, REST = 36, 62
@@ -236,7 +267,24 @@ def dressed(look, body, faces, zones, rings, weights=None):
     on_arm = np.array([bool(z & {ARM, FOREARM, HAND, *(k for f in FINGERS for k in f)}) for z in zone_of]) & (beside > 0.15 * size)
     waist_up = J["waist"][2] / size
 
-    def garment(name, keep, ease, smoothing, cut):
+    # What is above the legs does not move with them, and a jersey hangs from the back.
+    at_bone = {name: g for g, name in enumerate(names)}
+    thighs = [at_bone["thigh0"], at_bone["thigh1"]]
+    calm = (smooth(-0.07, 0.03, up - J["hip"][2] / size) * ~on_arm)[:, None]
+    weights = weights.copy()
+    weights[:, at_bone["pelvis"]] += (weights[:, thighs] * calm).sum(1)
+    weights[:, thighs] *= 1 - calm
+    hanging = weights.copy()
+    hips = hanging[:, [at_bone["pelvis"], *thighs]].sum(1)
+    hanging[:, thighs] = 0
+    hanging[:, at_bone["pelvis"]], hanging[:, at_bone["lumbar"]] = 0.2 * hips, hanging[:, at_bone["lumbar"]] + 0.8 * hips
+
+    for g, group in enumerate(skin.vertex_groups):
+        group.remove(range(len(body)))
+        for i in np.nonzero(weights[:, g] > 0.001)[0]:
+            group.add([int(i)], weights[i, g], "REPLACE")
+
+    def garment(name, keep, ease, smoothing, cut, weights):
         """Cloth over a part of the body. `cut` has planes (place, direction) at which it ends."""
         chosen = [f for f, z in zip(faces, zones) if keep(f, z)]
         used = sorted({i for f in chosen for i in f})
@@ -247,7 +295,6 @@ def dressed(look, body, faces, zones, rings, weights=None):
             for n, i in enumerate(used):
                 if weights[i, g] > 0.001:
                     group.add([n], weights[i, g], "REPLACE")
-        import bmesh
         b = bmesh.new()
         b.from_mesh(made.data)
         for f, z in zip(b.faces, [z for f, z in zip(faces, zones) if keep(f, z)]):
@@ -296,10 +343,10 @@ def dressed(look, body, faces, zones, rings, weights=None):
     sleeves = [((lambda c, on_arm, k=k: on_arm and c.x * k > 0), (J["shoulder"] + arm_way * sleeve_end * long["upper"]) * [k, 1, 1], arm_way * [k, 1, 1]) for k in (1, -1)]
     everywhere = lambda c, on_arm: True
     ease = np.full(len(body), 0.007 if look != "female" else 0.006)
-    jersey = garment("jersey", lambda f, z: z in (TRUNK, BELLY, SEAT, ARM, HEAD, 8, FACE) and up[list(f)].min() > hem / size - 0.05 and not (z == HEAD and up[list(f)].max() > collar / size + 0.05), ease, 14,
-                     cuts([*sleeves, (lambda c, on_arm: not on_arm, (0, 0, hem), (0, 0.1, -1)), (lambda c, on_arm: not on_arm, (0, J["neck"][1], collar), (0, -0.45, 1))]))
+    jersey = garment("jersey", lambda f, z: z in (TRUNK, BELLY, SEAT, ARM, HEAD, 8, FACE) and up[list(f)].min() > hem / size - 0.1 and not (z == HEAD and up[list(f)].max() > collar / size + 0.05), ease, 14,
+                     cuts([*sleeves, (lambda c, on_arm: not on_arm, (0, 0, hem), (0, -0.3, -1)), (lambda c, on_arm: not on_arm, (0, J["neck"][1], collar), (0, -0.45, 1))]), hanging)
     shorts = garment("shorts", lambda f, z: z in (SEAT, THIGH, BELLY, SHIN) and up[list(f)].max() < waist_up + 0.03 and leg[list(f)].min() < short_end + 0.1, np.full(len(body), 0.0035), 5,
-                     cuts([(everywhere, (0, 0, J["hip"][2] - short_end * long["thigh"]), (0, 0, -1)), (everywhere, (0, 0, J["waist"][2]), (0, 0, 1))]))
+                     cuts([(everywhere, (0, 0, J["hip"][2] - short_end * long["thigh"]), (0, 0, -1)), (everywhere, (0, 0, J["waist"][2]), (0, 0, 1))]), weights)
     shorts.modifiers.new("rig", "ARMATURE").object = rig
     shorts.modifiers["rig"].use_deform_preserve_volume = True
     shorts.modifiers.new("fine", "SUBSURF").levels = 1
@@ -358,7 +405,7 @@ def dressed(look, body, faces, zones, rings, weights=None):
     for cloth in (jersey, shorts):
         at, cloth_faces, owners, on_sleeve = seen(cloth)
         if cloth == jersey:
-            at = ironed(at, cloth_faces, below)
+            at = ironed(at, cloth_faces, below, 0.004 + 0.002 * smooth(hem + 0.14, hem, standing(cloth)[:, 2]))
         before = standing(cloth)
         if cloth == jersey:
             # The sleeves get points of their own along the seam, because their print is another one.
@@ -371,10 +418,10 @@ def dressed(look, body, faces, zones, rings, weights=None):
         add(cloth.name, at, cloth_faces, owners, before)
     parts["jersey"]["sleeves"] = np.isin(parts["jersey"]["used"], list(sleeve_points))
     write(look, parts, names, joints, J, size, long, {"hem": hem, "collar": collar, "sleeve": sleeve_end, "short": short_end, "top": body[:, 2].max()})
-    return weights
+    return names, first
 
 
-def ironed(at, faces, below):
+def ironed(at, faces, below, lift):
     """Takes the sharpest folds out of cloth, and lifts it off what is below it."""
     near = [set() for _ in at]
     edges = {}
@@ -395,8 +442,8 @@ def ironed(at, faces, below):
                     if place is None:
                         continue
                     out = (Vector(p) - place).dot(normal)
-                    if out < 0.004:
-                        at[i] = np.array(Vector(p) + normal * (0.004 - out))
+                    if out < lift[i]:
+                        at[i] = np.array(Vector(p) + normal * (lift[i] - out))
     return at
 
 
@@ -486,6 +533,7 @@ def write(look, parts, names, joints, J, size, long, cut):
 
 at, faces, zones = bodies()
 rings = skeleton(at, faces, zones)
-weights = None
+names = weights = None
 for look in LOOKS:
-    weights = dressed(look, at[look], faces, zones, rings, weights)
+    body = leaner(at[look], rings, names, weights) if look == "female" else at[look]
+    names, weights = dressed(look, body, faces, zones, rings, weights)
