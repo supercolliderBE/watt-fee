@@ -405,7 +405,7 @@ def dressed(look, body, faces, zones, rings, weights=None):
     for cloth in (jersey, shorts):
         at, cloth_faces, owners, on_sleeve = seen(cloth)
         if cloth == jersey:
-            at = ironed(at, cloth_faces, below, 0.004 + 0.002 * smooth(hem + 0.14, hem, standing(cloth)[:, 2]))
+            at = ironed(at, cloth_faces, below, 0.004 + 0.002 * smooth(hem + 0.14, hem, standing(cloth)[:, 2]), 0.007 + 0.1 * smooth(hem + 0.01, hem + 0.11, standing(cloth)[:, 2]))
         before = standing(cloth)
         if cloth == jersey:
             # The sleeves get points of their own along the seam, because their print is another one.
@@ -421,8 +421,8 @@ def dressed(look, body, faces, zones, rings, weights=None):
     return names, first
 
 
-def ironed(at, faces, below, lift):
-    """Takes the sharpest folds out of cloth, and lifts it off what is below it."""
+def ironed(at, faces, below, lift, most):
+    """Takes the sharpest folds out of cloth, and lifts it off what is below it: at least `lift` and, near an elastic hem, at most `most`."""
     near = [set() for _ in at]
     edges = {}
     for f in faces:
@@ -444,6 +444,8 @@ def ironed(at, faces, below, lift):
                     out = (Vector(p) - place).dot(normal)
                     if out < lift[i]:
                         at[i] = np.array(Vector(p) + normal * (lift[i] - out))
+                    elif tree is trees[0] and out > most[i]:
+                        at[i] = np.array(Vector(p) + normal * (most[i] - out))
     return at
 
 
