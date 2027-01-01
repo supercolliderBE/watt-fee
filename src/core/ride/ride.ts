@@ -16,6 +16,7 @@ export interface RoutePosition {
   /** Whether the rider goes from the end to the start. */
   isBack: boolean;
   /** To the right of the middle of the road, as the rider sees it. */
+  /** To the right of the middle of the road; less than 0 where people ride on the left. */
   offsetM: number;
 }
 
@@ -47,9 +48,10 @@ export class Ride {
   /** What each rider is doing now: the way there or the way back, which started after `fromM`. On a loop, this never changes. */
   private legs: { count: number; fromM: number; isTurning: boolean }[];
 
-  constructor(route: Route, riders: { id: string; massKg: number }[]) {
+  /** `keepsLeft` is for countries where people ride on the left. */
+  constructor(route: Route, riders: { id: string; massKg: number }[], keepsLeft = false) {
     const segment = route.segments[0]!;
-    const road = new Road(segment.points, segment.isLoop);
+    const road = new Road(segment.points, segment.isLoop, keepsLeft ? -1 : 1);
     this.road = road;
     this.bends = new BendSpeed(road);
     this.surfaces = segment.surfaces ?? [];
@@ -65,7 +67,7 @@ export class Ride {
       return {
         id,
         get position() {
-          return { segmentId: segment.id, ...(road.isLoop ? { distanceM: motion.distanceM % road.lengthM, isBack: false } : onRoad(i)), offsetM: 1.5 };
+          return { segmentId: segment.id, ...(road.isLoop ? { distanceM: motion.distanceM % road.lengthM, isBack: false } : onRoad(i)), offsetM: 1.5 * road.side };
         },
         get speedMps() { return motion.speedMps; },
         get riddenM() { return motion.distanceM; },

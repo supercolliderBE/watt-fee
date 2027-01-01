@@ -6,7 +6,7 @@ import type { RoadPoint } from "./route.ts";
 export const RING_M = 12;
 export const RING_SAMPLES = 15; // about 5 m apart, as on the road
 const SPACING_M = 5;
-// Riders keep right. They bend off to the right by 60 degrees, go round to the left by 300, and bend back to the right.
+// Where riders keep right, they bend off to the right by 60 degrees, go round to the left by 300, and bend back to the right. Where they keep left, all of that is mirrored.
 const BEND_OFF = Math.PI / 3;
 /** From where riders leave the middle of the road, to the middle of the roundabout. */
 const LEAVE_M = 2 * RING_M * Math.sin(BEND_OFF);
@@ -30,11 +30,14 @@ export class TurningPlace {
   readonly linkM: number;
   /** Of the road to it, every 5 m from the end. Changes where that lies on another road. */
   readonly linkHeights: number[];
+  /** 1 where riders keep right, and -1 where they keep left. */
+  readonly side: 1 | -1;
   private end: RoadPoint;
   private turn: number;
 
   /** `end` looks away from the road. */
-  constructor(end: RoadPoint, linkM: number, turn: number) {
+  constructor(end: RoadPoint, linkM: number, turn: number, side: 1 | -1 = 1) {
+    this.side = side;
     this.end = { ...end, gradientPercent: 0 };
     this.linkM = linkM;
     this.turn = turn;
@@ -54,7 +57,7 @@ export class TurningPlace {
     return { ...along(along(this.end, Math.min(bendM, distanceM), this.turn / bendM), Math.max(0, distanceM - bendM), 0), height };
   }
 
-  /** Where riders are after a distance from the end of the road, and which way they go. It is the middle of the road that they keep to the right of. */
+  /** Where riders are after a distance from the end of the road, and which way they go. It is the middle of the road that they keep beside. */
   at(distanceM: number): RoadPoint {
     const straightM = this.bendFromM;
     if (distanceM <= straightM) return this.link(distanceM);
@@ -62,7 +65,7 @@ export class TurningPlace {
     let here = { ...this.link(straightM), height: this.height };
     let leftM = distanceM - straightM;
     for (const [lengthM, bend] of [[BEND_OFF * RING_M, -1 / RING_M], [5 * BEND_OFF * RING_M, 1 / RING_M], [BEND_OFF * RING_M, -1 / RING_M]] as const) {
-      here = along(here, Math.min(leftM, lengthM), bend);
+      here = along(here, Math.min(leftM, lengthM), bend * this.side);
       leftM = Math.max(0, leftM - lengthM);
     }
     return here;
@@ -87,10 +90,10 @@ export class TurningPlace {
 }
 
 /** Finds a place for a roundabout past the end of a road. `index` is that of the end, and `other` is the roundabout at the other end. */
-export function turningPlace(end: RoadPoint, index: number, road: RoadFinder, other?: TurningPlace): TurningPlace {
+export function turningPlace(end: RoadPoint, index: number, road: RoadFinder, side: 1 | -1, other?: TurningPlace): TurningPlace {
   let best: { place: TurningPlace; score: number } | undefined;
   for (const [linkM, turn] of LINKS) {
-    const place = new TurningPlace(end, linkM, turn);
+    const place = new TurningPlace(end, linkM, turn, side);
     const fromOther = ({ east, north }: { east: number; north: number }) => (other ? Math.hypot(east - other.east, north - other.north) : Infinity) - RING_M;
     const ringM = Math.min(RING_CLEAR_M, fromOther(place) - 4, road.nearest(place.east, place.north, RING_CLEAR_M)?.awayM ?? Infinity);
     let nearM = LINK_CLEAR_M;

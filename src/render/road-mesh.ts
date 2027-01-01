@@ -2,6 +2,7 @@
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshLambertMaterial } from "three";
 import { MOUTH_M } from "./roundabout.ts";
 import { PAINTED, STONES } from "./made-of.ts";
+import type { Line, RoadStyle } from "./road-style.ts";
 import { builtMaterial } from "./roadside.ts";
 import { between, type RoadPoint, turnBetween } from "../core/route/route.ts";
 import { surfaceAt } from "../core/route/surface.ts";
@@ -10,7 +11,7 @@ import { ROAD_WIDTH_M, type Stretch, type World } from "../world/generate.ts";
 import type { Span } from "../world/spans.ts";
 
 const HALF_M = ROAD_WIDTH_M / 2;
-const [PAINT, VERGE, WALL] = [new Color(0xe9e9e4), new Color(0x8a8264), new Color(0x97918a)];
+const [VERGE, WALL] = [new Color(0x8a8264), new Color(0x97918a)];
 const VERGE_M = 0.8;
 const [STONE, PAVING, ROCK, LAMP] = [new Color(0xaaa397), new Color(0xc2bcb0), new Color(0x5f5a53), new Color(5, 4.4, 3.2)];
 const NEAR_M = 512; // a whole number of rows of cobbles
@@ -67,7 +68,7 @@ function tunnel(add: AddStrip, isShown: (i: number) => boolean): void {
 }
 
 /** Draws one stretch of road: its surface, its rough edges, and in one other mesh its sides, its lines, and walls where the land is lower. */
-export function roadMeshes({ road, land, spans, ways, finder, surfaces: kinds }: World, { from, to }: Stretch, tarmac: MeshLambertMaterial, painted: MeshLambertMaterial, vergeMaterial: MeshLambertMaterial): Mesh[] {
+export function roadMeshes({ road, land, spans, ways, finder, surfaces: kinds }: World, { from, to }: Stretch, tarmac: MeshLambertMaterial, painted: MeshLambertMaterial, vergeMaterial: MeshLambertMaterial, style: RoadStyle): Mesh[] {
   const { drawn } = road;
   // Numbers on the graphics card are not exact far from 0, so each stretch counts from its own first place.
   const origin = drawn[from]!;
@@ -113,8 +114,7 @@ export function roadMeshes({ road, land, spans, ways, finder, surfaces: kinds }:
         if (faces) into.normals.push(faces * sin, faceUp, faces * cos);
         else into.normals.push((-rise * cos) / size, 1 / size, (rise * sin) / size);
         into.places.push(side, distanceM);
-        if (color === PAINT) into.surfaces.push(distanceM - kmM, side, PAINTED);
-        else into.surfaces.push(distanceM - kmM, place.height + upM, faces ? STONES : 0);
+        into.surfaces.push(distanceM - kmM, place.height + upM, faces ? STONES : 0);
         if (color) into.colors.push(color.r, color.g, color.b);
       }
       if (i === to || !isShown(i)) return;
@@ -123,6 +123,41 @@ export function roadMeshes({ road, land, spans, ways, finder, surfaces: kinds }:
       if (sample.isTurn || next.isTurn || (sample.isRepeat && next.isRepeat)) return;
       const a = first + row * 2;
       into.indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    });
+  };
+  /** Paints a line of this width, flat on the road. */
+  const paint = (into: ReturnType<typeof shape>, middleM: number, wideM: number, { color, dashM, gapM }: Line, isShown: (i: number) => boolean) => {
+    const every = dashM !== undefined && gapM !== undefined ? dashM + gapM : undefined;
+    /** One edge of the line where the road is drawn. */
+    const at = ({ place, room }: (typeof rows)[number], side: number) => {
+      const awayM = side * room[side < 0 ? 0 : 1];
+      return [place.east + Math.sin(place.heading) * awayM - origin.east, place.height + 0.03 - origin.height, -(place.north - Math.cos(place.heading) * awayM - origin.north)] as const;
+    };
+    rows.slice(1).forEach((b, k) => {
+      const a = rows[k]!;
+      const [sample, next] = [drawn[a.i % drawn.length]!, drawn[(a.i + 1) % drawn.length]!];
+      const longM = b.distanceM - a.distanceM;
+      if (longM <= 0 || !isShown(a.i) || sample.isTurn || next.isTurn || (sample.isRepeat && next.isRepeat)) return;
+      const sides = [middleM - wideM / 2, middleM + wideM / 2].map((side) => ({ side, from: at(a, side), to: at(b, side) }));
+      const rise = a.place.gradientPercent / 100;
+      const size = Math.hypot(1, rise);
+      const piece = (fromM: number, toM: number) => {
+        const first = into.positions.length / 3;
+        for (const distanceM of [fromM, toM]) for (const { side, from, to } of sides) {
+          const part = (distanceM - a.distanceM) / longM;
+          into.positions.push(...from.map((value, axis) => value + (to[axis]! - value) * part));
+          into.normals.push((-rise * Math.cos(a.place.heading)) / size, 1 / size, (rise * Math.sin(a.place.heading)) / size);
+          into.places.push(side, distanceM);
+          into.surfaces.push(distanceM - kmM, side, PAINTED);
+          into.colors.push(color.r, color.g, color.b);
+        }
+        into.indices.push(first, first + 1, first + 2, first + 1, first + 3, first + 2);
+      };
+      if (!every) return piece(a.distanceM, b.distanceM);
+      for (let n = Math.floor(a.distanceM / every); n * every < b.distanceM; n++) {
+        const [fromM, toM] = [Math.max(a.distanceM, n * every), Math.min(b.distanceM, n * every + dashM!)];
+        if (toM > fromM) piece(fromM, toM);
+      }
     });
   };
   const [surface, rest, verge] = [shape(), shape(), shape()];
@@ -173,9 +208,9 @@ export function roadMeshes({ road, land, spans, ways, finder, surfaces: kinds }:
     const [first, second] = faces < 0 ? [foot, -VERGE_M] : [-VERGE_M, foot]; // so that the front is outside
     strip(rest, side, first, side, second, WALL, (i) => !isOn("bridge")(i) && Math.min(landAt(i), landAt(i + 1)) < -VERGE_M, faces);
   }
-  strip(rest, -0.08, 0.03, 0.08, 0.03, PAINT, (i) => i % 3 === 0 && isPainted(i));
-  strip(rest, -HALF_M + 0.2, 0.03, -HALF_M + 0.35, 0.03, PAINT, isPainted);
-  strip(rest, HALF_M - 0.35, 0.03, HALF_M - 0.2, 0.03, PAINT, isPainted);
+  const { middle, edge, isDouble } = style;
+  if (middle) for (const side of isDouble ? [-0.12, 0.12] : [0]) paint(rest, side, isDouble ? 0.12 : 0.15, middle, isPainted);
+  if (edge) for (const side of [-1, 1]) paint(rest, side * (HALF_M - 0.275), 0.15, edge, isPainted);
   return [[surface, tarmac], [rest, painted], [verge, vergeMaterial]].flatMap(([made, material]) => {
     const { positions, normals, colors, places, surfaces, indices } = made as ReturnType<typeof shape>;
     if (indices.length === 0) return [];

@@ -158,16 +158,16 @@ test("the trainer gets a target once, and is made easy before the hills return",
 describe("a road that is shorter than the program", () => {
   // 600 m, with a climb of 5 % in the last part.
   const points = Array.from({ length: 31 }, (_, i) => [i * 20, 0, Math.max(0, i - 15)]);
-  const start = (isEndless: boolean) => {
-    const ride = new Ride({ id: "r", name: "Short", seed: 1, segments: [{ id: "s", points, isLoop: false }] } as unknown as Route, [{ id: "me", massKg: 80 }]);
+  const start = (isEndless: boolean, keepsLeft = false) => {
+    const ride = new Ride({ id: "r", name: "Short", seed: 1, segments: [{ id: "s", points, isLoop: false }] } as unknown as Route, [{ id: "me", massKg: 80 }], keepsLeft);
     const rider = ride.riders[0]!;
     rider.powerW = 300;
     ride.isEndless = isEndless;
     return { ride, rider };
   };
 
-  test("is ridden there and back, without a jump", () => {
-    const { ride, rider } = start(true);
+  test.each([["right", 1], ["left", -1]] as const)("is ridden there and back on the %s, without a jump", (_, side) => {
+    const { ride, rider } = start(true, side < 0);
     const drawnAt = () => {
       const { east, north, height, heading } = ride.shownAt(rider);
       return { height, heading, east: east + Math.sin(heading) * rider.position.offsetM, north: north - Math.cos(heading) * rider.position.offsetM };
@@ -187,10 +187,10 @@ describe("a road that is shorter than the program", () => {
       if (!ride.isTurning && rider.position.distanceM > 200 && rider.position.distanceM < 220) seen.add(`${Math.sign(Math.cos(now.heading))} ${Math.sign(now.north)}`);
       previous = now;
     }
-    expect(turned).toBeCloseTo(3 * Math.PI, 1); // three half turns, all to the left
+    expect(turned).toBeCloseTo(side * 3 * Math.PI, 1); // three half turns, all away from that side
     expect(fastestInTurn).toBeLessThan(11);
     expect(fastest).toBeGreaterThan(9);
-    expect([...seen].sort()).toEqual(["-1 1", "1 -1"]); // always on the right
+    expect([...seen].sort()).toEqual(side > 0 ? ["-1 1", "1 -1"] : ["-1 -1", "1 1"]); // always on that side
   });
 
   test("goes down on the way back where it went up", () => {

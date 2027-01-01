@@ -17,6 +17,8 @@ import { BASALT, landColor, landKind } from "./land-color.ts";
 import { agaveShape, bushShape, flowerShape, rockShape, treeShape, tuftShape, twigTexture } from "./plants.ts";
 import { boulderMaterial, clumpMaterial, clumpShape, limestoneLand, PHOTO, PHOTO_LAND, ROCK_FORMS, uniformsOf, type CloseUp } from "./close-up.ts";
 import { roadMeshes, roadsideMaterial } from "./road-mesh.ts";
+import { RoadPosts } from "./road-posts.ts";
+import { roadStyleOf, type RoadStyle } from "./road-style.ts";
 import { MOUTH_M, roundaboutMeshes } from "./roundabout.ts";
 import { RoadsideModels } from "./roadside.ts";
 import { flowersOf, specialBushOf } from "./region-plants.ts";
@@ -155,6 +157,8 @@ export class Landscape {
   private roadside: RoadsideModels;
   private tarmac: MeshLambertMaterial;
   private painted = roadsideMaterial();
+  private roadStyle: RoadStyle;
+  private roadPosts: RoadPosts;
   private verge: MeshLambertMaterial;
   private landMaterial: MeshLambertMaterial;
   /** For what lies on the land. */
@@ -178,6 +182,8 @@ export class Landscape {
     this.world = world;
     this.rockForms = closeUp ? ROCK_FORMS : 3;
     this.roadside = new RoadsideModels(ROAD_WIDTH_M, routeName, world.region, world.country, closeUp);
+    this.roadStyle = roadStyleOf(world.country);
+    this.roadPosts = new RoadPosts(this.roadStyle);
     this.streetLamps = new StreetLamps(world.region);
     const isInSnow = world.land.ground?.climate === "antarctic";
     this.tarmac = tarmacMaterial(ROAD_WIDTH_M, world.road.isLoop ? world.road.lengthM : 1e9, grain, isInSnow, closeUp, world.land.hasLimestone);
@@ -323,10 +329,11 @@ export class Landscape {
     const place: Place = { east: 0, north: 0, height: 0, sizeM: 1, turn: 0 };
     this.roadside.addTo(samples, {
       arches: [{ ...place, text: "START" }], signs: [{ ...place, sign: { kind: "distance", km: 1 } }, { ...place, sign: { kind: "bend", isLeft: true } }],
-      fences: [[place, { ...place, east: 3 }]], houses: [{ ...place, kind: "house", lowestM: 0 }], buildings: [], lamps: [],
+      fences: [[place, { ...place, east: 3 }]], houses: [{ ...place, kind: "house", lowestM: 0 }], buildings: [], lamps: [], posts: [],
       treats: treatsOf(this.world.country).map((kind) => ({ ...place, kind })),
     }, 0);
     this.streetLamps.addTo(samples, [place]);
+    this.roadPosts.addTo(samples, [{ ...place, side: 1, isNear: true }]);
     for (const material of [this.wayMaterial, this.riverMaterial, this.painted]) {
       const mesh = new Mesh(new BoxGeometry(), material);
       mesh.receiveShadow = true;
@@ -409,7 +416,7 @@ export class Landscape {
     const stretch = yield* world.stretchInParts(index);
     yield;
     const group = new Group();
-    for (const mesh of roadMeshes(world, stretch, this.tarmac, this.painted, this.verge)) group.add(mesh);
+    for (const mesh of roadMeshes(world, stretch, this.tarmac, this.painted, this.verge, this.roadStyle)) group.add(mesh);
     yield;
     const origin = world.stretches[index]!;
     for (const mesh of yield* wayMeshes(world, index, origin, this.wayMaterial, this.riverMaterial)) group.add(mesh);
@@ -422,10 +429,11 @@ export class Landscape {
       // The painted edges of the road stop at one of its samples.
       const beyond = drawn.map(({ distanceM }) => (i === 0 ? -distanceM : distanceM - lengthM)).filter((awayM) => awayM < turn.linkM - MOUTH_M);
       const edgesToM = beyond.reduce((a, b) => Math.max(a, b));
-      for (const mesh of roundaboutMeshes(turn, turn.linkM - edgesToM, surfaceAt(world.surfaces, i === 0 ? 0 : lengthM), this.tarmac, this.painted)) group.add(mesh);
+      for (const mesh of roundaboutMeshes(turn, turn.linkM - edgesToM, surfaceAt(world.surfaces, i === 0 ? 0 : lengthM), this.tarmac, this.painted, this.roadStyle.edge?.color)) group.add(mesh);
     });
     yield;
     this.roadside.addTo(group, stretch.roadside, index);
+    this.roadPosts.addTo(group, stretch.roadside.posts);
     yield;
     const lampHeads = this.streetLamps.addTo(group, stretch.roadside.lamps);
 

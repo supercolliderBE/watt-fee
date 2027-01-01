@@ -78,7 +78,7 @@ The others are suggestions. Names of races are often protected, so collections g
 - [ ] **Photographed grass, trees and road in all countries**: the owner's look; a try on an old computer
 - [ ] **Realistic clouds**: the owner's look, by day, at sunset and at night
 - [x] **Trial of a realistic look in the Burren:** liked, and now in all countries and online. Photographs are only kept in a browser when they were used, or with Save for offline
-- [ ] **Feeling that you are there** (SPEC.md, under Milestone 3): [x] 1, real names on signs, [ ] 2, lines and posts of the road, and riding on the left, [ ] 3, land that belongs to the place, [ ] 4, things and sounds that are only there
+- [ ] **Feeling that you are there** (SPEC.md, under Milestone 3): [x] 1, real names on signs, [x] 2, lines and posts of the road, and riding on the left (waits for the owner's look, not online yet), [ ] 3, land that belongs to the place, [ ] 4, things and sounds that are only there
 - [ ] Before the next version of the apps: delete the street maps in `maps/` (they were saved without names) and run `node tools/get-maps.ts`
 - [x] **Road surfaces:** gravel and cobbles that you see, hear and feel (SPEC.md, under Milestone 4)
 - [ ] Check the road feel on the real Tacx Neo 2T: Koppenberg, starting with "Road feel" low. Does it shake on the cobbles, stop on tarmac, and stop with Release, Pause and a training program?

@@ -25,6 +25,7 @@ import { addPart, showRideScreen } from "../ui/ride-screen.ts";
 import { showFolder } from "../ui/folder-menu.ts";
 import { fileNameOf, saveFile } from "../ui/save-file.ts";
 import { SessionLog } from "../ui/session-log.ts";
+import { keepsLeft } from "../world/driving-side.ts";
 import { World } from "../world/generate.ts";
 import { treatsOf } from "../world/roadside.ts";
 import { beforeRide } from "./before-ride.ts";
@@ -279,7 +280,7 @@ const land = await beforeRide({
 
 const { route } = land;
 keeper.routeName = route.name;
-const ride = new Ride(route, [{ id: "me", massKg: profile.riderKg + profile.bikeKg }]);
+const ride = new Ride(route, [{ id: "me", massKg: profile.riderKg + profile.bikeKg }], keepsLeft(countryOf(route)));
 const rider = ride.riders[0]!;
 const place = { name: route.name, country: countryOf(route), flag: route.location?.flag };
 const loading = showLoading(document.body, ride.road, place);

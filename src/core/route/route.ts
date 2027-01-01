@@ -59,6 +59,8 @@ export class Road {
   readonly lengthM: number;
   readonly samples: readonly RoadPoint[];
   readonly isLoop: boolean;
+  /** On which side people ride: 1 is right, and -1 is left. */
+  readonly side: 1 | -1;
   /** Where riders can turn round: past the start, and past the end. Not on a loop. */
   readonly turns: readonly [start: TurningPlace, end: TurningPlace] | undefined;
   /** Everything there is to see: the samples, and the roads to the roundabouts before and behind them. */
@@ -70,7 +72,8 @@ export class Road {
     isTurn: boolean;
   })[];
 
-  constructor(points: Route["segments"][number]["points"], isLoop = true) {
+  constructor(points: Route["segments"][number]["points"], isLoop = true, side: 1 | -1 = 1) {
+    this.side = side;
     this.isLoop = isLoop;
     const curve: { at: number; place: number[] }[] = [];
     let lengthM = 0;
@@ -122,8 +125,8 @@ export class Road {
       return;
     }
     const finder = new RoadFinder(this.samples, 50);
-    const startTurn = turningPlace(reversed(this.samples[0]!), 0, finder);
-    const turns = [startTurn, turningPlace(this.samples[count - 1]!, count - 1, finder, startTurn)] as const;
+    const startTurn = turningPlace(reversed(this.samples[0]!), 0, finder, side);
+    const turns = [startTurn, turningPlace(this.samples[count - 1]!, count - 1, finder, side, startTurn)] as const;
     this.turns = turns;
     const links = turns.map((turn) => Array.from({ length: Math.floor((turn.linkM - RING_M) / spacingM) + 1 }, (_, i) => ({ ...turn.link((i + 1) * spacingM), isRepeat: false, isTurn: false })));
     // The roads to the roundabouts may also lie on the road: a ride there and back ends where it started. The road itself goes first.

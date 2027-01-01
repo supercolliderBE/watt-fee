@@ -2,7 +2,7 @@
 import { Elevation } from "../core/route/elevation.ts";
 import type { RouteLocation } from "../core/route/location.ts";
 import type { RoadFinder } from "../core/route/road-finder.ts";
-import type { Road } from "../core/route/route.ts";
+import { turnBetween, type Road } from "../core/route/route.ts";
 import type { TurningPlace } from "../core/route/turning-place.ts";
 import type { Climate } from "./climate.ts";
 import type { NamedPlace } from "../core/route/named-place.ts";
@@ -28,7 +28,12 @@ export interface Roadside {
   treats: Treat[];
   /** Street lamps, only between houses. Their turn is the way their arm points: over the road. */
   lamps: Place[];
+  /** Posts that show where the road goes. Which ones, or none at all, is for who draws them. */
+  posts: RoadPost[];
 }
+
+/** `side` is 1 on the right of the road and -1 on the left. Near is the side on which people ride there. */
+export type RoadPost = Place & { side: 1 | -1; isNear: boolean };
 
 export type TreatKind =
   | "wine" | "croissant" | "cheese" | "pizza" | "espresso" | "gelato" | "pretzel" | "beer" | "cowbell" | "duck" | "banana"
@@ -102,6 +107,7 @@ const LAMP_HOUSES = { count: 3, nearM: 75 }; // fewer is only a farm
 const LAMP_FROM_SIGN_M = 4;
 const GARDEN_M = 27; // no fence this close to a house
 const MOST_SLOPE_M = 1.8; // between the highest and the lowest corner of a house
+const ROAD_POST = { everyM: 50, inBendM: 25, bendM: 200, awayM: 4.15, houses: 3, housesM: 45, fromThingM: 3 };
 const SHARP_BEND_M = 130; // radius
 const SIGNS_APART_M = 15;
 const FINISH_CLEAR_M = 8; // before the arch
@@ -143,7 +149,7 @@ export class RoadsideBuilder {
     const places = land.ground?.places ?? [];
     const named = placeSigns(road, places, country, village).map(({ distanceM, sign }) => {
       const earlier = Array.from({ length: PLACE_SIGN.mostM / PLACE_SIGN.stepM + 1 }, (_, i) => distanceM - i * PLACE_SIGN.stepM);
-      return { distanceM: earlier.find((at) => at > ARCH_M && hasRoom(at, 1, PLACE_SIGN.wideM, PLACE_SIGN.awayM)) ?? distanceM, side: 1, sign };
+      return { distanceM: earlier.find((at) => at > ARCH_M && hasRoom(at, road.side, PLACE_SIGN.wideM, PLACE_SIGN.awayM)) ?? distanceM, side: road.side, sign };
     });
     this.signs = planSigns(road, animalOf(land.ground), places, named).filter(({ distanceM, side }) => hasRoom(distanceM, side, 0.3));
   }
@@ -157,11 +163,11 @@ export class RoadsideBuilder {
       arches: archesOf(road).filter(isHere).map(({ distanceM, text }) => ({ ...this.beside(distanceM, 0), height: road.at(distanceM).height, text })),
       signs: [
         ...this.signs.filter(isHere).map(({ distanceM, side, sign }) => ({ ...this.beside(distanceM, side * (sign.kind === "place" ? PLACE_SIGN.awayM : SIGN_AWAY_M)), sign })),
-        // An arrow on the island: keep right.
+        // An arrow on the island: on which side to go round it.
         ...this.islands(index).map(({ turn }) => {
-          const angle = turn.heading + Math.PI + ISLAND_SIGN_TURN;
+          const angle = turn.heading + Math.PI + ISLAND_SIGN_TURN * turn.side;
           const place = { east: turn.east + ISLAND_SIGN_M * Math.cos(angle), north: turn.north + ISLAND_SIGN_M * Math.sin(angle) };
-          return { ...place, height: this.land.heightAt(place.east, place.north), sizeM: 1, turn: turn.heading, sign: { kind: "bend" as const, isLeft: false } };
+          return { ...place, height: this.land.heightAt(place.east, place.north), sizeM: 1, turn: turn.heading, sign: { kind: "bend" as const, isLeft: turn.side < 0 } };
         }),
       ],
       fences: isOldRoad ? [] : this.fences(index),
@@ -174,6 +180,7 @@ export class RoadsideBuilder {
       }),
       treats: isOldRoad ? [] : this.treats(index),
       lamps: isOldRoad ? [] : this.lamps(index),
+      posts: isOldRoad ? [] : this.posts(index),
     };
   }
 
@@ -286,6 +293,28 @@ export class RoadsideBuilder {
     return lamps;
   }
 
+  /** On both sides, closer together in bends. None in villages, on bridges and side roads, or where a sign stands. */
+  private posts(index: number): RoadPost[] {
+    const { road, village } = this;
+    const [fromM, toM] = this.metres(index);
+    const things = [...this.signs.map(({ distanceM }) => distanceM), ...archesOf(road).map(({ distanceM }) => distanceM)];
+    const posts: RoadPost[] = [];
+    for (let slot = Math.ceil(Math.max(0, fromM) / ROAD_POST.inBendM); slot * ROAD_POST.inBendM < Math.min(toM, road.lengthM); slot++) {
+      const at = slot * ROAD_POST.inBendM;
+      const isBend = Math.abs(turnBetween(road.at(Math.max(0, at - 15)), road.at(Math.min(road.lengthM, at + 15)))) > 30 / ROAD_POST.bendM;
+      if (at % ROAD_POST.everyM !== 0 && !isBend) continue;
+      if (this.spanned.some(([from, to]) => at > from && at < to) || things.some((thing) => Math.abs(thing - at) < ROAD_POST.fromThingM)) continue;
+      if (village?.hasMany(ROAD_POST.houses, road.at(at), ROAD_POST.housesM)) continue;
+      for (const side of [1, -1] as const) {
+        const place = this.beside(at, side * ROAD_POST.awayM);
+        if (Math.abs(place.height - road.at(at).height) > 0.8 || !this.finder.isClear(place.east, place.north, ROAD_POST.awayM - 0.3)) continue;
+        if (!(village?.isFree(place.east, place.north, 0.2) ?? true) || !(this.ways?.isFree(place.east, place.north, 0.5) ?? true)) continue;
+        posts.push({ ...place, side, isNear: side === road.side });
+      }
+    }
+    return posts;
+  }
+
   /** Every post has a fixed place on the road, so that fences go on from one stretch to the next. */
   private fences(index: number): Post[][] {
     const [fromM, toM] = this.metres(index);
@@ -342,7 +371,7 @@ export function archesOf(road: Road): { distanceM: number; text: string }[] {
 
 function planSigns(road: Road, animal: Animal | undefined, places: readonly NamedPlace[], named: { distanceM: number; side: number; sign: Sign }[]): { distanceM: number; side: number; sign: Sign }[] {
   const signs = [...named];
-  const add = (distanceM: number, sign: Sign, side = 1) => {
+  const add = (distanceM: number, sign: Sign, side: number = road.side) => {
     if (road.isLoop || distanceM >= 0) signs.push({ distanceM: road.isLoop ? (distanceM + road.lengthM) % road.lengthM : distanceM, side, sign });
   };
   for (let km = 1; km * 1000 < road.lengthM; km++) add(km * 1000, { kind: "distance", km });

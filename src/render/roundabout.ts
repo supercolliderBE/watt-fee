@@ -20,7 +20,7 @@ type Corner = [x: number, y: number, up: number];
 const onCircle = (radiusM: number, angle: number, up: number): Corner => [radiusM * Math.cos(angle), radiusM * Math.sin(angle), up];
 
 /** A roundabout, with the last piece of the edges of the road to it. The painted edges of the road stop at `edgesFromM` before the middle. */
-export function roundaboutMeshes(turn: TurningPlace, edgesFromM: number, kind: Surface, tarmac: MeshLambertMaterial, painted: MeshLambertMaterial): Mesh[] {
+export function roundaboutMeshes(turn: TurningPlace, edgesFromM: number, kind: Surface, tarmac: MeshLambertMaterial, painted: MeshLambertMaterial, edge: Color | undefined): Mesh[] {
   const [cos, sin] = [Math.cos(turn.heading), Math.sin(turn.heading)];
   const shape = () => ({ positions: [] as number[], normals: [] as number[], colors: [] as number[], places: [] as number[], surfaces: [] as number[] });
   const [surface, rest] = [shape(), shape()];
@@ -58,7 +58,7 @@ export function roundaboutMeshes(turn: TurningPlace, edgesFromM: number, kind: S
     const [a, b, c, d] = ring(INNER_M, OUTER_M, TARMAC_UP_M);
     road([a, b, c], [[-HALF_M, fromM], [HALF_M, fromM], [HALF_M, toM]]);
     road([a, c, d], [[-HALF_M, fromM], [HALF_M, toM], [-HALF_M, toM]]);
-    if (kind === "tarmac") face(ring(INNER_M + 0.2, INNER_M + 0.35, PAINT_UP_M), [0, 0, 1], PAINT);
+    if (kind === "tarmac" && edge) face(ring(INNER_M + 0.2, INNER_M + 0.35, PAINT_UP_M), [0, 0, 1], edge);
     // The island has a low edge of stone.
     const wall = (radiusM: number, low: number, high: number) => [onCircle(radiusM, from, low), onCircle(radiusM, to, low), onCircle(radiusM, to, high), onCircle(radiusM, from, high)] as [Corner, Corner, Corner, Corner];
     const out = (faces: number): Corner => [faces * Math.cos((from + to) / 2), faces * Math.sin((from + to) / 2), 0];
@@ -88,12 +88,12 @@ export function roundaboutMeshes(turn: TurningPlace, edgesFromM: number, kind: S
     const [outX, outY] = [Math.cos(left - turn.heading), Math.sin(left - turn.heading)];
     return { left: { ...seen([east, north]), outX, outY }, right: { ...seen(right), outX: -outX, outY: -outY } };
   });
-  const edge = [...before.map(({ left }) => left), ...corner, ...around.slice(1, -1), ...mirrored(corner), ...before.map(({ right }) => right).toReversed()];
-  edge.slice(1).forEach((b, i) => {
-    const a = edge[i]!;
+  const outline = [...before.map(({ left }) => left), ...corner, ...around.slice(1, -1), ...mirrored(corner), ...before.map(({ right }) => right).toReversed()];
+  outline.slice(1).forEach((b, i) => {
+    const a = outline[i]!;
     const at = (place: typeof a, outM: number, up: number): Corner => [place.x + place.outX * outM, place.y + place.outY * outM, up];
-    if (kind === "tarmac") face([at(a, -0.35, PAINT_UP_M), at(a, -0.2, PAINT_UP_M), at(b, -0.2, PAINT_UP_M), at(b, -0.35, PAINT_UP_M)], [0, 0, 1], PAINT);
-    if (i >= before.length && i < edge.length - 1 - before.length) face([at(a, 0, TARMAC_UP_M), at(a, 0.8, -0.8), at(b, 0.8, -0.8), at(b, 0, TARMAC_UP_M)], [a.outX * 0.7, a.outY * 0.7, 0.7], VERGE);
+    if (kind === "tarmac" && edge) face([at(a, -0.35, PAINT_UP_M), at(a, -0.2, PAINT_UP_M), at(b, -0.2, PAINT_UP_M), at(b, -0.35, PAINT_UP_M)], [0, 0, 1], edge);
+    if (i >= before.length && i < outline.length - 1 - before.length) face([at(a, 0, TARMAC_UP_M), at(a, 0.8, -0.8), at(b, 0.8, -0.8), at(b, 0, TARMAC_UP_M)], [a.outX * 0.7, a.outY * 0.7, 0.7], VERGE);
   });
   // The tarmac in both corners. It lies a little over that of the road, so that nothing shows between them.
   const overlaps = [{ x: CORNER_X, y: HALF_M - 0.15 }, ...corner];
@@ -105,8 +105,8 @@ export function roundaboutMeshes(turn: TurningPlace, edgesFromM: number, kind: S
     });
   }
   // Who comes in has to give way.
-  if (kind === "tarmac") for (let y = -HALF_M + 0.55; y < -0.3; y += 0.85) {
-    const at = (radiusM: number, across: number): Corner => [-Math.sqrt(radiusM ** 2 - across ** 2), across, PAINT_UP_M];
+  if (kind === "tarmac" && edge) for (let y = -HALF_M + 0.55; y < -0.3; y += 0.85) {
+    const at = (radiusM: number, across: number): Corner => [-Math.sqrt(radiusM ** 2 - across ** 2), across * turn.side, PAINT_UP_M];
     face([at(OUTER_M, y), at(OUTER_M + 0.35, y), at(OUTER_M + 0.35, y + 0.5), at(OUTER_M, y + 0.5)], [0, 0, 1], PAINT);
   }
 
