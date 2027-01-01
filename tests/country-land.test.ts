@@ -17,19 +17,17 @@ function worldIn(country: keyof typeof PLACES, cover: Cover, height = 100): Worl
 }
 
 describe("land that belongs to a place", () => {
-  test("fields have the crops of the country, in rows beside the road", () => {
-    for (const [country, kind] of [["France", "lavender"], ["Netherlands", "redTulips"], ["Japan", "rice"]] as const) {
-      const world = worldIn(country, "crops");
-      expect(cropsOf(country, world.region)).toContain(kind);
-      const crops = world.stretches.flatMap((_, i) => world.stretch(i).crops);
-      expect(crops.length, country).toBeGreaterThan(2000);
-      for (const plant of crops) {
-        expect(cropsOf(country, world.region)).toContain(plant.kind);
-        if (plant.east > 0 && plant.east < 1190) expect(Math.abs(plant.north)).toBeGreaterThan(9);
-      }
-      // Stretches share a field, but no plant stands there twice.
-      expect(new Set(crops.map(({ east, north }) => `${east.toFixed(2)} ${north.toFixed(2)}`)).size).toBe(crops.length);
-    }
+  test.each([["France", "lavender"], ["Netherlands", "redTulips"], ["Japan", "rice"]] as const)("fields in %s have the crops of the country, in rows beside the road", (country, kind) => {
+    const world = worldIn(country, "crops");
+    expect(cropsOf(country, world.region)).toContain(kind);
+    const crops = world.stretches.flatMap((_, i) => world.stretch(i).crops);
+    expect(crops.length, country).toBeGreaterThan(2000);
+    // One check for all plants together: there are many thousands.
+    const sown = cropsOf(country, world.region);
+    expect([...new Set(crops.map((plant) => plant.kind))].filter((grown) => !sown.includes(grown))).toEqual([]);
+    expect(crops.filter(({ east, north }) => east > 0 && east < 1190 && Math.abs(north) <= 9)).toEqual([]);
+    // Stretches share a field, but no plant stands there twice.
+    expect(new Set(crops.map(({ east, north }) => `${east.toFixed(2)} ${north.toFixed(2)}`)).size).toBe(crops.length);
   });
 
   test("there are no crops where a map shows none", () => {
