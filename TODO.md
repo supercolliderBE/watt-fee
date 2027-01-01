@@ -73,11 +73,11 @@ The game needs the browser to pass on Bluetooth. Chrome, Edge and Opera do; Fire
 The others are suggestions. Names of races are often protected, so collections get names of their own.
 
 - [ ] Search in the routes menu, once there are many more
-- [ ] **Real houses in the style of each country** (same branch as below): the owner's look, in a few countries
-- [ ] **A real rider** (same branch as below): the owner's look at all three, while riding, sprinting, tucking and standing still
-- [ ] **Photographed grass, trees and road in all countries** (same branch as below): the owner's look; a try on an old computer
-- [ ] **Realistic clouds** (same branch as below): the owner's look, by day, at sunset and at night
-- [ ] **Trial of a realistic look in the Burren** (branch `realism-trial`, not online): does the owner want this for other countries? If so: keep the photographs (about 4 MB) out of what every visitor saves for offline riding
+- [ ] **Real houses in the style of each country**: the owner's look, in a few countries
+- [ ] **A real rider**: the owner's look at all three, while riding, sprinting, tucking and standing still
+- [ ] **Photographed grass, trees and road in all countries**: the owner's look; a try on an old computer
+- [ ] **Realistic clouds**: the owner's look, by day, at sunset and at night
+- [x] **Trial of a realistic look in the Burren:** liked, and now in all countries and online. Photographs are only kept in a browser when they were used, or with Save for offline
 - [ ] **Feeling that you are there** (SPEC.md, under Milestone 3): [x] 1, real names on signs, [ ] 2, lines and posts of the road, and riding on the left, [ ] 3, land that belongs to the place, [ ] 4, things and sounds that are only there
 - [ ] Before the next version of the apps: delete the street maps in `maps/` (they were saved without names) and run `node tools/get-maps.ts`
 - [x] **Road surfaces:** gravel and cobbles that you see, hear and feel (SPEC.md, under Milestone 4)

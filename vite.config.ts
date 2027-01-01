@@ -10,9 +10,11 @@ const worksOffline: Plugin = {
   writeBundle({ dir }, bundle) {
     const all = Object.values(bundle);
     const isRoute = (file: (typeof all)[number]) => file.type === "chunk" && file.isDynamicEntry && /\/routes\//.test(file.facadeModuleId ?? "");
+    // Photographs and scans for the most beautiful graphics: large, and a ride only needs some of them.
+    const isPhoto = (file: (typeof all)[number]) => file.type === "asset" && file.originalFileNames.some((name) => /src\/render\/(close-up|houses|rider)\//.test(name));
     const isPage = ({ fileName }: (typeof all)[number]) => fileName.endsWith(".html");
     const names = (files: typeof all) => files.map(({ fileName }) => fileName).sort();
-    const list = { pages: names(all.filter(isPage)), files: names(all.filter((file) => !isPage(file) && !isRoute(file))), routes: names(all.filter(isRoute)) };
+    const list = { pages: names(all.filter(isPage)), files: names(all.filter((file) => !isPage(file) && !isRoute(file) && !isPhoto(file))), routes: names(all.filter(isRoute)), photos: names(all.filter(isPhoto)) };
     const code = readFileSync(join(import.meta.dirname, "src/app/offline-worker.js"), "utf8");
     writeFileSync(join(dir!, "sw.js"), code.replace("GAME_FILES", JSON.stringify(list)));
   },

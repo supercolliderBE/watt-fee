@@ -296,7 +296,10 @@ await letDraw();
 // "Automatic" starts at "normal", and often goes up when the ride has begun.
 const hasCloseUp = graphics.drawn === "beautiful" || (graphics.choice === "automatic" && graphics.drawn !== "simple");
 const look = profile.look ?? "neutral";
-const [closeUp, body] = hasCloseUp ? await Promise.all([loadCloseUp(PHOTO_SHARPNESS, world.region), loadRiderBody(look)]) : [];
+const [closeUp, body] = hasCloseUp ? await Promise.all([loadCloseUp(PHOTO_SHARPNESS, world.region), loadRiderBody(look)]).catch((error: unknown) => {
+  console.warn("Riding without photographs", error); // without internet, for example
+  return [];
+}) : [];
 const view = new RideView(scene, ride, world, route.name, sprintPower(profile.riderKg, store.loadFtp()), look, timeOfDay, weather, Math.floor(Math.random() * 1000), graphics.drawn, closeUp, body);
 const updateScreen = showRideScreen(scene, ride, place, profile.name);
 document.body.classList.remove("in-lobby");

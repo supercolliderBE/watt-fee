@@ -28,6 +28,15 @@ export async function keepGame(): Promise<boolean> {
   }
 }
 
+/** Lets the worker get all photographs, for a ride without internet. Without them, a ride has simpler graphics. */
+async function keepPhotos(): Promise<void> {
+  const { active } = await navigator.serviceWorker.ready;
+  const { port1, port2 } = new MessageChannel();
+  const isDone = new Promise<boolean>((resolve) => (port1.onmessage = ({ data }) => resolve(data as boolean)));
+  active!.postMessage("keep photos", [port2]);
+  if (!(await isDone)) throw new Error("The photographs could not be kept");
+}
+
 /** Saves the maps of routes before they are ridden, one route at a time. */
 export function offlineRoutes(load: (id: string) => Promise<Route | undefined>, isBuiltIn: (id: string) => boolean, isGameKept: Promise<boolean>): Offline {
   const listeners = new Set<() => void>();
@@ -46,6 +55,7 @@ export function offlineRoutes(load: (id: string) => Promise<Route | undefined>, 
       try {
         await navigator.storage?.persist?.().catch(() => false); // asks the browser not to throw it away when the disk gets full
         const isKept = await isGameKept; // before the routes, which are kept in the same way
+        if (isKept && !isApp()) await keepPhotos();
         for (const [i, id] of ids.entries()) {
           signal.throwIfAborted();
           const route = await load(id);
