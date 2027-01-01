@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { isInBurren } from "./burren.ts";
 import { RoadFinder } from "../core/route/road-finder.ts";
+import { fieldAt, type Crop, type CropKind } from "./fields.ts";
 import type { Cover } from "../core/route/location.ts";
 import type { Road } from "../core/route/route.ts";
 import type { Ground } from "./ground.ts";
 import { noise } from "./random.ts";
+import type { Region } from "./region.ts";
 import { gullyM, type Spans } from "./spans.ts";
 import type { Volcano } from "./volcano.ts";
 
@@ -39,6 +41,8 @@ const DRY_M = 14; // from the middle of the road; the map would let water touch 
 const ANOTHER_ROAD_M = 60; // along the road; less is the same piece of road
 const TUNNEL_TOP_M = 9.5; // land over a tunnel is at least this far above the road
 const OPEN_M = 18; // land this close to a road in the open does not go up over a tunnel, or it would cover that road
+const CROPS_FROM_M = 9.5; // from the middle of the road, behind a fence
+const FIELD_FROM_M = 26; // further than grass grows, and a cell more
 const MOST_HILLS_M = 45;
 const MOST_DIFFERENCE_M = 25; // in a tunnel or on a bridge, the road is far from the real land
 
@@ -67,7 +71,13 @@ export class Land {
   private inside: number;
   private tiles = new Map<string, LandTile>();
 
-  constructor(road: Road, seed: number, ground?: Ground, spans?: Spans) {
+  /** Which stone, soil and crops it has. */
+  readonly region: Region;
+  readonly country: string | undefined;
+
+  constructor(road: Road, seed: number, ground?: Ground, spans?: Spans, region: Region = "elsewhere", country?: string) {
+    this.region = region;
+    this.country = country;
     this.road = road;
     this.spans = spans;
     this.ground = ground;
@@ -104,6 +114,18 @@ export class Land {
   coverAt(east: number, north: number): Cover | undefined {
     const cover = this.ground?.coverAt(east, north);
     return (cover === "water" || cover === "buildings") && !this.finder.isClear(east, north, DRY_M) ? (this.ground?.climate === "antarctic" ? "snow" : "grass") : cover;
+  }
+
+  /** The crop that stands in rows at a place, if a map shows fields there. Beside the road, there is a strip of grass. */
+  cropAt(east: number, north: number): { kind: CropKind; turn: number } | undefined {
+    if (this.coverAt(east, north) !== "crops") return undefined;
+    const { crop, turn, isEdge } = fieldAt(this.country, this.region, east, north);
+    return crop === "hay" || crop === "stubble" || isEdge || !this.finder.isClear(east, north, CROPS_FROM_M) ? undefined : { kind: crop, turn };
+  }
+
+  /** What a field looks like from some way off. Undefined close to the road, where the grass between it and the rows has its own colour. */
+  fieldAt(east: number, north: number): Crop | undefined {
+    return this.finder.isClear(east, north, FIELD_FROM_M) ? fieldAt(this.country, this.region, east, north).crop : undefined;
   }
 
   hasTile(column: number, row: number): boolean {

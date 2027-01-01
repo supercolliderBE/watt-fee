@@ -4,9 +4,10 @@ import type { Cover } from "../core/route/location.ts";
 import { RoadFinder } from "../core/route/road-finder.ts";
 import type { Road } from "../core/route/route.ts";
 import { surfacesAlong, type SurfaceList } from "../core/route/surface.ts";
-import { CACTI_IN_THE_OPEN, GROWTH, treeAt, type TreeKind } from "./climate.ts";
+import { CACTI_IN_THE_OPEN, FRAILEJON_FROM, FRAILEJONES_IN_THE_OPEN, growsFrailejones, GROWTH, ownTreeAt, treeAt, type TreeKind } from "./climate.ts";
 import type { Ground } from "./ground.ts";
 import { atOnce, Land } from "./land.ts";
+import { plantsIn, type CropKind } from "./fields.ts";
 import { noise, randomNumbers } from "./random.ts";
 import { regionAt, type Region } from "./region.ts";
 import { Spans } from "./spans.ts";
@@ -37,6 +38,8 @@ export interface Stretch {
   rocks: Place[];
   /** In patches of one kind. */
   flowers: (Place & { kind: FlowerKind })[];
+  /** Plants in rows, on fields. */
+  crops: (Place & { kind: CropKind })[];
   /** Tufts beside the road. There are very many, so they are kept as plain numbers: GRASS_FIELDS for each. */
   grass: Float32Array;
   roadside: Roadside;
@@ -62,7 +65,7 @@ const GRASS_WIDTH_M = 24;
 export const GRASS_REACH = 1.9;
 const SIZES: Record<TreeKind, [min: number, more: number]> = {
   spruce: [7, 10], pine: [8, 7], oak: [6, 6], birch: [6, 5],
-  palm: [8, 7], broadleaf: [7, 9], olive: [3.5, 2.5], umbrella: [9, 6], cypress: [8, 7], cactus: [3, 4.5],
+  palm: [8, 7], broadleaf: [7, 9], olive: [3.5, 2.5], umbrella: [9, 6], cypress: [8, 7], cactus: [3, 4.5], eucalyptus: [11, 10], cedar: [13, 9], bamboo: [8, 5], frailejon: [1.3, 2.2],
 };
 /** Where the real cover of the land is known: which part of the places that are tried gets one. */
 const GROWS: Record<"trees" | "bushes" | "rocks" | "flowers" | "grass", Partial<Record<Cover, number>>> = {
@@ -80,6 +83,7 @@ const HOUSE_CLEAR_M = 13; // from the middle of a house
 const TREAT_CLEAR_M = 5;
 const HOT_CLEAR_M = 25; // from the middle of a stream of lava to a house or a side road
 const TREES_AWAY_M = 600;
+const [CROPS_CELL_M, CROPS_REACH_M] = [10, 70]; // from the middle of the road
 const PART = 40; // how many things are placed in one go
 const USUAL_BIRDS = 0.6;
 const BIRDS_M = 80; // how far away the land is looked at for them
@@ -116,7 +120,7 @@ export class World {
     this.spans = ground?.ways && new Spans(ground.ways, road);
     this.ways = this.spans && new Ways(ground!.ways!, road, this.spans, STRETCH_SAMPLES);
     this.surfaces = surfaces ?? (ground?.ways ? surfacesAlong(road.drawn, ground.ways.flatMap(({ kind, line, isPaved }) => (kind === "water" ? [] : [{ line, surface: isPaved === false ? "gravel" as const : "tarmac" as const }]))) : []);
-    this.land = new Land(road, seed, ground, this.spans);
+    this.land = new Land(road, seed, ground, this.spans, this.region, country);
     this.finder = new RoadFinder(road.drawn, 25);
     this.stretches = Array.from({ length: Math.ceil(road.drawn.length / STRETCH_SAMPLES) }, (_, i) =>
       road.drawn[Math.min(road.drawn.length - 1, Math.floor((i + 0.5) * STRETCH_SAMPLES))]!);
@@ -153,7 +157,7 @@ export class World {
     const { land, seed } = this;
     const roadside = this.roadsides.build(index, this.isOldRoad(index));
     yield;
-    const made: Stretch = { from, to, trees: [], bushes: [], rocks: [], flowers: [], grass: new Float32Array(), roadside, animals: [], icebergs: [] };
+    const made: Stretch = { from, to, trees: [], bushes: [], rocks: [], flowers: [], crops: [], grass: new Float32Array(), roadside, animals: [], icebergs: [] };
     // Where the ride comes back over a road, everything beside it is there already.
     if (this.isOldRoad(index)) return made;
 
@@ -182,6 +186,7 @@ export class World {
       && (this.ways?.isFree(place.east, place.north, wideM) ?? true)
       && !things.some((thing) => Math.hypot(thing.east - place.east, thing.north - place.north) < wideM + 0.3);
     const climate = land.ground?.climate ?? "temperate";
+    const hasFrailejones = land.ground !== undefined && growsFrailejones(this.country);
     /** From 0 at the sea to 1 where it is too cold for trees. */
     const high = (place: Place) => place.height / land.ground!.treeLineM;
     const isWarm = (place: Place) => high(place) < 0.5;
@@ -189,6 +194,7 @@ export class World {
     const chance = (kind: keyof typeof GROWS, place: Place, madeUp: number) => {
       const cover = land.coverAt(place.east, place.north);
       if (kind === "trees" && climate === "dry" && isWarm(place) && (cover === "shrubs" || cover === "bare" || cover === "grass")) return CACTI_IN_THE_OPEN;
+      if (kind === "trees" && hasFrailejones && high(place) > FRAILEJON_FROM && (cover === "shrubs" || cover === "moss" || cover === "grass")) return FRAILEJONES_IN_THE_OPEN;
       const usual = (cover ? (GROWS[kind][cover] ?? 0) : madeUp) * (kind === "rocks" ? 1 : GROWTH[climate][kind]);
       if (!land.hasLimestone) return usual;
       // Hazel and hawthorn, hardly any trees, and loose stones everywhere.
@@ -210,7 +216,9 @@ export class World {
       const isHigh = highness(place) > 0.17 + 0.28 * random();
       if (ground && !land.coverAt(place.east, place.north) && place.height > ground.treeLineM - 150 * random()) continue;
       const conifers = noise(seed + 7, place.east / 180, place.north / 180) + (random() - 0.5) * 0.7 > 0 || isHigh;
-      const kind: TreeKind = climate !== "temperate" ? treeAt(climate, high(place) + 0.14 * (random() - 0.5), random()) : conifers && !land.hasLimestone ? (random() < 0.7 ? "spruce" : "pine") : random() < 0.6 ? "oak" : "birch";
+      const grove = 0.5 + 0.8 * noise(seed + 11, place.east / 110, place.north / 110) + 0.3 * (random() - 0.5);
+      const own = ground && ownTreeAt(this.country, high(place) + 0.06 * (random() - 0.5), Math.min(0.999, Math.max(0, grove)));
+      const kind: TreeKind = own ?? (climate !== "temperate" ? treeAt(climate, high(place) + 0.14 * (random() - 0.5), random()) : conifers && !land.hasLimestone ? (random() < 0.7 ? "spruce" : "pine") : random() < 0.6 ? "oak" : "birch");
       const [min, more] = land.hasLimestone ? SMALL : SIZES[kind];
       const tree = { ...place, kind, sizeM: min + more * random() };
       if (isFree(tree, this.village ? 3 : 0.5)) made.trees.push(tree);
@@ -238,6 +246,32 @@ export class World {
       const kind: FlowerKind = which < -0.3 ? "poppy" : which < 0 ? "daisy" : which < 0.3 ? "buttercup" : "bellflower";
       made.flowers.push({ ...place, kind, sizeM: 0.25 + 0.2 * random() });
     }
+    if (ground?.hasCovers) {
+      // Squares that belong to this stretch, because its middle is the nearest. Each is planted as a whole.
+      const here = this.stretches[index]!;
+      const near = this.stretches.flatMap(({ east, north }, i) => (i !== index && !this.isOldRoad(i) && Math.hypot(east - here.east, north - here.north) < 2 * CROPS_REACH_M + 300 ? [{ east, north, i }] : []));
+      const isNearer = (other: { east: number; north: number; i: number }, { east, north }: { east: number; north: number }, awayM: number) => {
+        const otherM = Math.hypot(east - other.east, north - other.north);
+        return otherM < awayM || (otherM === awayM && other.i < index);
+      };
+      const [column, row] = [Math.round(here.east / CROPS_CELL_M), Math.round(here.north / CROPS_CELL_M)];
+      const reach = Math.ceil((CROPS_REACH_M + lengthOfStretch / 2) / CROPS_CELL_M);
+      for (let x = column - reach; x <= column + reach; x++) {
+        for (let y = row - reach; y <= row + reach; y++) {
+          const [east, north] = [x * CROPS_CELL_M, y * CROPS_CELL_M];
+          const middle = { east: east + CROPS_CELL_M / 2, north: north + CROPS_CELL_M / 2 };
+          const awayM = Math.hypot(middle.east - here.east, middle.north - here.north);
+          const field = land.cropAt(middle.east, middle.north);
+          if (!field || near.some((other) => isNearer(other, middle, awayM)) || this.finder.isClear(middle.east, middle.north, CROPS_REACH_M)) continue;
+          for (const plant of plantsIn(field.kind, field.turn, east, north, CROPS_CELL_M)) {
+            const isHere = land.cropAt(plant.east, plant.north)?.kind === field.kind && !built.some(({ east, north, clearM }) => Math.hypot(east - plant.east, north - plant.north) < clearM)
+              && (this.village?.isFree(plant.east, plant.north, 2) ?? true) && (this.ways?.isFree(plant.east, plant.north, 1) ?? true);
+            if (isHere) made.crops.push({ ...plant, kind: field.kind, height: land.heightAt(plant.east, plant.north), sizeM: 0.88 + 0.24 * random(), turn: field.turn });
+          }
+          yield;
+        }
+      }
+    }
     const animal = animalOf(ground);
     if (animal) {
       for (let i = tries(ICEBERGS_PER_M); i > 0; i--) {
@@ -257,7 +291,7 @@ export class World {
     }
     const grass: number[] = [];
     const growGrass = (place: Place, sizeM: number) => {
-      if (random() > chance("grass", place, 1) || !(this.ways?.isFree(place.east, place.north, GRASS_REACH * sizeM * 0.7) ?? true)) return;
+      if (random() > chance("grass", place, 1) || land.cropAt(place.east, place.north) || !(this.ways?.isFree(place.east, place.north, GRASS_REACH * sizeM * 0.7) ?? true)) return;
       grass.push(place.east, place.north, place.height, sizeM, place.turn);
     };
     for (let i = tries(TUFTS_PER_M); i > 0; i--) {

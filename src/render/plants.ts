@@ -91,7 +91,7 @@ function drawNeedles(dot: Dot): void {
 }
 
 /** Collects triangles. Each corner has its own direction for the light, so that leaves look soft. */
-class Shape {
+export class Shape {
   private positions: number[] = [];
   private normals: number[] = [];
   private colors: number[] = [];
@@ -272,14 +272,16 @@ export function treeShape(kind: TreeKind, detail: 0 | 1 | 2, seed: number, isRou
   /** Further away, fewer but larger twigs cover the same crown. */
   const twigs = (count: number) => Math.round(count * [0, 0.45, 1][detail]!);
   const twigSize = (size: number) => size * (detail === 1 ? 1.4 : 1);
-  if (kind === "spruce") {
-    const [dark, light] = [new Color(0x1a3822), new Color(0x6a9a55)];
-    shape.trunk(at(0, 0.9, 0), 0.018, 0.004, new Color(0x5a4232));
-    const wide = 0.185 + 0.045 * outline();
+  if (kind === "spruce" || kind === "cedar") {
+    // The Japanese cedar is slender, with a red trunk that is bare at the foot.
+    const isCedar = kind === "cedar";
+    const [dark, light] = isCedar ? [new Color(0x21401f), new Color(0x7a9a48)] : [new Color(0x1a3822), new Color(0x6a9a55)];
+    shape.trunk(at(0, 0.9, 0), isCedar ? 0.0145 : 0.018, 0.004, new Color(isCedar ? 0x6b4a3a : 0x5a4232));
+    const wide = isCedar ? 0.115 + 0.03 * outline() : 0.185 + 0.045 * outline();
     const layers = [4, 17, 34][detail]!;
     for (let i = 0; i < layers; i++) {
       const up = i / layers;
-      const bottom = 0.085 + 0.87 * up + (detail > 0 ? (random() - 0.5) * 0.03 : 0);
+      const bottom = (isCedar ? 0.24 + 0.715 * up : 0.085 + 0.87 * up) + (detail > 0 ? (random() - 0.5) * 0.03 : 0);
       const radius = wide * (1 - up) ** 0.8 * (detail > 0 ? 0.78 + 0.4 * random() : 1) + 0.012;
       if (detail === 0) shape.skirt(Math.min(1, bottom + 0.3 - 0.12 * up), bottom, radius, 4, dark, light, random);
       else {
@@ -304,6 +306,58 @@ export function treeShape(kind: TreeKind, detail: 0 | 1 | 2, seed: number, isRou
     for (const { foot, end, size } of parts) {
       if (detail > 0) shape.stick(foot, end, 0.007, 0.003, new Color(0x8a5a3c));
       shape.leaves(end, at(0.112, 0.045, 0.112).multiplyScalar(size), at(0, 0.62, 0), twigs(34), twigSize(0.043), dark, light, random, isRound, 0.26);
+    }
+  } else if (kind === "eucalyptus") {
+    // A tall pale trunk, and open tufts of hanging grey-green leaves at the ends of the branches.
+    const [dark, light] = [new Color(0x3d5644), new Color(0x9fb596)];
+    const bark = new Color(0xe0d2a8);
+    const fork = at(0.05 * (outline() - 0.5), 0.42 + 0.08 * outline(), 0.05 * (outline() - 0.5));
+    shape.trunk(fork, 0.017, 0.013, new Color(0xb09a80), bark);
+    const count = detail === 0 ? 8 : 11;
+    const wide = 0.25 + 0.05 * outline();
+    for (let i = 0; i < count; i++) {
+      const high = i / (count - 1);
+      const angle = i * 2.39996 + 0.9 * outline();
+      const reach = wide * (0.55 + 0.45 * outline()) * Math.sqrt(Math.max(0.1, 1 - (high * 1.25 - 0.45) ** 2));
+      const end = at(fork.x + Math.cos(angle) * reach, 0.58 + 0.35 * high, fork.z + Math.sin(angle) * reach);
+      if (detail > 0) {
+        const elbow = fork.clone().lerp(end, 0.55).setY(fork.y + (end.y - fork.y) * 0.72);
+        shape.stick(fork, elbow, 0.009, 0.005, bark);
+        shape.stick(elbow, end, 0.005, 0.002, bark);
+      }
+      const size = (0.06 + 0.035 * outline()) * (detail === 0 ? 1.15 : 1);
+      shape.leaves(end, at(size * 1.15, size * 0.62, size * 1.15), at(0, 0.68, 0), twigs(26), twigSize(0.04), dark, light, random, isRound, wide * 1.2);
+    }
+  } else if (kind === "bamboo") {
+    // One plant is a whole group of stems, which bend under their leaves.
+    const count = [5, 8, 11][detail]!;
+    for (let i = 0; i < count; i++) {
+      const [angle, away] = [i * 2.39996 + outline(), 0.17 * Math.sqrt((i + 0.4) / count)];
+      const out = at(Math.cos(angle), 0, Math.sin(angle));
+      const high = 0.78 + 0.2 * outline();
+      const [foot, half, top] = [out.clone().multiplyScalar(away).setY(-0.03), out.clone().multiplyScalar(away * 1.25).setY(high * 0.62), out.clone().multiplyScalar(away * 1.9 + 0.05).setY(high)];
+      if (detail > 0) {
+        shape.stick(foot, half, 0.0075, 0.006, new Color(0x7d9a45), new Color(0x9db354));
+        shape.stick(half, top, 0.006, 0.002, new Color(0x9db354));
+      }
+      const [dark, light] = [new Color(0x4c7028), new Color(0xbdd06a)];
+      for (const [part, size] of [[0.35, 0.062], [0.75, 0.056], [1.05, 0.036]] as const) shape.leaves(half.clone().lerp(top, part), at(size, size * 1.35, size), at(0, 0.6, 0), twigs(17), twigSize(0.036), dark, light, random, isRound, 0.25);
+    }
+  } else if (kind === "frailejon") {
+    // Old leaves stay around the trunk like a coat, and the new ones are white with hair.
+    const coat = new Color(0x6a5440);
+    shape.stick(at(0, -0.05, 0), at(0, 0.3, 0), 0.085, 0.11, coat, new Color(0x574331));
+    shape.stick(at(0, 0.3, 0), at(0, 0.64, 0), 0.11, 0.07, new Color(0x7a6248), new Color(0x8a7355));
+    const count = [14, 24, 40][detail]!;
+    for (let i = 0; i < count; i++) {
+      const age = i / count;
+      shape.frond(at(0, 0.64, 0), i * 2.39996, 0.33 - 0.06 * (1 - age), 1.5 - 1.5 * age, new Color(0x7c8c68), new Color(0xd3d9b8), false);
+    }
+    if (detail > 0) for (let i = 0; i < 4; i++) {
+      const foot = at(0, 0.66, 0);
+      const end = at(0.19 * Math.cos(i * 1.6 + 0.5), 0.93 + 0.05 * outline(), 0.19 * Math.sin(i * 1.6 + 0.5));
+      shape.stick(foot, end, 0.006, 0.005, new Color(0xb9bd8c));
+      shape.leaves(end, at(0.024, 0.02, 0.024), end, 0, 0, new Color(0xc79a1c), new Color(0xf2cf3a), random, false);
     }
   } else if (kind === "palm") {
     const bark = new Color(0x8a7862);

@@ -21,6 +21,9 @@ import { RoadPosts } from "./road-posts.ts";
 import { roadStyleOf, type RoadStyle } from "./road-style.ts";
 import { MOUTH_M, roundaboutMeshes } from "./roundabout.ts";
 import { RoadsideModels } from "./roadside.ts";
+import { cropsOf } from "../world/fields.ts";
+import { cropShape, LEAFY_CROPS } from "./crop-plants.ts";
+import { rockTint, soilOf } from "./region-land.ts";
 import { flowersOf, specialBushOf } from "./region-plants.ts";
 import { StreetLamps } from "./street-lamps.ts";
 import { extend, SPOTS } from "./shading.ts";
@@ -36,6 +39,7 @@ const NEAR_M = 130; // trees closer than this have all their twigs
 const MIDDLE_M = 400; // and further away than this, they are very simple
 const ROUND_SHADOW_M = 60; // closer by, shadows of trees are as round as the trees
 const BLADES_M = 20; // closer than this, patches of grass have all their blades
+const [CROPS_NEAR_M, CROPS_M] = [30, 190];
 const CASTS_M = 150; // things this far outside the place with shadows can still cast one into it
 export const FAR_M = 1100; // nothing beside the road is drawn further away
 const STRETCH_M = FAR_M + 100;
@@ -177,6 +181,8 @@ export class Landscape {
   private work: Generator<void> | undefined;
   private grassM: IUniform<number> = { value: DETAIL.beautiful.grassM };
   private color = new Color();
+  private rockTint: Color;
+  private cropM: IUniform<number> = { value: 0 };
 
   constructor(world: World, grain: Texture, routeName: string, detail: Detail, closeUp?: CloseUp) {
     this.world = world;
@@ -187,8 +193,8 @@ export class Landscape {
     this.streetLamps = new StreetLamps(world.region);
     const isInSnow = world.land.ground?.climate === "antarctic";
     this.tarmac = tarmacMaterial(ROAD_WIDTH_M, world.road.isLoop ? world.road.lengthM : 1e9, grain, isInSnow, closeUp, world.land.hasLimestone);
-    this.verge = vergeMaterial(grain, isInSnow, closeUp, world.land.hasLimestone);
-    this.landMaterial = landMaterial(grain, this.time, world.land.hasLimestone, closeUp);
+    this.verge = vergeMaterial(grain, isInSnow, closeUp, world.land.hasLimestone, soilOf(world.region));
+    this.landMaterial = landMaterial(grain, this.time, world.land.hasLimestone, closeUp, soilOf(world.region));
     this.wayMaterial = onLand(wayMaterial(grain));
     this.riverMaterial = onLand(landMaterial(grain, this.time, world.land.hasLimestone));
 
@@ -206,7 +212,7 @@ export class Landscape {
     // How far away each is drawn, is up to setDetail().
     const casts = { casts: true, onlyInView: false };
     this.climate = world.land.ground?.climate ?? "temperate";
-    this.treeKinds = treesOf(this.climate);
+    this.treeKinds = treesOf(this.climate, world.land.ground && world.country);
     for (const kind of this.treeKinds) {
       // Two forms of each kind, so that neighbours differ.
       for (const form of [0, 1]) {
@@ -219,6 +225,7 @@ export class Landscape {
         ]);
       }
     }
+    this.rockTint = world.land.hasLimestone ? new Color(1, 1, 1) : rockTint(world.region);
     const special = specialBushOf(world.region);
     const tint = BUSH_TINTS[this.climate];
     const addBush = (kind: string, shape: (isDetailed: boolean) => BufferGeometry) =>
@@ -267,6 +274,12 @@ export class Landscape {
     for (const [kind, flower] of Object.entries(flowersOf(world.region))) {
       this.crowds.set(kind, [new Crowd(this.group, flowerShape(flower), petals, 0, 0, { receives: true })]);
     }
+    // Crops move in the wind too, but are seen from further away than grass.
+    const stalks = lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), { time: this.time, grassM: this.cropM }, small, { normal_fragment_begin: SOFT_LIGHT }), "snowHere *= 0.85;"));
+    for (const kind of cropsOf(world.country, world.region)) {
+      const material = LEAFY_CROPS.includes(kind) ? bushes : stalks;
+      this.crowds.set(`crop ${kind}`, [new Crowd(this.group, cropShape(kind, true), material, 0, 0, { receives: true }), new Crowd(this.group, cropShape(kind, false), material, 0, 0, { receives: true, shrinks: true })]);
+    }
     this.setDetail(detail);
   }
 
@@ -280,10 +293,11 @@ export class Landscape {
     for (const [kind, crowds] of this.crowds) {
       const reaches = this.treeKinds.some((tree) => kind.startsWith(tree)) ? [[0, near], [near, middle], [middle, FAR_M], [0, roundM], [roundM, castsM]]
         : kind.startsWith("bush") ? [[0, NEAR_M * treeDetail], [NEAR_M * treeDetail, 500], [0, Math.min(NEAR_M, castsM)]]
-          : kind.startsWith("rock") ? (crowds.length > 1 ? [[0, 45], [45, 500]] : [[0, 500]]) : kind === "animal" ? [[0, 450]] : kind === "iceberg" ? [[0, FAR_M]] : kind === "tuft" ? [[0, bladesM, grassPart], [bladesM, grassM, grassPart]] : [[0, grassM, grassPart]];
+          : kind.startsWith("crop") ? [[0, CROPS_NEAR_M * treeDetail], [CROPS_NEAR_M * treeDetail, CROPS_M * (0.4 + 0.6 * treeDetail)]] : kind.startsWith("rock") ? (crowds.length > 1 ? [[0, 45], [45, 500]] : [[0, 500]]) : kind === "animal" ? [[0, 450]] : kind === "iceberg" ? [[0, FAR_M]] : kind === "tuft" ? [[0, bladesM, grassPart], [bladesM, grassM, grassPart]] : [[0, grassM, grassPart]];
       crowds.forEach((crowd, i) => crowd.setReach(...(reaches[i] as [number, number, number?])));
     }
     this.grassM.value = grassM;
+    this.cropM.value = 2 * CROPS_M; // the crowd itself makes them smaller where they end
     this.hasChanged = true;
   }
 
@@ -449,7 +463,8 @@ export class Landscape {
     const isSpecial = (i: number) => i % 3 === 0 && this.crowds.has("bush special");
     add("bush", stretch.bushes.filter((_, i) => !isSpecial(i)), varied);
     add("bush special", stretch.bushes.filter((_, i) => isSpecial(i)), varied);
-    for (let form = 0; form < this.rockForms; form++) add(`rock${form}`, half(stretch.rocks, form, this.rockForms), world.land.volcano ? blackened : varied);
+    for (let form = 0; form < this.rockForms; form++) add(`rock${form}`, half(stretch.rocks, form, this.rockForms), world.land.volcano ? blackened : this.stained);
+    for (const kind of cropsOf(world.country, world.region)) add(`crop ${kind}`, stretch.crops.filter((crop) => crop.kind === kind), slightlyVaried);
     for (const kind of ["daisy", "buttercup", "poppy", "bellflower"] as const) add(kind, stretch.flowers.filter((flower) => flower.kind === kind), () => {});
     add("animal", stretch.animals, varied);
     add("iceberg", stretch.icebergs, iced);
@@ -464,6 +479,12 @@ export class Landscape {
     this.pieces.set(index, { group, spots, lampHeads });
     this.hasChanged = true;
   }
+
+  /** Loose stones have the colour of the rock there. */
+  private stained = (place: Place, color: Color): void => {
+    varied(place, color);
+    color.multiply(this.rockTint);
+  };
 
   /** The colour between the four corners around a place, so that grass has the colour of the land below it. */
   private landColorAt = ({ east, north }: Place, color: Color): void => {
@@ -511,6 +532,11 @@ const BUSH_TINTS: Record<Climate, Color> = {
 function varied({ turn }: Place, color: Color): void {
   const [a, b] = [Math.sin(turn * 57), Math.sin(turn * 131)];
   color.setRGB(1 + 0.14 * a + 0.09 * b, 1 + 0.14 * a, 1 + 0.12 * a - 0.08 * b);
+}
+
+/** Plants of one crop hardly differ. */
+function slightlyVaried({ sizeM }: Place, color: Color): void {
+  color.setScalar(1 + 0.9 * (sizeM - 1));
 }
 
 /** Lumps of old lava. The colour of a rock itself is much lighter, and is multiplied by this. */
@@ -608,7 +634,7 @@ function cutOut({ corners: hole, topM }: Hole, corner: Flat, positions: number[]
  * Also used for land further away, where its small patches cannot be seen: they would flicker. Where `water` is 1 it
  * is water, with small waves, which mirrors the sky.
  */
-export function landMaterial(grain: Texture, time: IUniform<number>, hasLimestone = false, closeUp?: CloseUp): MeshLambertMaterial {
+export function landMaterial(grain: Texture, time: IUniform<number>, hasLimestone = false, closeUp?: CloseUp, soil = "vec3(1.0)"): MeshLambertMaterial {
   return shiny(lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true }), { grain: { value: grain }, time, ...(closeUp && uniformsOf(closeUp, "ground", "limestone", "loose")) }, {
     common: "attribute float water;\nvarying float vWater;\nvarying vec3 vAway;\nvarying vec2 vPlace;",
     begin_vertex: "vPlace = vec2(position.x + modelMatrix[3].x, -position.z - modelMatrix[3].z);\nvWater = water;\nvAway = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition;",
@@ -634,7 +660,7 @@ export function landMaterial(grain: Texture, time: IUniform<number>, hasLimeston
         float bare = 0.35 * spots(vPlace / 9.0 + 11.0) + 0.35 * spots(vec2(side.x / 3.0, highM / 1.1));
         if (fine > 0.0) bare += 0.35 * fine * spots(vec2(side.x / 1.1, highM / 0.5));
         float shown = smoothstep(0.06, 0.3, steep) * (1.0 - smoothstep(500.0, 1500.0, awayM));
-        vec3 earth = vec3(0.24, 0.2, 0.145) * (1.0 + 0.9 * fine * (texture2D(grain, vPlace / 5.0).r - 0.5));
+        vec3 earth = vec3(0.24, 0.2, 0.145) * ${soil} * (1.0 + 0.9 * fine * (texture2D(grain, vPlace / 5.0).r - 0.5));
         diffuseColor.rgb = mix(diffuseColor.rgb, earth, 0.55 * shown * smoothstep(-0.1, 0.7, bare + 0.5 * steep));
         float bent = highM + 2.5 * spots(side / 23.0);
         float layers = 0.6 * spots(vec2(side.x / 31.0, bent / 2.6));

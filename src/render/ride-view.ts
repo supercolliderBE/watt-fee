@@ -28,6 +28,7 @@ import { SpeedBlur } from "./speed-blur.ts";
 import { mirrorSky } from "./shine.ts";
 import { VolcanoSmoke } from "./volcano-smoke.ts";
 import { OUTSIDE } from "./weathered.ts";
+import { soilOf } from "./region-land.ts";
 
 // The world uses east, north and height. In Three.js, x is east, y is up and z is south.
 
@@ -118,7 +119,7 @@ export class RideView {
     this.sky = new Sky(!land.ground, this.detail.clouds, weatherSeed);
     if (land.ground) {
       const fog = (this.fog = new FogExp2(0, CLEAR_AIR));
-      this.farLand = new FarLand(land, landMaterial(grain, { value: 0 }, land.hasLimestone), this.sun, this.around, fog);
+      this.farLand = new FarLand(land, landMaterial(grain, { value: 0 }, land.hasLimestone, undefined, soilOf(land.region)), this.sun, this.around, fog);
       if (land.volcano) {
         this.smoke = new VolcanoSmoke(land.volcano, VIEW_M);
         this.scene.add(this.smoke.near);
