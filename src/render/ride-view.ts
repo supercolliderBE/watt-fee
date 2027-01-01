@@ -18,6 +18,7 @@ import { FAR_M, landMaterial, Landscape } from "./landscape.ts";
 import { Lens } from "./lens.ts";
 import { Party, type PartyPlan } from "./party.ts";
 import { Precipitation } from "./precipitation.ts";
+import type { RiderBody } from "./rider-body.ts";
 import { RiderModel } from "./rider-model.ts";
 import { shineStreetLamps } from "./lamps.ts";
 import { LIT } from "./roadside.ts";
@@ -91,7 +92,7 @@ export class RideView {
   /** From 0 to 1. It follows the speed slowly, so that the view never jumps. */
   private rush = 0;
 
-  constructor(parent: HTMLElement, ride: Ride, world: World, routeName: string, sprintW: number, look: Look, timeOfDay: TimeOfDay, weather: WeatherChoice, weatherSeed: number, graphics: Graphics, closeUp?: CloseUp) {
+  constructor(parent: HTMLElement, ride: Ride, world: World, routeName: string, sprintW: number, look: Look, timeOfDay: TimeOfDay, weather: WeatherChoice, weatherSeed: number, graphics: Graphics, closeUp?: CloseUp, body?: RiderBody) {
     this.detail = DETAIL[graphics];
     this.weatherSeed = weatherSeed;
     this.timeOfDay = timeOfDay;
@@ -127,7 +128,7 @@ export class RideView {
     this.scene.fog = this.fog;
     this.landscape = new Landscape(world, grain, routeName, this.detail, closeUp);
     this.scene.add(this.landscape.group, this.precipitation.group, this.party.group);
-    this.riders = ride.riders.map((rider) => ({ rider, model: new RiderModel(sprintW, look), heading: ride.roadAt(rider).heading }));
+    this.riders = ride.riders.map((rider) => ({ rider, model: new RiderModel(sprintW, look, body), heading: ride.roadAt(rider).heading }));
     this.cameraHeading = this.riders[0]!.heading;
     for (const { model } of this.riders) {
       this.scene.add(model.group);
