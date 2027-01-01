@@ -9,7 +9,7 @@ const fileOf = (name: string) => `${MAKER.code}/releases/latest/download/${name}
 const MAC = `<div id="mac">
   <h3>For Mac</h3>
   <p class="go"><a class="launch" href="${fileOf("watt-fee-mac.zip")}">Download for Mac</a></p>
-  <p class="limits">For Macs with an Apple chip (M1 or newer) and macOS 13 or newer. The download is about 450 MB.</p>
+  <p class="limits">For Macs with an Apple chip (M1 or newer) and macOS 13 or newer. The download is about 540 MB.</p>
   <h4>Your Mac will warn you the first time</h4>
   <p>Apple checks apps only for makers who pay for a yearly membership. This free game has none, so your Mac says that it cannot check the app. Only go on if you trust where it comes from: <a href="${MAKER.code}">all of its code is open</a>. Then do this once:</p>
   <ol>
@@ -23,7 +23,7 @@ const MAC = `<div id="mac">
 const WINDOWS = `<div id="windows">
   <h3>For Windows: a test version</h3>
   <p class="go"><a class="launch" href="${fileOf("watt-fee-windows.zip")}">Download for Windows</a></p>
-  <p class="limits">For Windows 10 or 11. The download is about 490 MB. It was only tried by a computer so far, and nobody has connected a trainer to it yet. If you do, please <a href="${MAKER.code}/issues">tell how it went</a>.</p>
+  <p class="limits">For Windows 10 or 11. The download is about 580 MB. It was only tried by a computer so far, and nobody has connected a trainer to it yet. If you do, please <a href="${MAKER.code}/issues">tell how it went</a>.</p>
   <h4>Windows will warn you the first time</h4>
   <p>Windows does not know the maker of this free game, because that costs money every year. Only go on if you trust where it comes from: <a href="${MAKER.code}">all of its code is open</a>. Then do this once:</p>
   <ol>
