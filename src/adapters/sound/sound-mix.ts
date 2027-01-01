@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { RideSounds } from "../../core/ride/ride-sounds.ts";
 import { birdSong, type Note } from "./bird-song.ts";
+import { CICADAS_S, cicadas, CRICKETS_S, crickets, pealOf, playBell, playCowbell } from "./place-sounds.ts";
 import { SurfaceSound } from "./surface-sound.ts";
 
 const NOISE_S = 5; // long enough that nobody hears it start again
 const TEETH = 24; // clicks of the freewheel in one turn of the wheel
 const [TARMAC, COBBLES, GRAVEL, WIND, FREEWHEEL, BIRD, RAIN] = [0.7, 1, 1, 1, 1.6, 0.25, 0.75]; // how loud each is, compared to the others
+const [CICADAS, CRICKETS, BELL, COWBELL] = [0.16, 0.08, 0.12, 0.07];
 const FOLLOW_S = 0.15; // sounds follow the ride smoothly
 const BIRD_EVERY_S = 3; // on average, where there are most birds
+const CHURCH_HZ = 330; // larger and deeper bells swing more slowly than this one
 const LONGEST_WAIT_S = 0.1; // so that a page that was hidden does not catch up on its birds
 
 /** Makes the sounds of a ride. The road and the rain are recordings, and the rest is worked out from noise and whistles. */
@@ -21,7 +24,13 @@ export class SoundMix {
   private rain: SurfaceSound;
   private wind: { gain: GainNode; filter: BiquadFilterNode };
   private freewheel: { gain: GainNode; source: AudioBufferSourceNode };
+  private cicadas: GainNode;
+  private crickets: GainNode;
   private untilBirdS = 1;
+  private untilBellS = 2;
+  /** How often the bell still strikes before it rests. */
+  private strikes = pealOf(Math.random).strikes;
+  private untilCowbellS = 1;
 
   constructor(context: BaseAudioContext, output: AudioNode, onProblem: (error: unknown) => void) {
     this.context = context;
@@ -34,6 +43,11 @@ export class SoundMix {
     this.gravel = road(new URL("./recordings/gravel.mp3", import.meta.url));
     this.rain = road(new URL("./recordings/rain.mp3", import.meta.url));
 
+    this.cicadas = this.gain(output);
+    this.loop(this.buffer(CICADAS_S, cicadas(context.sampleRate))).connect(this.filter("bandpass", 4800, 1.6)).connect(this.cicadas);
+    this.crickets = this.gain(output);
+    this.loop(this.buffer(CRICKETS_S, crickets(context.sampleRate))).connect(this.crickets);
+
     // One turn of the wheel. Played faster, the clicks come faster, and the filters keep their tone the same.
     const everySamples = Math.floor(context.sampleRate / TEETH);
     const clicks = this.buffer(1, (i) => (i % everySamples < 6 ? 0.7 + 0.3 * Math.sin(i) : 0));
@@ -44,7 +58,7 @@ export class SoundMix {
   }
 
   /** `elapsedS` is the time since the last update. */
-  update({ tarmac, cobbles, gravel, wind, freewheelTurns, birds, rain }: RideSounds, elapsedS: number): void {
+  update({ tarmac, cobbles, gravel, wind, freewheelTurns, birds, rain, bells, bellHz, cicadas, crickets, cowbells }: RideSounds, elapsedS: number): void {
     this.tarmac.update(TARMAC * Math.sqrt(tarmac), tarmac);
     this.cobbles.update(COBBLES * Math.sqrt(cobbles), cobbles);
     this.gravel.update(GRAVEL * Math.sqrt(gravel), gravel);
@@ -56,6 +70,21 @@ export class SoundMix {
     this.follow(this.wind.filter.frequency, 250 + 500 * wind * gust);
     this.follow(this.freewheel.gain.gain, freewheelTurns > 0 ? FREEWHEEL : 0);
     if (freewheelTurns > 0) this.follow(this.freewheel.source.playbackRate, freewheelTurns);
+    this.follow(this.cicadas.gain, CICADAS * cicadas);
+    this.follow(this.crickets.gain, CRICKETS * crickets);
+    // While there is no church, the next peal waits.
+    this.untilBellS = Math.max(0, this.untilBellS - elapsedS);
+    if (this.untilBellS === 0 && bells > 0) {
+      playBell(this.context, this.output, bellHz, BELL * bells ** 1.5);
+      const { strikes, everyS, restS } = pealOf(Math.random);
+      this.untilBellS = --this.strikes > 0 ? everyS * (CHURCH_HZ / bellHz) ** 0.5 : restS;
+      if (this.strikes <= 0) this.strikes = strikes;
+    }
+    this.untilCowbellS = Math.max(0, this.untilCowbellS - elapsedS);
+    if (this.untilCowbellS === 0 && cowbells > 0) {
+      playCowbell(this.context, this.output, COWBELL * cowbells, Math.random);
+      this.untilCowbellS = 0.1 + 0.9 * Math.random() ** 2;
+    }
     this.untilBirdS -= Math.min(LONGEST_WAIT_S, elapsedS) * birds;
     if (this.untilBirdS <= 0) {
       this.untilBirdS = BIRD_EVERY_S * (0.3 + 1.4 * Math.random());

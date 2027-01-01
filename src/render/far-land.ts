@@ -12,6 +12,7 @@ const SMALLEST_M = 1600;
 const CELLS = 48; // each way in a square
 const FINER_WITHIN = 1.2; // times its size: closer squares are divided into four
 const LOOK_AGAIN_M = 40;
+const MAKE_MS = 2; // for each picture
 const MOST_KEPT = 500;
 const LOOKS = [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]] as const;
 
@@ -32,6 +33,8 @@ export class FarLand {
   private squares = new Map<string, Square>();
   private looked: { x: number; z: number } | undefined;
   private isComplete = false;
+  /** The square that is being made. */
+  private making: Generator<void, void> | undefined;
   /** All squares are divided into triangles in the same way. */
   private triangles = trianglesOf(1);
   // The same light as in the landscape, but without shadows.
@@ -66,11 +69,17 @@ export class FarLand {
     this.around.intensity = this.sky.intensity;
     const { x, z } = view.position;
     const hasMoved = !this.looked || Math.hypot(x - this.looked.x, z - this.looked.z) > LOOK_AGAIN_M;
-    if (hasMoved || !this.isComplete) {
-      // At the start everything is made at once, and later one square for each picture.
+    if (this.making || hasMoved || !this.isComplete) {
+      // At the start everything is made at once, and later a few rows of a square for each picture.
       const isStart = this.squares.size === 0;
-      do this.isComplete = this.choose(x, -z); while (isStart && !this.isComplete);
-      this.looked = { x, z };
+      const until = performance.now() + MAKE_MS;
+      do {
+        if (!this.making) {
+          this.isComplete = this.choose(x, -z);
+          this.looked = { x, z };
+        }
+        if (this.making?.next().done) this.making = undefined;
+      } while (isStart ? !this.isComplete : this.making && performance.now() < until);
     }
     const { camera } = this;
     camera.position.copy(view.position);
@@ -85,7 +94,7 @@ export class FarLand {
     renderer.render(this.scene, camera);
   }
 
-  /** Decides which squares to draw, and makes the most important one that is missing. Returns true if none is. */
+  /** Decides which squares to draw, and starts to make the most important one that is missing. Returns true if none is. */
   private choose(east: number, north: number): boolean {
     for (const square of this.squares.values()) square.mesh.visible = square.isUsed = false;
     const missing: [size: number, column: number, row: number][] = [];
@@ -115,7 +124,7 @@ export class FarLand {
         if (awayFrom(LARGEST_M, column, row) < SEEN_M && use(LARGEST_M, column, row)) show(LARGEST_M, column, row);
       }
     }
-    if (missing.length > 0) this.make(...missing.reduce((a, b) => (awayFrom(...b) < awayFrom(...a) ? b : a)));
+    if (missing.length > 0) this.making = this.make(...missing.reduce((a, b) => (awayFrom(...b) < awayFrom(...a) ? b : a)));
     if (this.squares.size > MOST_KEPT) {
       for (const [key, { mesh, isUsed }] of this.squares) {
         if (isUsed) continue;
@@ -128,18 +137,20 @@ export class FarLand {
     return missing.length === 0;
   }
 
-  private make(size: number, column: number, row: number): void {
+  private *make(size: number, column: number, row: number): Generator<void, void> {
     const { land } = this;
     const cellM = size / CELLS;
     const [east, north] = [column * size, row * size];
     const heights = new Float32Array(ACROSS ** 2);
     for (let r = 0; r < ACROSS; r++) {
+      yield;
       for (let c = 0; c < ACROSS; c++) heights[r * ACROSS + c] = land.farHeightAt(east + (c - 1) * cellM, north + (r - 1) * cellM);
     }
     const [positions, normals, colors, water]: [number[], number[], number[], number[]] = [[], [], [], []];
     const color = new Color();
     const inside = (i: number) => Math.min(CELLS + 1, Math.max(1, i));
     for (let r = 0; r < ACROSS; r++) {
+      yield;
       for (let c = 0; c < ACROSS; c++) {
         // The outer places hang down from the edge, and close the gap to a neighbour with less detail.
         const [cc, rr] = [inside(c), inside(r)];

@@ -376,7 +376,7 @@ const frame = (now: number) => {
   if (isFirst) loading.close();
   isFirst = false;
   const moves = !ride.isPaused && !ride.isFinished;
-  player.update(rideSounds({ speedMps: moves ? rider.speedMps : 0, powerW: rider.powerW, cadenceRpm: rider.cadenceRpm, birds: world.birdsAt(rider.position.distanceM) * birdsAwake(view.sunNow) * (1 - view.falling), rain: view.rain, surface }), elapsedS);
+  player.update(rideSounds({ speedMps: moves ? rider.speedMps : 0, powerW: rider.powerW, cadenceRpm: rider.cadenceRpm, place: world.soundsAt(rider.position.distanceM), awake: birdsAwake(view.sunNow), falling: view.falling, rain: view.rain, surface }), elapsedS);
   updateScreen({ powerW: effort.shownW, heartRateBpm, isEstimated: effort.estimatedAt !== undefined });
   training.show(effort.shownW, ride.isPaused);
   showDevices(describeLoad(current, targetW), heartRateBpm, effort.estimatedAt);

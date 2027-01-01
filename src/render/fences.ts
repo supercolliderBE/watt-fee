@@ -3,7 +3,7 @@ import { BoxGeometry, Color, InstancedMesh, Mesh, Object3D, Vector3, type MeshLa
 import type { Region } from "../world/region.ts";
 import type { Post } from "../world/roadside.ts";
 import { PLASTER, STONES } from "./made-of.ts";
-import { Faces } from "./roadside.ts";
+import { Faces } from "./faces.ts";
 import { randomNumbers } from "./shading.ts";
 
 /**

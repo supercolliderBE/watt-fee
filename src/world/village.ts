@@ -21,6 +21,7 @@ export class Village {
   private byStretch = new Map<number, PlacedBuilding[]>();
   private all: PlacedBuilding[] = [];
   private finder: RoadFinder;
+  private churches: PlacedBuilding[];
 
   constructor(buildings: readonly Building[], road: Road, stretchSamples: number, arches: readonly Flat[] = [], ways?: Ways) {
     const roadFinder = new RoadFinder(road.drawn, 100);
@@ -68,6 +69,7 @@ export class Village {
       this.all.push(building);
     }
     this.finder = new RoadFinder(this.all, 50);
+    this.churches = this.all.filter(({ isChurch }) => isChurch);
   }
 
   buildings(stretch: number): readonly PlacedBuilding[] {
@@ -82,6 +84,11 @@ export class Village {
       if (Math.hypot(building.east - east, building.north - north) < reachM) found++;
       return found < count;
     });
+  }
+
+  /** How far the nearest church is. */
+  churchAwayM({ east, north }: Flat): number {
+    return Math.min(...this.churches.map((church) => Math.hypot(church.east - east, church.north - north)));
   }
 
   /** Whether there is room for something this wide. */

@@ -10,6 +10,8 @@ import type { Place } from "./generate.ts";
 import type { Land } from "./land.ts";
 import { nameOfTop, placeSigns } from "./place-names.ts";
 import { noise, randomNumbers } from "./random.ts";
+import type { Region } from "./region.ts";
+import { SIGHT_SIZES, sightsOf, type SightKind } from "./sights.ts";
 import type { Spans } from "./spans.ts";
 import type { PlacedBuilding, Village } from "./village.ts";
 import type { Ways } from "./ways.ts";
@@ -26,6 +28,8 @@ export interface Roadside {
   buildings: (PlacedBuilding & { height: number; lowestM: number })[];
   /** Silly giants. Their turn is the way the rider goes, a little away from the road, so that they look at the rider. */
   treats: Treat[];
+  /** Ordinary things of the country. Turned like houses. */
+  sights: Sight[];
   /** Street lamps, only between houses. Their turn is the way their arm points: over the road. */
   lamps: Place[];
   /** Posts that show where the road goes. Which ones, or none at all, is for who draws them. */
@@ -40,6 +44,7 @@ export type TreatKind =
   | "fries" | "waffle" | "chocolate" | "sushi" | "onigiri" | "paella" | "sangria" | "teapot" | "egg" | "salmon" | "cake" | "honey"
   | "sausage" | "burger" | "donut" | "pineapple" | "bean" | "avocado" | "pie" | "lamington" | "boerewors" | "potjie" | "penguin" | "polarbear";
 export type Treat = Place & { kind: TreatKind };
+export type Sight = Place & { kind: SightKind };
 
 /** What a country is known for, with a wink. */
 const TREATS: Record<string, TreatKind[]> = {
@@ -98,6 +103,9 @@ const TREAT_EVERY = 3; // stretches
 const TREAT_TRIES = 40;
 const TREAT_AWAY_M = 11.5;
 const TREAT_FROM_HOUSE_M = 16;
+const SIGHT_EVERY = 6; // stretches
+const SIGHT_TRIES = 24;
+const SIGHT_VILLAGE = { count: 4, nearM: 70 };
 const ISLAND_TREAT_M = 5;
 const ISLAND_SIGN_M = 7.2; // from the middle
 const ISLAND_SIGN_TURN = 0.45; // to the side where riders go, so that it does not hide what stands behind it
@@ -127,11 +135,14 @@ export class RoadsideBuilder {
   private village: Village | undefined;
   private ways: Ways | undefined;
   private treatKinds: readonly TreatKind[];
+  private sightKinds: ReturnType<typeof sightsOf>;
   private spanned: (readonly [fromM: number, toM: number])[];
   private builtTreats = new Map<number, Treat[]>();
+  private builtSights = new Map<number, Sight[]>();
   private builtHouses = new Map<number, House[]>();
 
-  constructor(road: Road, seed: number, land: Land, finder: RoadFinder, rangeOf: (index: number) => { from: number; to: number }, country?: string, village?: Village, ways?: Ways, spans?: Spans) {
+  constructor(road: Road, seed: number, land: Land, finder: RoadFinder, rangeOf: (index: number) => { from: number; to: number }, region: Region, country?: string, village?: Village, ways?: Ways, spans?: Spans) {
+    this.sightKinds = sightsOf(country, region);
     this.village = village;
     this.ways = ways;
     this.treatKinds = treatsOf(country);
@@ -179,6 +190,7 @@ export class RoadsideBuilder {
         return { ...building, height: Math.min(Math.max(...heights), lowestM + HIGHEST_FOOT_M), lowestM };
       }),
       treats: isOldRoad ? [] : this.treats(index),
+      sights: isOldRoad ? [] : this.sights(index),
       lamps: isOldRoad ? [] : this.lamps(index),
       posts: isOldRoad ? [] : this.posts(index),
     };
@@ -268,13 +280,50 @@ export class RoadsideBuilder {
     return treats;
   }
 
+  /** One in every few stretches, between houses or in the open, where there is a level place for it. */
+  sights(index: number): Sight[] {
+    const known = this.builtSights.get(index);
+    if (known) return known;
+    const sights: Sight[] = [];
+    this.builtSights.set(index, sights);
+    const { road, village } = this;
+    if (index % SIGHT_EVERY !== 2 || this.rangeOf(index).from >= road.drawn.length - 1) return sights;
+    const random = randomNumbers(this.seed * 5261 + index * 12917);
+    const [fromM, toM] = this.metres(index);
+    const around = [index - 1, index, index + 1].filter((i) => i >= 0 && this.rangeOf(i).from < road.drawn.length - 1);
+    const things = [
+      ...around.flatMap((i) => this.houses(i)).map((house) => ({ ...house, clearM: 11 })), ...around.flatMap((i) => this.treats(i)).map((treat) => ({ ...treat, clearM: 4 })),
+      ...this.signs.filter(({ distanceM }) => distanceM > fromM - 50 && distanceM < toM + 50).map(({ distanceM, side }) => ({ ...this.flatBeside(distanceM, side * SIGN_AWAY_M), clearM: 3 })),
+    ];
+    for (let i = 0; i < SIGHT_TRIES; i++) {
+      const at = fromM + (toM - fromM) * random();
+      const side = random() < 0.5 ? -1 : 1;
+      const kinds = village?.hasMany(SIGHT_VILLAGE.count, road.at(at), SIGHT_VILLAGE.nearM) ? this.sightKinds.village : this.sightKinds.open;
+      const turn = (index - 2) / SIGHT_EVERY;
+      const kind = kinds[(turn + i) % kinds.length];
+      // The only kind there is comes less often.
+      if (!kind || (kinds.length === 1 && turn % 2 === 1) || this.spanned.some(([from, to]) => at > from && at < to)) continue;
+      const { clearM, awayM } = SIGHT_SIZES[kind];
+      const place = this.beside(at, side * (awayM + 0.1 * awayM * random()));
+      const cover = this.land.coverAt(place.east, place.north);
+      if (cover === "water" || cover === "snow" || this.isHot(place) || !this.finder.isClear(place.east, place.north, awayM - 0.5)) continue;
+      const heights = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => this.land.heightAt(place.east + 0.7 * clearM * a!, place.north + 0.7 * clearM * b!));
+      if (Math.max(...heights) - Math.min(...heights) > Math.max(0.5, 0.3 * clearM) || Math.abs(place.height - road.at(at).height) > 0.13 * awayM) continue;
+      if (!(village?.isFree(place.east, place.north, clearM) ?? true) || !(this.ways?.isFree(place.east, place.north, clearM) ?? true)) continue;
+      if (things.some((thing) => Math.hypot(thing.east - place.east, thing.north - place.north) < thing.clearM + clearM)) continue;
+      sights.push({ ...place, height: Math.min(...heights), kind, turn: place.turn + (side === 1 ? Math.PI : 0) });
+      break;
+    }
+    return sights;
+  }
+
   /** In villages, on the right and on the left in turn. Where there is no room, the other side or nothing. */
   private lamps(index: number): Place[] {
     const { village, road } = this;
     if (!village) return [];
     const [fromM, toM] = this.metres(index);
     // Without their heights: these are on the whole road, and the land there would have to be made.
-    const things = [...this.signs.map(({ distanceM, side }) => this.flatBeside(distanceM, side * SIGN_AWAY_M)), ...archesOf(road).flatMap(({ distanceM }) => [-1, 1].map((side) => this.flatBeside(distanceM, side * LAMP_AWAY_M)))];
+    const things = [...this.sights(index), ...this.signs.map(({ distanceM, side }) => this.flatBeside(distanceM, side * SIGN_AWAY_M)), ...archesOf(road).flatMap(({ distanceM }) => [-1, 1].map((side) => this.flatBeside(distanceM, side * LAMP_AWAY_M)))];
     const lamps: Place[] = [];
     for (let slot = Math.ceil(fromM / LAMP_EVERY_M); slot * LAMP_EVERY_M < toM; slot++) {
       const at = slot * LAMP_EVERY_M;
@@ -319,6 +368,7 @@ export class RoadsideBuilder {
   private fences(index: number): Post[][] {
     const [fromM, toM] = this.metres(index);
     const houses = [index - 1, index, index + 1].flatMap((i) => this.houses(i));
+    const sights = [index - 1, index, index + 1].flatMap((i) => this.sights(i));
     const fences: Post[][] = [];
     for (const side of [-1, 1]) {
       let posts: Post[] = [];
@@ -334,7 +384,8 @@ export class RoadsideBuilder {
         const isFree = Math.abs(place.height - this.road.at(at).height) < 1.5 && noise(this.seed + 12 + side, at / 95, 0.5) > -0.05 && this.finder.isClear(place.east, place.north, FENCE_AWAY_M - 0.6)
           && (this.village?.isFree(place.east, place.north, 0.5) ?? true)
           && (this.ways?.isFree(place.east, place.north, 0.6) ?? true)
-          && houses.every((h) => Math.hypot(h.east - place.east, h.north - place.north) > GARDEN_M);
+          && houses.every((h) => Math.hypot(h.east - place.east, h.north - place.north) > GARDEN_M)
+          && sights.every((sight) => Math.hypot(sight.east - place.east, sight.north - place.north) > SIGHT_SIZES[sight.kind].clearM + 0.7);
         if (isFree) posts.push({ east: place.east, north: place.north, height: place.height });
         else finish();
         if (at >= toM) break; // this one is the first of the next stretch

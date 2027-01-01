@@ -4,7 +4,7 @@ import { areaOf } from "../core/route/building.ts";
 import type { Roadside } from "../world/roadside.ts";
 import type { HouseStyle } from "./house-style.ts";
 import { BRIGHT_FRAMES, COLUMN_M, FLOOR_M, GRAVEL, NO_SHUTTERS, NO_WINDOWS, PLANKS, STONES, TILES, WALLS } from "./made-of.ts";
-import { Faces } from "./roadside.ts";
+import { Faces } from "./faces.ts";
 
 type Building = Roadside["buildings"][number];
 type Flat = { east: number; north: number };

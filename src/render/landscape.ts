@@ -6,6 +6,7 @@ import {
 import { GRASS_FIELDS, ROAD_WIDTH_M, type Place, type World } from "../world/generate.ts";
 import { CELL_M, TILE_CELLS, TILE_M, TILE_ROW, type Land, type LandTile } from "../world/land.ts";
 import { animalOf, treatsOf } from "../world/roadside.ts";
+import { sightsOf } from "../world/sights.ts";
 import { treesOf, type Climate, type TreeKind } from "../world/climate.ts";
 import { surfaceAt } from "../core/route/surface.ts";
 import { positivePart, without, type Flat } from "../world/shapes.ts";
@@ -341,9 +342,10 @@ export class Landscape {
   showSamples(): () => void {
     const samples = new Group();
     const place: Place = { east: 0, north: 0, height: 0, sizeM: 1, turn: 0 };
+    const sightKinds = Object.values(sightsOf(this.world.country, this.world.region)).flat();
     this.roadside.addTo(samples, {
       arches: [{ ...place, text: "START" }], signs: [{ ...place, sign: { kind: "distance", km: 1 } }, { ...place, sign: { kind: "bend", isLeft: true } }],
-      fences: [[place, { ...place, east: 3 }]], houses: [{ ...place, kind: "house", lowestM: 0 }], buildings: [], lamps: [], posts: [],
+      fences: [[place, { ...place, east: 3 }]], houses: [{ ...place, kind: "house", lowestM: 0 }], buildings: [], sights: sightKinds.flatMap((kind) => [0, 0.25, 0.5, 0.75].map((east) => ({ ...place, east, kind }))), lamps: [], posts: [],
       treats: treatsOf(this.world.country).map((kind) => ({ ...place, kind })),
     }, 0);
     this.streetLamps.addTo(samples, [place]);

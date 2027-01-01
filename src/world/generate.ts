@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { limestoneAt } from "./burren.ts";
+import { SILENCE, type PlaceSounds } from "../core/ride/ride-sounds.ts";
 import type { Cover } from "../core/route/location.ts";
 import { RoadFinder } from "../core/route/road-finder.ts";
 import type { Road } from "../core/route/route.ts";
@@ -10,6 +11,7 @@ import { atOnce, Land } from "./land.ts";
 import { plantsIn, type CropKind } from "./fields.ts";
 import { noise, randomNumbers } from "./random.ts";
 import { regionAt, type Region } from "./region.ts";
+import { bellOf, hasCicadas, hasCowbells, hasCrickets, SIGHT_SIZES } from "./sights.ts";
 import { Spans } from "./spans.ts";
 import { Village } from "./village.ts";
 import { Volcano } from "./volcano.ts";
@@ -86,7 +88,9 @@ const TREES_AWAY_M = 600;
 const [CROPS_CELL_M, CROPS_REACH_M] = [10, 70]; // from the middle of the road
 const PART = 40; // how many things are placed in one go
 const USUAL_BIRDS = 0.6;
-const BIRDS_M = 80; // how far away the land is looked at for them
+const HEARD_M = 80; // how far away the land is looked at for what there is to hear
+const BELLS_M = 450;
+const INSECTS_TO_M = 1000; // above the sea; higher up it is too cold for them
 
 /**
  * The world around a road, made piece by piece where the rider is. The same road and seed always give the
@@ -126,7 +130,7 @@ export class World {
       road.drawn[Math.min(road.drawn.length - 1, Math.floor((i + 0.5) * STRETCH_SAMPLES))]!);
     this.village = ground?.buildings && new Village(ground.buildings, road, STRETCH_SAMPLES, [...archesOf(road).map(({ distanceM }) => road.at(distanceM)), ...(road.turns ?? [])], this.ways);
     if (ground && crater) this.land.volcano = new Volcano(ground.placeOf(...crater), road, this.land, (east, north) => (this.village?.isFree(east, north, HOT_CLEAR_M) ?? true) && (this.ways?.isFree(east, north, HOT_CLEAR_M) ?? true));
-    this.roadsides = new RoadsideBuilder(road, seed, this.land, this.finder, (index) => this.range(index), country, this.village, this.ways, this.spans);
+    this.roadsides = new RoadsideBuilder(road, seed, this.land, this.finder, (index) => this.range(index), this.region, country, this.village, this.ways, this.spans);
   }
 
   isInTunnel(distanceM: number): boolean {
@@ -134,16 +138,28 @@ export class World {
     return this.spans?.at(Math.round((distanceM - first!.distanceM) / (second!.distanceM - first!.distanceM)))?.kind === "tunnel";
   }
 
-  /** How many birds sing beside the road, from 0 to 1: most near woods, few in a town or high up, and none in a tunnel. */
-  birdsAt(distanceM: number): number {
+  /** What can be heard beside the road, as amounts from 0 to 1. Nothing in a tunnel. */
+  soundsAt(distanceM: number): PlaceSounds {
+    if (this.isInTunnel(distanceM)) return SILENCE;
     const { east, north, height } = this.road.at(distanceM);
-    if (this.isInTunnel(distanceM)) return 0;
     const { ground } = this.land;
-    if (!ground) return USUAL_BIRDS;
-    const around = Array.from({ length: 8 }, (_, i) => ground.coverAt(east + BIRDS_M * Math.cos((i * Math.PI) / 4), north + BIRDS_M * Math.sin((i * Math.PI) / 4)));
-    const part = (cover: Cover) => around.filter((there) => there === cover).length / around.length;
+    if (!ground) return { ...SILENCE, birds: USUAL_BIRDS };
+    const { region, country } = this;
+    const around = Array.from({ length: 8 }, (_, i) => ground.coverAt(east + HEARD_M * Math.cos((i * Math.PI) / 4), north + HEARD_M * Math.sin((i * Math.PI) / 4)));
+    const part = (...covers: Cover[]) => around.filter((there) => there && covers.includes(there)).length / around.length;
     const cold = Math.min(1, Math.max(0, (height - ground.treeLineM) / (ground.snowLineM - ground.treeLineM)));
-    return Math.max(0.1, USUAL_BIRDS + 0.4 * part("trees") - 0.5 * part("buildings") - 0.3 * part("water")) * (1 - 0.95 * cold);
+    const warm = Math.min(1, Math.max(0, (INSECTS_TO_M - height) / 200));
+    const bellHz = bellOf(country);
+    return {
+      // Most near woods, few in a town or high up.
+      birds: Math.max(0.1, USUAL_BIRDS + 0.4 * part("trees") - 0.5 * part("buildings") - 0.3 * part("water")) * (1 - 0.95 * cold),
+      bellHz,
+      bells: bellHz ? Math.max(0, 1 - (this.village?.churchAwayM({ east, north }) ?? Infinity) / BELLS_M) : 0,
+      cicadas: hasCicadas(region) ? warm * part("trees", "shrubs") : 0,
+      crickets: hasCrickets(region) ? warm * part("grass", "shrubs", "crops", "trees") : 0,
+      // Herds are here and there.
+      cowbells: hasCowbells(region) ? part("grass") * Math.min(1, Math.max(0, 0.5 + 2 * noise(this.seed + 21, distanceM / 500, 0.5))) : 0,
+    };
   }
 
   stretch(index: number): Stretch {
@@ -328,6 +344,7 @@ export class World {
       return [
         ...this.roadsides.houses(i).map(({ east, north }) => ({ east, north, clearM: HOUSE_CLEAR_M })),
         ...this.roadsides.treats(i).map(({ east, north }) => ({ east, north, clearM: TREAT_CLEAR_M })),
+        ...this.roadsides.sights(i).map(({ east, north, kind }) => ({ east, north, clearM: SIGHT_SIZES[kind].clearM + 1.5 })),
       ];
     });
   }

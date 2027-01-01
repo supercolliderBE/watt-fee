@@ -44,7 +44,7 @@ test("knows where the road is on a bridge or in a tunnel", () => {
 });
 
 test("no bird sings in a tunnel", () => {
-  expect([500, 1050, 1500].map((distanceM) => world.birdsAt(distanceM) > 0)).toEqual([true, false, true]);
+  expect([500, 1050, 1500].map((distanceM) => world.soundsAt(distanceM).birds > 0)).toEqual([true, false, true]);
 });
 
 test("land goes down below a bridge and over a tunnel, but never over the open road", () => {
