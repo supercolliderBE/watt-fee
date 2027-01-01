@@ -25,7 +25,7 @@ await build({
 });
 cpSync(join(root, "desktop/preload.cjs"), join(parts, "desktop/preload.cjs"));
 cpSync(join(root, "LICENSE"), join(parts, "LICENSE"));
-writeFileSync(join(parts, "package.json"), JSON.stringify({ name: "watt-fee", productName: DISPLAY_NAME.replace("?", ""), version: "0.1.10", type: "module", main: "desktop/main.js" }));
+writeFileSync(join(parts, "package.json"), JSON.stringify({ name: "watt-fee", productName: DISPLAY_NAME.replace("?", ""), version: "0.1.11", type: "module", main: "desktop/main.js" }));
 
 const [folder] = await packager({
   dir: parts, out: join(root, "app"), platform: platform as "darwin" | "win32", arch: arch as "arm64" | "x64", overwrite: true, asar: true, quiet: true,
