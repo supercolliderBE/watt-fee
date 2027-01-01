@@ -107,7 +107,9 @@ def skeleton(at, faces, zones):
 
 
 # How thick each part of the female body becomes, compared with the scan: a light, trained cyclist with a BMI of about 19, as professionals have.
-LEAN = {"pelvis": 0.87, "lumbar": 0.94, "chest": 0.965, "neck": 0.95, "head": 0.98, "thigh": 0.925, "shin": 1.0, "upper": 0.93, "lower": 0.97, "hand": 0.95, "foot": 0.97, "f": 0.95}
+LEAN = {"pelvis": 0.87, "lumbar": 0.97, "chest": 1.0, "neck": 0.95, "head": 0.98, "thigh": 0.945, "shin": 1.0, "upper": 0.93, "lower": 0.97, "hand": 0.95, "foot": 0.97, "f": 0.95}
+
+NARROW = 0.19  # how much closer to the middle her shoulders are, as part of their distance
 
 
 def leaner(body, rings, names, weights):
@@ -128,7 +130,16 @@ def leaner(body, rings, names, weights):
         line = on_line.copy()
         if part == "thigh":  # narrower hips too
             line[:, 0] *= 0.87 + 0.13 * slope(0, np.linalg.norm(end - start), (body - start) @ along)
-        made += weights[:, g:g + 1] * (line + (body - on_line) * LEAN["f" if is_finger else part])
+        if part == "chest":  # narrower from the ribs up to the shoulders
+            keep = 1 - NARROW * smooth(J["ribs"][2], J["shoulder"][2] - 0.03, body[:, 2])
+            made += weights[:, g:g + 1] * (line + (body - on_line) * LEAN[part] * np.stack([keep, np.ones_like(keep), np.ones_like(keep)], axis=1))
+            continue
+        if part in ("upper", "lower", "hand"):
+            line[:, 0] -= side * NARROW * J["shoulder"][0]
+        thick = LEAN["f" if is_finger else part]
+        if part == "upper":  # slim up to the top of the arm
+            thick = (thick - 0.09 * (1 - slope(0, 0.6 * np.linalg.norm(end - start), (body - start) @ along)))[:, None]
+        made += weights[:, g:g + 1] * (line + (body - on_line) * thick)
     return made
 
 
@@ -151,6 +162,8 @@ def dressed(look, body, faces, zones, rings, weights=None):
     tall = body[:, 2].max()
     print(look, "height", round(float(tall), 2), "weight for that height (BMI)", round(abs(solid.calc_volume()) * 1040 / tall ** 2, 1))
     solid.free()
+    wide = lambda low, high: np.abs(body[(body[:, 2] > low * size) & (body[:, 2] < high * size), 0])
+    print(look, "shoulders, as part of the hips", round(float(wide(1.3, 1.42).max() / wide(0.8, 0.9)[wide(0.8, 0.9) < 0.24 * size].max()), 2))
     print(look, "size", round(size, 3), {k: round(float(v), 3) for k, v in long.items()}, "height", round(float(body[:, 2].max()), 3))
 
     # The bones, each from its name's joint to the next, and how each moves when the rider sits down.
@@ -180,7 +193,7 @@ def dressed(look, body, faces, zones, rings, weights=None):
         # The shoulders come forward with the arms.
         shoulder = put(moves["chest"], part("shoulder")) + blender([0.03, -0.012, side * 0.012])
         wrist = blender(HOLD * [1, 1, -side])
-        elbow = joint(shoulder, wrist, long["upper"], long["lower"], blender([-0.4, -0.6, -side * 0.55]))
+        elbow = joint(shoulder, wrist, long["upper"], long["lower"], blender([-0.4, -0.6, -side * (0.12 if look == "female" else 0.55)]))
         bend, bend2 = [unit(w - a) - unit(e - a) for a, e, w in ((part("shoulder"), part("elbow"), part("wrist")), (shoulder, elbow, wrist))]
         for name, a, b, a2, b2, before in ((f"upper{s}", "shoulder", "elbow", shoulder, elbow, "chest"), (f"lower{s}", "elbow", "wrist", elbow, wrist, f"upper{s}")):
             bones[name] = (part(a), part(b), before)

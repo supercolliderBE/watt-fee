@@ -197,7 +197,7 @@ const HOLDS = {
 /** From the pedal, when the foot is level. */
 const ANKLE = at(-0.115, 0.1);
 /** How long the parts of a body are, and where the joints of its right side are: seen from the hips, and the wrist seen from the hand. */
-interface Sizes { hip: Vector3; shoulder: Vector3; wrist: Vector3; /** Where the hand is when it holds the drops. */ drops: Vector3; thigh: number; shin: number; upper: number; lower: number }
+interface Sizes { hip: Vector3; shoulder: Vector3; wrist: Vector3; /** Where the hand is when it holds the drops. */ drops: Vector3; thigh: number; shin: number; upper: number; lower: number; /** How far the elbows point to the sides: the same as in tools/rider.py. */ elbowsOut: number }
 
 /** What the rider does now. */
 export interface RiderMoves {
@@ -248,7 +248,7 @@ export class RiderModel {
     const kit = KITS[look];
     this.posture = new PostureChoice(sprintW);
     this.sizes = {
-      hip: at(0, 0.005, 0.085 * build.hips), shoulder: at(0.15, 1.325, 0.15 * build.shoulders).sub(HIPS), thigh: THIGH_M, shin: SHIN_M, upper: UPPER_ARM_M, lower: FOREARM_M, drops: HOLDS.drops.hand,
+      hip: at(0, 0.005, 0.085 * build.hips), shoulder: at(0.15, 1.325, 0.15 * build.shoulders).sub(HIPS), thigh: THIGH_M, shin: SHIN_M, upper: UPPER_ARM_M, lower: FOREARM_M, drops: HOLDS.drops.hand, elbowsOut: 0.55,
       wrist: HOLDS.hoods.wrist.clone().sub(HOLDS.hoods.hand).applyAxisAngle(at(0, 0, 1), -HOLDS.hoods.turn),
     };
     this.wheels = [REAR_AXLE, FRONT_AXLE].map((axle) => {
@@ -314,7 +314,7 @@ export class RiderModel {
     const { joints } = body;
     this.sizes = {
       hip: joints.hip1.clone().sub(HIPS), shoulder: joints.shoulder1.clone().sub(HIPS), thigh: joints.hip1.distanceTo(joints.knee1), shin: joints.knee1.distanceTo(joints.ankle1),
-      upper: joints.shoulder1.distanceTo(joints.elbow1), lower: joints.elbow1.distanceTo(joints.wrist1), drops: at(0.518, 0.868, 0.197),
+      upper: joints.shoulder1.distanceTo(joints.elbow1), lower: joints.elbow1.distanceTo(joints.wrist1), drops: at(0.518, 0.868, 0.197), elbowsOut: look === "female" ? 0.12 : 0.55,
       wrist: joints.wrist1.clone().sub(HOLDS.hoods.hand).applyAxisAngle(at(0, 0, 1), -HOLDS.hoods.turn),
     };
     // Every part where it was when the body was made.
@@ -476,7 +476,7 @@ export class RiderModel {
       hand.rotation.set(sway, this.steer, HOLDS.hoods.turn + (HOLDS.drops.turn - HOLDS.hoods.turn) * drops);
       const wrist = at(sizes.wrist.x, sizes.wrist.y, side * sizes.wrist.z).applyEuler(hand.rotation).add(hand.position);
       // The arm that pulls bends more in a sprint.
-      const elbow = joint(shoulder, wrist, sizes.upper, sizes.lower, at(-0.4, -0.6, side * (0.55 + 0.25 * drops + 0.25 * standing * push * side)));
+      const elbow = joint(shoulder, wrist, sizes.upper, sizes.lower, at(-0.4, -0.6, side * (sizes.elbowsOut + 0.25 * drops + 0.25 * standing * push * side)));
       point(upper, shoulder, elbow);
       point(lower, elbow, wrist);
     }
