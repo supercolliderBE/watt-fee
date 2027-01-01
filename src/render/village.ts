@@ -171,7 +171,7 @@ function house(faces: Faces, box: Box, { heightM, isChurch }: Building, footM: n
   for (const place of chimneys) {
     const side = style.chimneys === "ends" ? 0 : deep * (some % 3 === 0 ? -0.3 : 0.25);
     const high = topM + 0.85 - onRoof(side) + 0.5;
-    boxIn(faces, at, [long * place, onRoof(side) - 0.5, side], 0.85, high, 0.6, made === WALLS.brick || made === WALLS.stone ? wall : POT, STONES);
+    boxIn(faces, at, [long * place, onRoof(side) - 0.5, side], 0.85, high, 0.6, made === WALLS.brick || made === WALLS.stone ? wall : POT, made === WALLS.stone ? STONES : WALLS.brick + NO_WINDOWS);
     boxIn(faces, at, [long * place, onRoof(side) - 0.5 + high, side], 1, 0.1, 0.75, STONE);
     for (const beside of [-0.2, 0.2]) boxIn(faces, at, [long * place + beside, onRoof(side) - 0.4 + high, side], 0.2, 0.28, 0.2, POT);
   }

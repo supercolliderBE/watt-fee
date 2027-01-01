@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { existsSync } from "node:fs";
 import { expect, test } from "vitest";
 import { countryAt } from "../src/adapters/places/country.ts";
 import { styleOf } from "../src/render/house-style.ts";
@@ -24,6 +25,13 @@ test("houses are built as in the region of the road", () => {
 });
 
 const REGIONS: Region[] = [...new Set(Object.values(PLACES)), "italy", "elsewhere"];
+test.each(REGIONS)("the photographs of houses in %s are there", (region) => {
+  for (const name of Object.values(styleOf(region).photos)) {
+    const file = name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+    expect(existsSync(`src/render/houses/${file}.webp`), file).toBe(true);
+  }
+});
+
 const building = (east: number, long: number, deep: number, heightM: number, isChurch = false): PlacedBuilding & { height: number; lowestM: number } => ({
   corners: [{ east, north: 10 }, { east: east + long, north: 10 }, { east: east + long, north: 10 + deep }, { east, north: 10 + deep }],
   east: east + long / 2, north: 10 + deep / 2, radiusM: long, road: { east, north: 0 }, heightM, isChurch, height: 0, lowestM: -1,

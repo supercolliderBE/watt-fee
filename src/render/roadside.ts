@@ -7,6 +7,7 @@ import type { Region } from "../world/region.ts";
 import { HOUSE_SIZES, type Post, type Roadside } from "../world/roadside.ts";
 import { StoneWalls, type CloseUp } from "./close-up.ts";
 import { fenceModel, fenceStyleOf } from "./fences.ts";
+import type { HousePhotos } from "./house-photos.ts";
 import { lampLit } from "./lamps.ts";
 import { BRIGHT_FRAMES, COLUMN_M, FLOOR_M, NO_SHUTTERS, PLAIN, PLANKS, PLASTER, STONES, TILES } from "./made-of.ts";
 import { picture, write } from "./picture.ts";
@@ -22,7 +23,7 @@ import { villageShape } from "./village.ts";
 
 /** Draws everything people have built beside the road. */
 export class RoadsideModels {
-  private walls = builtMaterial();
+  private walls: MeshLambertMaterial;
   private wood = lampLit(weathered(new MeshLambertMaterial()));
   private roadWidthM: number;
   private routeName: string;
@@ -33,7 +34,7 @@ export class RoadsideModels {
   private fence: ReturnType<typeof fenceStyleOf>;
 
   constructor(roadWidthM: number, routeName: string, region: Region, country: string | undefined, closeUp?: CloseUp) {
-
+    this.walls = builtMaterial(FrontSide, closeUp?.houses);
     this.style = styleOf(region);
     this.signs = signStyleOf(country);
     this.fence = fenceStyleOf(region);
@@ -102,7 +103,16 @@ function checks(pen: CanvasRenderingContext2D, left: number, top: number, size: 
 }
 
 const COLUMN_M_GLSL = COLUMN_M.toFixed(1);
-const WALL = /* glsl */ `
+/** With photographs, they replace what is drawn. Beams keep their drawing, with a photograph of the plaster between them. */
+const PHOTO_WALL = /* glsl */ `
+  if (kind < 3.5) {
+    vec4 seen = kind < 0.5 ? plasterAt(q) : kind < 1.5 ? brickAt(q) : kind < 2.5 ? woodAt(q) : stoneAt(q);
+    relief = near * seen.a;
+    if (kind > 0.5 && kind < 1.5) color = mix(color, vec3(0.42, 0.38, 0.33), 0.22); // the mortar
+    return color * seen.rgb;
+  }
+  color *= plasterAt(q).rgb;`;
+const wallCode = (hasPhotos: boolean) => /* glsl */ `
 // How well a pattern that comes back every \`size\` metres can be seen, across and up. With fewer than two pixels for each,
 // a screen shows large curved stripes that are not there.
 float shown(vec2 size) {
@@ -117,6 +127,7 @@ vec3 wall(vec3 color, vec2 q, float kind, inout float relief) {
   float close = clamp(1.4 - 30.0 * pixel, 0.0, 1.0);
   // Years of sun and rain.
   color *= 0.98 + 0.05 * spots(q * 0.45) + 0.04 * spots(vec2(q.x * 2.6, q.y * 0.3)) + 0.03 * spots(q * 2.1 + 9.0);
+  ${hasPhotos ? PHOTO_WALL : ""}
   if (kind < 0.5) {
     float rough = spots(q * 7.0) + 0.7 * spots(q * 19.0 + 5.0);
     relief = near * 0.004 * rough + close * 0.0025 * spots(q * 55.0);
@@ -170,7 +181,9 @@ vec3 wall(vec3 color, vec2 q, float kind, inout float relief) {
 
 float glass = 0.0; // how much of it is here
 // A window in each column on each floor, and here and there a door. \`on\` counts columns across, and metres up.
-vec3 openings(vec3 color, vec2 on, inout float relief, inout vec3 lamp) {
+// \`lean\` is how far one looks across and up for each metre into the wall: windows lie deep in it. \`plain\` is the colour
+// of a wall of this \`kind\` without its pattern.
+vec3 openings(vec3 color, vec3 plain, float kind, vec2 on, vec2 lean, inout float relief, inout vec3 lamp) {
   float floorAt = floor(on.y / ${FLOOR_M.toFixed(1)});
   vec2 cell = vec2(floor(on.x), floorAt);
   vec2 p = vec2((fract(on.x) - 0.5) * ${COLUMN_M_GLSL}, on.y - floorAt * ${FLOOR_M.toFixed(1)});
@@ -188,6 +201,12 @@ vec3 openings(vec3 color, vec2 on, inout float relief, inout vec3 lamp) {
   vec3 white = isBright ? paint : vec3(0.78, 0.76, 0.7);
   if (isDoor) {
     if (p.y > 2.25 || side > 0.62) return color;
+    if (side < 0.5 && p.y < 2.12) {
+      p += lean * 0.1;
+      side = abs(p.x);
+      if (side > 0.5 || p.y > 2.12) return plain * (p.y > 2.12 ? 0.4 : 0.62);
+      if (p.y < 0.0) return vec3(0.3, 0.28, 0.25);
+    }
     if (side > 0.5 || p.y > 2.12) {
       relief = near * 0.04;
       return white * 0.85;
@@ -204,11 +223,18 @@ vec3 openings(vec3 color, vec2 on, inout float relief, inout vec3 lamp) {
     return paint * (1.25 - 0.25 * inPanel) * (1.0 - 0.45 * smoothstep(1.95, 2.12, p.y)) + 0.5 * (1.0 - smoothstep(0.02, 0.035, length(p - vec2(0.41, 1.02))));
   }
   float up = p.y - 1.5; // from the middle of the window
-  if (side < 0.64 && up > -0.76 && up < -0.65) {
-    relief = near * 0.07;
-    return white * 0.9; // the sill
+  vec2 soft = fwidth(p);
+  vec2 toEdge = (vec2(0.64, 0.055) - vec2(side, abs(up + 0.705))) / soft + 0.5; // pixels
+  float sill = clamp(toEdge.x, 0.0, 1.0) * clamp(toEdge.y, 0.0, 1.0);
+  if (sill > 0.0 && up < -0.65) {
+    // Lighter on top, where the sky shines on it. As relief, so thin a thing would only get a ragged edge.
+    return mix(color, white * (0.72 + 0.28 * smoothstep(-0.74, -0.68, up)), sill);
   }
   if (side < 0.5 && abs(up) < 0.65) {
+    p.x += lean.x * 0.14;
+    up += lean.y * 0.14;
+    side = abs(p.x);
+    if (side > 0.5 || abs(up) > 0.65) return plain * (up > 0.65 ? 0.38 : up < -0.65 ? 0.95 : 0.64); // the sides of the hole
     bool isFrame = side > 0.43 || abs(up) > 0.58 || side < 0.03 || abs(up - 0.22) < 0.022;
     float shade = 1.0 - 0.55 * smoothstep(0.42, 0.65, up) - 0.25 * smoothstep(0.3, 0.5, p.x); // from the wall around it
     if (isFrame) {
@@ -232,6 +258,18 @@ vec3 openings(vec3 color, vec2 on, inout float relief, inout vec3 lamp) {
     relief = near * (0.05 + (rim > 0.0 ? 0.012 : 0.012 * slat));
     return paint * (rim > 0.0 ? 1.5 : mix(1.25, 0.8 + 0.8 * slat, near));
   }
+  ${hasPhotos ? `
+  if (!hasShutters || up > 0.67) {
+    // Around a window: boards on wood, and one long stone above it in bricks and stones.
+    if (HAS_TRIM && kind > 1.5 && kind < 2.5 && side < 0.62 && abs(up) < 0.77) {
+      relief = near * 0.03;
+      return white * (side < 0.5 || up > 0.65 ? 1.0 : 0.94);
+    }
+    if (((kind > 0.5 && kind < 1.5) || (kind > 2.5 && kind < 3.5)) && side < 0.68 && up > 0.65 && up < 0.87) {
+      relief = near * 0.02;
+      return (kind < 1.5 ? vec3(0.46, 0.43, 0.37) : plain * 1.12) * (1.0 + 0.1 * spots(p * 9.0 + some * 30.0));
+    }
+  }` : ""}
   // The shadows of the sill and the shutters on the wall.
   float wide = hasShutters ? 1.0 : 0.66;
   float below = -0.7 - up;
@@ -253,12 +291,12 @@ const GLOSS = /* glsl */ `
   rough = mix(0.3, 0.1, glass);`;
 
 /** For things with stones, planks or tiles, given by `surface`: metres across and up, and what it is made of. */
-export function builtMaterial(side: Side = FrontSide): MeshLambertMaterial {
-  return shiny(lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true, side }), { lit: LIT }, {
+export function builtMaterial(side: Side = FrontSide, photos?: HousePhotos): MeshLambertMaterial {
+  return shiny(lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true, side }), { lit: LIT, ...photos?.uniforms }, {
     common: "attribute vec3 surface;\nvarying vec3 vSurface;",
     begin_vertex: "vSurface = surface;",
   }, {
-    common: `${SPOTS}\nuniform float lit;\nvarying vec3 vSurface;\n${WALL}`,
+    common: `${SPOTS}\nuniform float lit;\nvarying vec3 vSurface;\n${photos?.code ?? ""}\n${wallCode(photos !== undefined)}`,
     // Lines fade where they would be thinner than a pixel, or they would shimmer.
     color_fragment: `
       vec2 on = vSurface.xy;
@@ -273,7 +311,17 @@ export function builtMaterial(side: Side = FrontSide): MeshLambertMaterial {
         float seen = clamp(1.4 - 14.0 * max(fwidth(on.x) * 0.3, fwidth(on.y)), 0.0, 1.0);
         float gone = mix(clamp(worn, 0.0, 0.5) * 0.4, smoothstep(-0.08, 0.12, flakes + worn - 0.55), seen);
         diffuseColor.rgb = mix(diffuseColor.rgb * (0.93 + 0.07 * spots(on * vec2(0.4, 3.0))), vec3(0.085, 0.086, 0.09), 0.85 * gone);
-      } else if (made > 16.5) {
+      }${photos ? ` else if (made > 15.5 || (made > 0.5 && made < 1.5)) {
+        vec4 seen = roofAt(on);
+        // No roof stays as bright as it was when it was new.
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.05, 1.0, 0.92) * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)), 0.22);
+        diffuseColor.rgb *= seen.rgb * (1.0 + 0.1 * spots(on * vec2(0.5, 0.2)));
+        relief = sharp * seen.a;
+      } else if (made > 3.5 && made < 4.5) {
+        vec4 seen = stoneAt(on);
+        diffuseColor.rgb *= seen.rgb;
+        relief = sharp * seen.a;
+      }` : ""} else if (made > 16.5) {
         // Thatch: bundles of reed that lie down the roof.
         sharp = shown(vec2(0.12, 0.9));
         diffuseColor.rgb *= 1.0 + 0.12 * spots(on * vec2(0.6, 0.35)) + sharp * (0.35 * spots(on * vec2(14.0, 1.3)) + 0.2 * spots(on * vec2(31.0, 2.6)));
@@ -293,9 +341,16 @@ export function builtMaterial(side: Side = FrontSide): MeshLambertMaterial {
           diffuseColor.rgb = vec3(0.34, 0.31, 0.27);
           kind = 3.0;
         }
-        diffuseColor.rgb = wall(diffuseColor.rgb, q, kind, relief);
+        vec3 plain = diffuseColor.rgb;
+        diffuseColor.rgb = wall(plain, q, kind, relief);
         if (q.y > 0.0) diffuseColor.rgb *= 0.84 + 0.16 * smoothstep(0.0, 0.8, q.y + 0.2 * spots(vec2(q.x * 1.5, 2.0))); // splashes from the ground
-        if (hasWindows && q.y > 0.0) diffuseColor.rgb = openings(diffuseColor.rgb, on, relief, lamp);
+        if (hasWindows && q.y > 0.0) {
+          vec2 lean = vec2(0.0);
+          ${photos ? `
+          vec3 upward = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, looks = -normalize(vViewPosition), out_ = normalize(vNormal);
+          lean = clamp(vec2(dot(looks, cross(upward, out_)), dot(looks, upward)) / max(0.05, -dot(looks, out_)), -6.0, 6.0);` : ""}
+          diffuseColor.rgb = openings(diffuseColor.rgb, plain, kind, on, lean, relief, lamp);
+        }
       } else if (made > 3.5) {
         sharp = shown(vec2(0.55, 0.28));
         vec2 cell = vec2(on.x / 0.55 + 0.5 * mod(floor(on.y / 0.28), 2.0), on.y / 0.28);

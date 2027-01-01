@@ -44,18 +44,31 @@ def blurred(data, sigma):
     return np.stack([np.real(np.fft.ifft2(np.fft.fft2(data[..., k]) * keep)) for k in range(data.shape[2])], axis=2)
 
 
-def surface(name, scan, color, even):
-    """A picture that is grey on average, to multiply a colour with. Its height is in the clear part, from 0.5 to 1."""
-    seen = pixels(f"{scan}/Diffuse.jpg")[..., :3]
+def surface(name, scan, color, even, half=False, ridge=0):
+    """A picture that is grey on average, to multiply a colour with. Its height is in the clear part, from 0.5 to 1.
+    `half` makes it half as large. The top `ridge` rows of points are replaced by those below them."""
+    def part(kind):
+        rows = pixels(f"{scan}/{kind}.jpg")
+        if ridge:
+            rows[-ridge:] = rows[-2 * ridge:-ridge]
+        return rows
+
+    seen = part("Diffuse")[..., :3]
     # What is lighter or darker over a large part would show that the picture repeats.
     seen = seen * (1 - even + even * seen.mean(axis=(0, 1)) / np.maximum(blurred(seen, 110), 0.02))
     grey = seen.mean(axis=2, keepdims=True)
     seen = grey + color * (seen - grey) / np.maximum(seen.mean(axis=(0, 1)), 0.05) * grey.mean()
     seen *= 0.5 / seen.mean(axis=(0, 1))
-    high = pixels(f"{scan}/Displacement.jpg")[..., :1]
+    high = part("Displacement")[..., :1]
     high = high - blurred(high, 110)
     high = np.clip(0.5 + high / (6 * high.std()), 0, 1)
-    save(name, np.concatenate([seen, 0.5 + 0.5 * high], axis=2), 72)
+    if name.endswith("iron"):  # its photograph has no shadows, so that one would not see its ribs
+        seen *= 0.7 + 0.6 * high
+        seen *= 0.5 / seen.mean(axis=(0, 1))
+    made = np.concatenate([seen, 0.5 + 0.5 * high], axis=2)
+    if half:
+        made = (made[::2, ::2] + made[1::2, ::2] + made[::2, 1::2] + made[1::2, 1::2]) / 4
+    save(name, made, 72)
 
 
 def fresh():
@@ -397,6 +410,14 @@ def grass():
 
 for name, scan, color, even in (("ground", "leafy_grass", 0.25, 1), ("limestone", "rock_wall_02", 0.3, 0.7), ("road", "worn_asphalt", 0.2, 1), ("loose", "rocky_trail", 0.5, 1), ("bark", "bark_brown_02", 0.3, 1)):
     surface(name, scan, color, even)
+# Roofs and walls of houses.
+for name, scan, color, half, ridge in (
+    ("barrel", "clay_roof_tiles_02", 0.5, False, 0), ("pantile", "roof_09", 0.4, False, 0), ("flat-tile", "clay_roof_tiles_03", 0.5, False, 0), ("slate", "roof_slates_03", 0.6, False, 70),
+    ("shingle", "roof_slates_02", 0.5, False, 0), ("grey-tile", "grey_roof_tiles", 0.3, False, 0), ("thatch", "thatch_roof_angled", 0.4, True, 0), ("iron", "corrugated_iron", 0.5, True, 0),
+    ("brick", "red_brick", 1, True, 0), ("plaster", "clay_plaster", 0.3, True, 0), ("thin-stone", "rustic_stone_wall_02", 0.7, False, 0), ("gold-stone", "yellow_stone_wall", 0.7, False, 0),
+    ("grey-stone", "stone_wall_04", 0.7, False, 0), ("board", "brown_planks_05", 0.4, True, 0), ("beam", "dark_wooden_planks", 0.7, False, 0), ("dark-board", "japanese_wooden_wall", 0.5, False, 0), ("log", "wood_plank_wall", 0.5, True, 0),
+):
+    surface("../houses/" + name, scan, color, 0.8, half, ridge)
 stones()
 fir = fir_branch()
 twigs("twigs", twig(), fir)

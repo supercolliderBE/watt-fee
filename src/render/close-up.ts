@@ -4,6 +4,8 @@ import {
   BufferGeometry, type IUniform, type Material, type Mesh,
 } from "three";
 import type { Post } from "../world/roadside.ts";
+import type { Region } from "../world/region.ts";
+import { loadHousePhotos, type HousePhotos } from "./house-photos.ts";
 import { lampLit } from "./lamps.ts";
 import { extend } from "./shading.ts";
 import { weathered } from "./weathered.ts";
@@ -29,6 +31,7 @@ export interface CloseUp {
   pictures: Record<keyof typeof FILES, Texture>;
   /** Boulders and pieces of wall, by name: `rock0_0`, where the last number is 0 for near and 1 for further away. */
   stones: Map<string, BufferGeometry>;
+  houses: HousePhotos;
 }
 export const ROCK_FORMS = 6;
 const WALL_FORMS = 2;
@@ -37,11 +40,11 @@ const PIECES = 5; // of a wall, that change to a simpler shape together
 
 export const PHOTO_SHARPNESS = 8; // when seen from low above the ground
 
-/** Gets all files. This takes a moment, so it is done before the ride. */
-export async function loadCloseUp(anisotropy: number): Promise<CloseUp> {
+/** Gets all files, with the houses of `region`. This takes a moment, so it is done before the ride. */
+export async function loadCloseUp(anisotropy: number, region: Region): Promise<CloseUp> {
   const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
   const loader = new TextureLoader();
-  const [pictures, { scene }] = await Promise.all([
+  const [pictures, { scene }, houses] = await Promise.all([
     Promise.all(Object.entries(FILES).map(async ([name, address]) => {
       const picture = await loader.loadAsync(address);
       picture.wrapS = picture.wrapT = RepeatWrapping;
@@ -50,6 +53,7 @@ export async function loadCloseUp(anisotropy: number): Promise<CloseUp> {
       return [name, picture] as const;
     })),
     new GLTFLoader().loadAsync(STONES),
+    loadHousePhotos(region, anisotropy),
   ]);
   const stones = new Map<string, BufferGeometry>();
   scene.traverse((part) => {
@@ -59,7 +63,7 @@ export async function loadCloseUp(anisotropy: number): Promise<CloseUp> {
     geometry.setAttribute("color", new Float32BufferAttribute(new Float32Array(geometry.getAttribute("position")!.count * 3).fill(1), 3));
     stones.set(part.name, geometry);
   });
-  return { pictures: Object.fromEntries(pictures) as CloseUp["pictures"], stones };
+  return { pictures: Object.fromEntries(pictures) as CloseUp["pictures"], stones, houses };
 }
 
 /** A photograph as something to multiply a colour with: 1 on average. Each comes in two sizes and directions, so that one does not see it repeat. Needs `spots`. */
