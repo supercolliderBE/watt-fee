@@ -9,6 +9,8 @@ import type { Region } from "../world/region.ts";
 import { HOUSE_SIZES, type Post, type Roadside } from "../world/roadside.ts";
 import { StoneWalls, type CloseUp } from "./close-up.ts";
 import { Faces } from "./faces.ts";
+import { gardenShape } from "./gardens.ts";
+import { ParkedCars } from "./parked-cars.ts";
 import { fenceModel, fenceStyleOf } from "./fences.ts";
 import type { HousePhotos } from "./house-photos.ts";
 import { lampLit } from "./lamps.ts";
@@ -36,6 +38,7 @@ export class RoadsideModels {
   private style: HouseStyle;
   private signs: SignStyle;
   private stoneWalls: StoneWalls | undefined;
+  private cars = new ParkedCars();
   private fence: ReturnType<typeof fenceStyleOf>;
 
   constructor(roadWidthM: number, routeName: string, region: Region, houses: Houses, country: string | undefined, closeUp?: CloseUp) {
@@ -49,7 +52,7 @@ export class RoadsideModels {
   }
 
   /** `index` is that of the stretch, and decides what its houses look like. */
-  addTo(group: Group, { arches, signs, fences, houses, buildings, treats, sights }: Roadside, index: number): void {
+  addTo(group: Group, { arches, signs, fences, gardens, cars, houses, buildings, treats, sights }: Roadside, index: number): void {
     const add = (model: Object3D, { east, north, height }: Post, turn: number) => {
       model.position.set(east, height, -north);
       model.rotation.y = turn;
@@ -60,6 +63,9 @@ export class RoadsideModels {
     for (const place of signs) add(signModel(place.sign, this.signs), place, place.turn);
     houses.forEach((house, i) => add(new Mesh(houseShape(house.kind, house.height - house.lowestM + 0.5, Math.floor(index / 4) + i), this.walls), house, house.turn));
     if (buildings.length > 0) add(new Mesh(villageShape(buildings, this.style), this.walls), { east: 0, north: 0, height: 0 }, 0);
+    const [garden] = gardens;
+    if (garden) add(new Mesh(gardenShape(gardens), this.walls), garden.from, 0);
+    if (cars.length > 0) this.cars.addTo(group, cars);
     for (const treat of treats) add(treatModel(treat.kind, treat.sizeM), treat, treat.turn);
     for (const sight of sights) add(new Mesh(sightShape(sight.kind, Math.abs(sight.east + sight.north) % 1), this.walls), sight, sight.turn);
     for (const posts of fences) add(this.stoneWalls?.model(posts) ?? fenceModel(posts, this.fence, this.wood, this.walls), posts[0]!, 0);

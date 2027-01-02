@@ -97,7 +97,7 @@ The others are suggestions. Names of races are often protected, so collections g
 - [ ] Paris (French Grand Tour, stage 21, km 12.75): a small piece of paving lies on the road in a sharp turn that is ridden more than once
 - [ ] **House fronts and landmarks** (SPEC.md 1.6): built, look at Barcelona (French Grand Tour, stage 1), Paris (stage 21), the castles along the Rhine (stage 13), Cologne (stage 15), Kinderdijk (stage 20) and Lisbon (Along the Atlantic, stage 28)
 - [ ] **Real road widths, all houses and pavements on all routes** (SPEC.md 1.6): step 1 is built, look at the Oude Kwaremont, the Koppenberg, the Muur and a stage along the Rhine. Step 2, parks, sports fields and squares, is built too: look at Barcelona (stage 1 of the French Grand Tour) and the Rhine. Step 3, houses, is built: look at Huy, stage 14 (Alsace), Atlantic stages 11 (Ireland) and 18 (Brittany). The measured widths still have to be put in the routes with `tools/get-widths.ts`
-- [ ] **Narrow streets** (SPEC.md 1.6): step 1 is built, look at the Mur de Huy, from the start. Then step 2, its houses, and step 3, garden walls and parked cars
+- [ ] **Narrow streets** (SPEC.md 1.6): step 1 is built, look at the Mur de Huy, from the start. Step 2, its houses, and step 3, garden walls and parked cars, are built too
 
 ## 5. Better rides
 
@@ -105,7 +105,8 @@ The others are suggestions. Names of races are often protected, so collections g
 - [ ] Streams and waterfalls: built, look at Trollstigen (around km 6 and 7.8) and the Stelvio
 - [x] Sound: tyres, freewheel, wind and birds, with a slider in the menu
 - [x] Put recorded rides in the file with a rider's profile
-- [ ] History: weekly totals and personal bests
+- [x] History: weekly totals and personal bests (Menu, My rides)
+- [ ] History: bests on climbs, and a look at it with the owner's own rides
 - [x] A test to find your FTP: ramp test, normal and light
 - [ ] Try the ramp test on the real trainer: does it stop well when you cannot go on, and is the result believable?
 - [x] Training collections: the menu with levels (easy, medium, advanced), and Raise the Roof as the first

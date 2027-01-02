@@ -6,6 +6,7 @@ import { RoadFinder } from "../core/route/road-finder.ts";
 import { between, type Road } from "../core/route/route.ts";
 import { surfacesAlong, type SurfaceList } from "../core/route/surface.ts";
 import { CACTI_IN_THE_OPEN, FRAILEJON_FROM, FRAILEJONES_IN_THE_OPEN, growsFrailejones, GROWTH, ownTreeAt, streetTreeOf, treeAt, type TreeKind } from "./climate.ts";
+import { Gardens } from "./gardens.ts";
 import type { Ground } from "./ground.ts";
 import { atOnce, Land } from "./land.ts";
 import { plantsIn, type CropKind } from "./fields.ts";
@@ -158,9 +159,10 @@ export class World {
     this.widths = streetM !== undefined ? [[0, streetM]] : ground?.ways ? widthsOver(knownWidths, widthsAlong(road.drawn, road.lengthM, ground.ways)) : knownWidths;
     this.street = new Street(road, this.widths, streetM !== undefined, (i) => this.spans?.at(i)?.kind === "tunnel");
     this.village = ground?.buildings && new Village(ground.buildings, road, STRETCH_SAMPLES, [...archesOf(road).map(({ distanceM }) => road.at(distanceM)), ...(road.turns ?? [])], this.ways, this.landmarks, this.street);
-    this.street.pave(this.village?.walls() ?? [], ({ east, north }) => this.land.town.has(east, north), (place) => this.village!.hasMany(VILLAGE.houses, place, VILLAGE.nearM));
+    const gardens = streetM !== undefined && this.village ? new Gardens(road, seed, this.street, this.village, this.ways) : undefined;
+    this.street.pave([...(this.village?.walls() ?? []), ...(gardens?.edges ?? [])], ({ east, north }) => this.land.town.has(east, north), (place) => this.village!.hasMany(VILLAGE.houses, place, VILLAGE.nearM), gardens?.bays);
     if (ground && crater) this.land.volcano = new Volcano(ground.placeOf(...crater), road, this.land, (east, north) => (this.village?.isFree(east, north, HOT_CLEAR_M) ?? true) && (this.ways?.isFree(east, north, HOT_CLEAR_M) ?? true));
-    this.roadsides = new RoadsideBuilder(road, seed, this.land, this.finder, (index) => this.range(index), this.region, this.houses, this.street, country, this.village, this.ways, this.spans);
+    this.roadsides = new RoadsideBuilder(road, seed, this.land, this.finder, (index) => this.range(index), this.region, this.houses, this.street, country, this.village, this.ways, this.spans, gardens);
   }
 
   isInTunnel(distanceM: number): boolean {
@@ -224,7 +226,7 @@ export class World {
       return { east, north, height: land.heightAt(east, north), sizeM: 1, turn: random() * 2 * Math.PI };
     };
     const tries = (perM: number) => Math.round(perM * lengthOfStretch);
-    const things = [...roadside.fences.flat(), ...roadside.signs, ...roadside.lamps];
+    const things = [...roadside.fences.flat(), ...roadside.signs, ...roadside.lamps, ...roadside.gardens.map(({ from }) => from), ...roadside.cars];
     const built = this.builtAround(index);
     yield;
     /** Nothing large grows in a house or a giant snack, through a fence or in front of a sign. */

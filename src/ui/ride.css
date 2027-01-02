@@ -246,6 +246,15 @@ div.training { padding-left: 0.7rem; }
 .facts-of-ride div { display: grid; }
 .facts-of-ride dt { color: var(--soft); font-size: 0.8rem; }
 .facts-of-ride dd { margin: 0; font-size: 1.1rem; font-weight: 700; }
+.record { margin: 0.8rem 0 0; padding: 0.5rem 0.8rem; border-radius: 0.8rem; background: rgb(255 202 84 / 16%); }
+#rides h3 { margin: 1.4rem 0 0; font-size: 1rem; }
+.weeks { display: grid; gap: 0.55rem; margin: 0.7rem 0 0; padding: 0; list-style: none; font-size: 0.85rem; }
+.weeks li { display: grid; grid-template-columns: 1fr auto; gap: 0.2rem 0.8rem; }
+.weeks span { color: var(--soft); }
+.weeks .bar { grid-row: 2; grid-column: 1 / -1; height: 0.4rem; min-width: 0.4rem; border-radius: 0.2rem; background: var(--accent); }
+.choice.best { grid-template-columns: 1fr auto; align-items: baseline; column-gap: 0.8rem; }
+.choice.best strong { color: var(--power); }
+.choice.best span { grid-column: 1 / -1; }
 /* Goes back to a list: a quiet button at the top of a page */
 .back { justify-self: start; margin: 0.6rem 0 0.2rem; padding: 0.35rem 0.9rem 0.35rem 0.7rem; font-size: 0.9rem; }
 .me { display: grid; gap: 0.1rem; margin-top: 0.8rem; }

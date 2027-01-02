@@ -76,8 +76,8 @@ export class Street {
     return Math.max(0, Math.min(this.road.drawn.length - 1, Math.round((distanceM - first!.distanceM) / (second!.distanceM - first!.distanceM))));
   }
 
-  /** Where houses stand beside the road, there is a pavement up to their walls. Towns have one everywhere, and a lonely farm has none: `isVillage`. */
-  pave(walls: Iterable<Flat>, isTown: (place: Flat) => boolean, isVillage: (place: Flat) => boolean): void {
+  /** Where houses stand beside the road, there is a pavement up to their walls. Towns have one everywhere, and a lonely farm has none: `isVillage`. Cars stand on it at `bays`, so there it is wider. */
+  pave(walls: Iterable<Flat>, isTown: (place: Flat) => boolean, isVillage: (place: Flat) => boolean, bays: readonly Flat[] = []): void {
     const { drawn } = this.road;
     const nearest = [0, 1].map(() => drawn.map(() => Infinity)) as [number[], number[]];
     for (const wall of walls) {
@@ -87,6 +87,10 @@ export class Street {
       if (Math.abs(rightM) > this.halfAt(found.index) + MOST_PAVEMENT_M) continue;
       const side = nearest[rightM < 0 ? 0 : 1];
       side[found.index] = Math.min(side[found.index]!, Math.abs(rightM));
+    }
+    for (const bay of bays) {
+      const found = this.finder.nearest(bay.east, bay.north, 9);
+      if (found) nearest[this.rightOf(bay, found.index) < 0 ? 0 : 1][found.index] = Math.abs(this.rightOf(bay, found.index));
     }
     const hasHouses = drawn.map((place, i) => (nearest[0][i]! < Infinity || nearest[1][i]! < Infinity) && (this.isOld || isVillage(place)));
     this.outer = nearest.map((side) => {

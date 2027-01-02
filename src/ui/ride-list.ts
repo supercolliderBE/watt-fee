@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { RideFacts } from "../core/ride/history.ts";
 import type { SavedRide } from "../core/ride/ride-recorder.ts";
 import { reasonOf } from "./connect-error.ts";
+import { recordsOf, showHistory, thisWeek } from "./history.ts";
 import { addBack, addPart, clock } from "./ride-screen.ts";
 import { fileNameOf } from "./save-file.ts";
 
@@ -11,6 +13,8 @@ interface Actions {
   currentId: string;
   /** Whether they are also in the folder that the app and browsers share. */
   isShared: boolean;
+  /** What can be compared between rides. It reads the whole ride, so it takes a moment. */
+  factsOf(ride: SavedRide): RideFacts;
   save(ride: SavedRide): void;
   remove(ride: SavedRide): Promise<void>;
 }
@@ -30,6 +34,18 @@ export function showRideList(parent: HTMLElement, actions: Actions): (id?: strin
     body.replaceChildren();
     if (message) add(body, "p", message, "message").setAttribute("role", "alert");
     if (rides.length === 0) add(body, "p", "No rides yet. Every ride is kept here by itself, also if you stop halfway.");
+    const real = rides.filter(({ isPretend }) => !isPretend);
+    if (real.length > 0) {
+      const history = add(body, "button", "", "choice wide");
+      add(history, "b", "Weeks and personal bests");
+      add(history, "span", `This week: ${thisWeek(real)}`);
+      history.addEventListener("click", () => {
+        body.replaceChildren();
+        showHistory(body, real.map(actions.factsOf), (ride) => showRide(ride, rides));
+        addBack(body, "All rides", () => void open());
+        body.parentElement?.scrollTo(0, 0);
+      });
+    }
     const list = add(body, "div", "", "stack");
     for (const ride of rides.toSorted((a, b) => b.summary.startS - a.summary.startS)) {
       const item = add(list, "button", "", "choice");
@@ -47,6 +63,10 @@ export function showRideList(parent: HTMLElement, actions: Actions): (id?: strin
     add(title, "b", ride.routeName);
     add(title, "span", [when(ride), ride.workoutName].filter(Boolean).join(" · "));
     if (ride.isPretend) add(body, "p", "A test ride, with power that nobody pedalled. Better not to upload this one.");
+    else {
+      const all = rides.filter(({ isPretend }) => !isPretend).map(actions.factsOf);
+      for (const record of recordsOf(all.find((one) => one.ride.id === ride.id)!, all)) add(body, "p", record, "record");
+    }
     const facts = add(body, "dl", "", "facts-of-ride");
     const both = (name: string, kind: keyof typeof average, unit: string) => [["Average", average], ["Highest", highest]].map(([which, values]) => {
       const value = (values as typeof average)[kind];

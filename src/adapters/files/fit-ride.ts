@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { readMessages } from "./fit-workout.ts";
 import { LONGEST_STEP_S, summaryOf, type RideSample } from "../../core/ride/ride-recorder.ts";
 
 /** Seconds from 1970 to the start of 1990 (one day before it), where FIT times begin. */
@@ -104,6 +105,23 @@ export function writeFitRide(samples: readonly RideSample[]): Uint8Array<ArrayBu
   file.set(bytes, 14);
   view.setUint16(14 + bytes.length, checksum(file.subarray(0, 14 + bytes.length)), true);
   return file;
+}
+
+/** Reads back what was measured each second in a file of writeFitRide(), without the places. A damaged file gives nothing. */
+export function readFitRide(bytes: Uint8Array): RideSample[] {
+  try {
+    return readMessages(bytes).flatMap(({ kind, fields }) => {
+      const number = (id: number) => {
+        const value = fields.get(id);
+        return typeof value === "number" ? value : undefined;
+      };
+      const [time, distance] = [number(253), number(5)];
+      if (kind !== RECORD || time === undefined || distance === undefined) return [];
+      return [{ timeS: time + FIT_EPOCH_S, distanceM: distance / 100, speedMps: (number(6) ?? 0) / 1000, heightM: (number(2) ?? 2500) / 5 - 500, heartRateBpm: number(3), cadenceRpm: number(4), powerW: number(7) }];
+    });
+  } catch {
+    return [];
+  }
 }
 
 /** The CRC-16 that FIT files end with. */

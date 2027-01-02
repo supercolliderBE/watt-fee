@@ -84,6 +84,11 @@ export class Routes {
     });
   }
 
+  /** How long the route with this name is, if it is still there. */
+  lengthOf(name: string): number | undefined {
+    return (this.own.map(summaryOfOwn).find((one) => one.name === name) ?? BUILT_IN.find((one) => one.name === name))?.lengthM;
+  }
+
   private async find(id: string): Promise<Route | undefined> {
     return this.own.find((one) => one.id === id) ?? (await loadStage(id)) ?? (await loadFamous(id));
   }

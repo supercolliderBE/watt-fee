@@ -17,7 +17,7 @@ const VERGE_M = 0.8;
 /** In a town, from the middle of a road of the usual width: a kerb, a pavement up to where buildings begin, and its side down into the land. */
 const PAVEMENT = { outerM: 6.1, downM: 6.3, upM: 0.12, color: new Color(0xb3aea4), kerb: new Color(0xc9c5bb) };
 /** In a narrow street: small stones, a kerb of blue stone, and a row of small stones along it. */
-const OLD_PAVEMENT = { color: new Color(0x9c968b), kerb: new Color(0x8f9397), gutterM: 0.26 };
+const OLD_PAVEMENT = { lowestM: -2.2, /* walls of gardens hold it up */ color: new Color(0x9c968b), kerb: new Color(0x8f9397), gutterM: 0.26 };
 const [STONE, PAVING, ROCK, LAMP] = [new Color(0xaaa397), new Color(0xc2bcb0), new Color(0x5f5a53), new Color(5, 4.4, 3.2)];
 const NEAR_M = 512; // a whole number of rows of cobbles
 export const DECK_M = 1.1; // how thick a bridge is
@@ -257,19 +257,19 @@ export function roadMeshes({ road, land, spans, ways, finder, surfaces: kinds, s
       return upM;
     };
     // The rough edge ends at bridges, tunnels, walls and side roads, but not at a path.
-    const hasVerge = (i: number) => {
+    const hasVerge = (i: number, lowestM = -0.6) => {
       if (isOn("bridge")(i) || isOn("tunnel")(i) || i + 1 >= drawn.length && !road.isLoop) return false;
       if (turns && (drawn[i]!.distanceM <= firstM || drawn[i + 1]!.distanceM >= lastM)) return false;
       const [a, b] = [drawn[i % drawn.length]!, drawn[(i + 1) % drawn.length]!];
       const halfM = halfAt(a.distanceM);
-      return Math.min(landAt(i), landAt(i + 1)) > -0.6 && [0, 0.5, 1].every((part) => {
+      return Math.min(landAt(i), landAt(i + 1)) > lowestM && [0, 0.5, 1].every((part) => {
         const [sin, cos] = [Math.sin(a.heading), Math.cos(a.heading)];
         const place = (awayM: number) => [a.east + (b.east - a.east) * part + sin * faces * awayM, a.north + (b.north - a.north) * part - cos * faces * awayM] as const;
         return (ways?.isFree(...place(halfM + 0.8), 0.6, true) ?? true) && finder.isClear(...place(halfM + VERGE_WIDE_M), halfM + 0.5);
       });
     };
     const hasPavement = (i: number) => {
-      if (i < 0 || (i >= drawn.length && !road.isLoop) || !(street.pavementTo(i, faces) || street.pavementTo(i + 1, faces)) || !hasVerge(i) || isOnOther(i, faces * PAVEMENT.outerM, 0.5) || isOnOther(i, faces * (HALF_M + 1), 0.5)) return false;
+      if (i < 0 || (i >= drawn.length && !road.isLoop) || !(street.pavementTo(i, faces) || street.pavementTo(i + 1, faces)) || !hasVerge(i, street.isOld ? OLD_PAVEMENT.lowestM : undefined) || isOnOther(i, faces * PAVEMENT.outerM, 0.5) || isOnOther(i, faces * (HALF_M + 1), 0.5)) return false;
       const { east, north, heading } = drawn[i % drawn.length]!;
       const awayM = faces * (street.halfAt(i) + 1);
       return ways?.isFree(east + Math.sin(heading) * awayM, north - Math.cos(heading) * awayM, 0.3) ?? true;

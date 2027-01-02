@@ -350,7 +350,7 @@ export class Landscape {
     const sightKinds = Object.values(sightsOf(this.world.country, this.world.region)).flat();
     this.roadside.addTo(samples, {
       arches: [{ ...place, text: "START" }], signs: [{ ...place, sign: { kind: "distance", km: 1 } }, { ...place, sign: { kind: "bend", isLeft: true } }],
-      fences: [[place, { ...place, east: 3 }]], houses: [{ ...place, kind: "house", lowestM: 0 }], buildings: [], sights: sightKinds.flatMap((kind) => [0, 0.25, 0.5, 0.75].map((east) => ({ ...place, east, kind }))), lamps: [], posts: [],
+      fences: [[place, { ...place, east: 3 }]], gardens: [], cars: [{ ...place, distanceM: 0, climbs: 0, look: 0 }], houses: [{ ...place, kind: "house", lowestM: 0 }], buildings: [], sights: sightKinds.flatMap((kind) => [0, 0.25, 0.5, 0.75].map((east) => ({ ...place, east, kind }))), lamps: [], posts: [],
       treats: treatsOf(this.world.country).map((kind) => ({ ...place, kind })),
     }, 0);
     this.streetLamps.addTo(samples, [place]);

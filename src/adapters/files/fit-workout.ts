@@ -82,7 +82,7 @@ function powerOf({ zone, middle = 0 }: { zone?: number; middle?: number }): NonN
 }
 
 /** Reads all messages. Throws a RangeError if the file stops too early. */
-function readMessages(bytes: Uint8Array): { kind: number; fields: Fields }[] {
+export function readMessages(bytes: Uint8Array): { kind: number; fields: Fields }[] {
   const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const shapes = new Map<number, { kind: number; isLittle: boolean; fields: { id: number; size: number; type: number }[]; otherBytes: number }>();
   const messages: { kind: number; fields: Fields }[] = [];

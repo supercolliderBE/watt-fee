@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /// <reference types="vite/client" />
+import { readFitRide } from "../adapters/files/fit-ride.ts";
 import { SoundPlayer } from "../adapters/sound/sound-player.ts";
 import { writeBackup } from "../adapters/storage/backup.ts";
 import { Riders } from "../adapters/storage/riders.ts";
@@ -9,6 +10,7 @@ import { DEFAULT_ROAD_FEEL } from "../core/ride/road-feel.ts";
 import { sprintPower } from "../core/ride/posture.ts";
 import { birdsAwake } from "../core/ride/day.ts";
 import { DEFAULT_VOLUME, rideSounds } from "../core/ride/ride-sounds.ts";
+import { factsOf, type RideFacts } from "../core/ride/history.ts";
 import { Ride } from "../core/ride/ride.ts";
 import { toDegrees } from "../core/route/location.ts";
 import { TRAINING } from "../core/workout/collections/all.ts";
@@ -197,6 +199,7 @@ const showAllRoutes = routes.showMenu(controls.routeMenu, {
     controls.show(undefined);
   },
 });
+const factsOfRides = new Map<string, RideFacts>();
 const showRides = showRideList(controls.rideMenu, {
   list: async () => {
     const { ride: now } = keeper;
@@ -208,6 +211,13 @@ const showRides = showRideList(controls.rideMenu, {
     return [...(now ? [now] : []), ...kept.filter(({ id }) => id !== keeper.id)];
   },
   currentId: keeper.id,
+  factsOf: (saved) => {
+    const known = factsOfRides.get(saved.id);
+    if (known?.ride.summary.endS === saved.summary.endS) return { ...known, ride: saved };
+    const facts = factsOf(saved, readFitRide(saved.fit), routes.lengthOf(saved.routeName));
+    factsOfRides.set(saved.id, facts);
+    return facts;
+  },
   isShared: sync !== undefined,
   save: (saved) => saveFile(rideFileName(saved), saved.fit, "application/vnd.ant.fit"),
   remove: async ({ id }) => {

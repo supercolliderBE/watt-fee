@@ -85,3 +85,25 @@ test("the map decides how wide each road is, with slow changes", () => {
   expect(street.pavementTo(street.sampleAt(120), -1)).toBeGreaterThan(street.halfNear(120) + 0.9);
   expect(street.pavementTo(street.sampleAt(300), -1)).toBe(0);
 });
+
+test("front gardens beside an old street have walls with gates, and cars stand beside the road", () => {
+  const long = new Road(Array.from({ length: 21 }, (_, i) => [i * 20, 0, 100 + i] as [number, number, number]), false);
+  // On the left, with a garden of 6 m in front of each house.
+  const rows = new Ground({ heightAt: () => 98 }, { latitude: 50.5, longitude: 5.2, middleLatitude: 50.5 }, undefined, { buildings: Array.from({ length: 24 }, (_, i) => house(60 + i * 12, 8.3)), ways: [] });
+  const world = (streetM?: number) => new World(long, 1, rows, "Belgium", undefined, undefined, streetM);
+  const old = world(4.6);
+  const all = old.stretches.map((_, i) => old.stretch(i).roadside);
+  const [gardens, cars] = [all.flatMap((one) => one.gardens), all.flatMap((one) => one.cars)];
+  expect(gardens.filter(({ kind }) => kind === "gate").length).toBeGreaterThan(5);
+  expect(cars.length).toBeGreaterThan(2);
+  for (const { from, to, distanceM } of gardens) {
+    for (const { north } of [from, to]) expect(north > 4.6 / 2 + 1 && north < 8).toBe(true);
+    expect(from.height).toBeGreaterThanOrEqual(long.at(distanceM).height); // the land is lower here
+  }
+  for (const car of cars) {
+    expect(car.north - 0.86).toBeGreaterThan(4.6 / 2); // half its width: it never stands on the road
+    for (const lamp of all.flatMap((one) => one.lamps)) expect(Math.hypot(lamp.east - car.east, lamp.north - car.north)).toBeGreaterThan(2.5);
+  }
+  const usual = world();
+  expect(usual.stretches.flatMap((_, i) => usual.stretch(i).roadside.gardens).length).toBe(0);
+});
