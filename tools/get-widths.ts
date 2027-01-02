@@ -12,11 +12,12 @@ import { valuesAlong } from "../src/core/route/surface.ts";
 import { PATH_COUNTS_M } from "../src/core/route/width.ts";
 import { askRoads, type Way } from "./road-maker.ts";
 
-const PART = 250; // places in one question
+const PART = 1000; // places in one question
 const EVERY = 8; // samples: 40 m
 const WAIT_MS = 1000; // between questions: the service is free and shared
 const PATHS = /^(path|footway|cycleway|pedestrian|steps|bridleway)$/;
 const LANE_M = 3.1;
+const SHORTEST_M = 80; // a shorter piece is a junction
 const TRIES = 120; // an hour
 
 /** In metres, or 0 if the map does not say. Two lanes say nothing new: that is what a road of most kinds has. */
@@ -57,8 +58,10 @@ for (const name of readdirSync(root, { recursive: true, encoding: "utf8" }).filt
   const ways = [...found.values()].map(({ tags, geometry }) => ({
     value: widthOf(tags), line: geometry.map(({ lat, lon }) => toMetres(location, lat, lon)), lessLikelyM: PATHS.test(tags.highway!) ? PATH_COUNTS_M : 0,
   }));
-  const widths = valuesAlong(drawn, ways, 0);
-  const here = widths.reduce((sum, [fromM, widthM], i) => sum + (widthM ? (widths[i + 1]?.[0] ?? road.lengthM) - fromM : 0), 0);
+  const endOf = (all: [number, number][], i: number) => all[i + 1]?.[0] ?? road.lengthM;
+  const widths = valuesAlong(drawn, ways, 0).map(([fromM, widthM], i, all): [number, number] => [fromM, endOf(all, i) - fromM < SHORTEST_M ? 0 : widthM])
+    .filter(([, widthM], i, all) => widthM !== all[i - 1]?.[1]);
+  const here = widths.reduce((sum, [fromM, widthM], i) => sum + (widthM ? endOf(widths, i) - fromM : 0), 0);
   [allM, knownM] = [allM + road.lengthM, knownM + here];
   console.log(`${route.id}: ${ways.length} ways, known for ${Math.round((100 * here) / road.lengthM)}%`, isTrial ? JSON.stringify(widths).slice(0, 300) : "");
   delete segment!.widths;
