@@ -33,6 +33,9 @@ const PROMISES = [
   ["Nobody is watching", "No tracking and no advertising."],
 ];
 
+/** What others can see all the same. It has to be exactly true, like the answers in faq.ts. */
+const SEEN = "<b>What others can see:</b> the game comes from GitHub, and its maps from Amazon, Microsoft and OpenFreeMap. Like every website, they see your internet address. The map services can also tell roughly where your route is. Your name, weight, heart rate and rides are never sent.";
+
 /** Why the game exists, in the reasons that its maker gave. */
 const MISSION = [
   ["Free for everyone", "Riding indoors should not need a monthly subscription. You already bought the bike, the trainer and probably too many bottles."],
@@ -54,7 +57,7 @@ export function showStart(root: HTMLElement, game: string, help: string | undefi
           <p class="badge"><a href="#testers">Test version: tell us how it went</a></p>
           <p class="lead">Indoor cycling on real roads, in your browser.</p>
           <p>What fee? There isn't one. You pay in watts. <a href="#why">Why?</a></p>
-          <div class="promise"><h2>Private from the first pedal stroke</h2><ul>${pairs(PROMISES)}</ul><a href="#privacy">What happens with my data?</a></div>
+          <div class="promise"><h2>Private from the first pedal stroke</h2><ul>${pairs(PROMISES)}</ul><p class="seen">${SEEN}</p><a href="#privacy">What happens with my data?</a></div>
           ${help ? `<div class="note" role="note">${help}</div>` : ""}
           <p class="go">${launch}${(isWindows ? ["Windows", "Mac"] : ["Mac", "Windows"]).map((name) => `<a class="get" href="#${name.toLowerCase()}">Get the ${name} app</a>`).join("")}</p>
           <p class="limits">For Chrome or Edge on a computer, or as an app for Mac or Windows. <b>Not for iPad or iPhone.</b> <a href="#works">See what works</a>, <a href="#how">how it works</a>, or <a href="#faq">all questions</a>.</p>

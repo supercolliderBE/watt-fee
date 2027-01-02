@@ -126,9 +126,9 @@ From a check of the whole project in January 2027. Nobody's data is known to hav
 - [ ] The desktop app: no spelling checker, stricter settings, and the newest version of Electron
 - [x] Training files: refuse damaged or extremely long ones at once
 - [x] Deleting a saved route should also remove its maps from the browser's own memory
-- [ ] GitHub: turn on its warnings and private reports, and fix the versions of the tools that build the game
-- [ ] Update the build tools that have known warnings
-- [ ] Explain on the start page what the map services can see: an internet address, and roughly where a route is
+- [x] GitHub: turn on its warnings and private reports, and fix the versions of the tools that build the game
+- [x] Update the build tools that have known warnings
+- [x] Explain on the start page what the map services can see: an internet address, and roughly where a route is
 
 ## 6. Later, and only with a server
 

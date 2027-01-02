@@ -25,5 +25,10 @@
   "dependencies": {
     "@rapideditor/country-coder": "^6.0.0",
     "three": "^0.188.0"
+  },
+  "overrides": {
+    "@electron/asar": {
+      "glob": "^15.0.21"
+    }
   }
 }

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Opens the Windows app of a release on a real Windows computer of GitHub, and rides a little: gh workflow run try-app.yml -f release=desktop-0.1.7
+# The long numbers fix exactly which version of each tool runs: nobody can change it behind our back.
 name: Try the app
 on:
   workflow_dispatch:
@@ -14,8 +15,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
       - run: gh release download $env:RELEASE --pattern watt-fee-windows.zip
@@ -24,7 +25,7 @@ jobs:
           RELEASE: ${{ inputs.release }}
       - run: Expand-Archive watt-fee-windows.zip -DestinationPath try
       - run: node desktop/try.ts "try/Watt Fee-win32-x64/Watt Fee.exe" try/riding.png
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
           name: riding
