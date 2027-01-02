@@ -27,6 +27,7 @@ export function showRideScreen(root: HTMLElement, ride: Ride, route: { name: str
   const progress = addPart(top, "card progress");
   const speed = addNumber(progress, "km/h");
   const ridden = addNumber(progress, "km");
+  const climbed = addNumber(progress, "m ↑"); // over the whole ride
   const time = addNumber(progress, "");
   const note = addPart(top, "note");
 
@@ -38,7 +39,6 @@ export function showRideScreen(root: HTMLElement, ride: Ride, route: { name: str
   const details = addPart(bottom, "details");
   const showLap = addNumber(details, "", { label: ride.road.isLoop ? "Lap" : "Length" });
   const left = addNumber(details, "km", { label: ride.road.isLoop ? "Left in lap" : "Left" });
-  const climbed = addNumber(details, "m", { label: "Climbed" });
   const climbLeft = addNumber(details, "m", { label: ride.road.isLoop ? "Climb left in lap" : "Climb left" });
   const strip = addPart(bottom, "strip");
   const gradient = addNumber(strip, "%", { kind: "gradient" });

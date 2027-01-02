@@ -255,9 +255,9 @@ Stored on the rider's device and in their data folder. Everything is optional ex
 
 An original layout, readable from about 2 metres while pedalling hard.
 
-**Always visible:** power (3 second average) as the main number, heart rate, cadence, speed, elapsed time, distance ridden, current gradient.
+**Always visible:** power (3 second average) as the main number, heart rate, cadence, speed, elapsed time, distance ridden, height gained (asked for by the owner), current gradient.
 
-**Route:** a small elevation profile with a distance scale and the rider's position, and the distance to the top while on a climb. Lap, distance left, height gained and height left appear while paused, to keep the screen calm (the owner's choice).
+**Route:** a small elevation profile with a distance scale and the rider's position, and the distance to the top while on a climb. Lap, distance left and height left appear while paused, to keep the screen calm (the owner's choice).
 
 **During a workout:** current step, target against actual power, time left in the step, the next step, a bar showing progress through the whole plan, and controls to pause, skip, or raise and lower intensity.
 

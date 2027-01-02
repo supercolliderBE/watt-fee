@@ -57,12 +57,13 @@ body {
 .heart .value { color: var(--heart); }
 .cadence .value { color: var(--cadence); }
 
-/* Speed, distance and time in one strip */
+/* Speed, distance, metres climbed and time in one strip, about 72 wide at most */
 .top { position: fixed; top: var(--gap); left: 50%; transform: translateX(-50%); display: grid; justify-items: center; gap: calc(1.2 * var(--u)); }
-.progress { position: static; display: grid; grid-template-columns: repeat(3, minmax(calc(19 * var(--u)), auto)); padding: calc(0.6 * var(--u)) calc(1.6 * var(--u)); text-align: center; }
+.progress { position: static; display: grid; grid-template-columns: repeat(4, minmax(calc(16 * var(--u)), auto)); padding: calc(0.6 * var(--u)) calc(0.8 * var(--u)); text-align: center; }
+.progress .number { padding: 0 calc(1 * var(--u)); }
 .progress .number + .number { border-left: 1px solid var(--line); }
-.progress .value { font-size: calc(5 * var(--u)); line-height: 1.15; }
-.progress .unit { font-size: calc(2.1 * var(--u)); }
+.progress .value { font-size: calc(4.3 * var(--u)); line-height: 1.25; }
+.progress .unit { font-size: calc(1.9 * var(--u)); }
 .note { padding: calc(0.7 * var(--u)) calc(2.2 * var(--u)); border-radius: calc(10 * var(--u)); background: var(--green); box-shadow: var(--raised); color: #0b1a14; font-size: calc(2.6 * var(--u)); font-weight: 600; white-space: nowrap; }
 
 /* The training program, in the same panel */
@@ -286,15 +287,16 @@ label.choice { gap: 0.3rem; }
 #steady-part .slider > input { grid-column: 1 / 3; }
 .slider input { width: 100%; min-width: 0; margin: 0; accent-color: var(--accent); }
 
-/* A narrow window: speed, distance and time go below the buttons */
+/* A narrow window: speed, distance, climbing and time go below the buttons */
 @media (max-width: 760px) {
   :root { --u: min(1vh, 100vw / 78); --buttons: calc(38 * var(--u)); }
   .top { top: calc(10 * var(--u)); left: auto; right: var(--gap); transform: none; justify-items: end; width: calc(38 * var(--u)); }
-  .progress { width: 100%; grid-template-columns: repeat(3, auto); padding: calc(0.6 * var(--u)) calc(0.8 * var(--u)); }
+  .progress { width: 100%; grid-template-columns: repeat(2, auto); padding: calc(0.6 * var(--u)) calc(0.8 * var(--u)); }
+  .progress .number:nth-child(3) { border-left: none; }
   .progress .value { font-size: calc(4 * var(--u)); }
   .progress .unit { font-size: calc(1.8 * var(--u)); }
   /* Messages and menus go below that */
-  .big { margin-bottom: calc(9.5 * var(--u)); }
+  .big { margin-bottom: calc(14.5 * var(--u)); }
   #settings, #devices { max-height: 60vh; }
   #message { max-width: var(--buttons); margin-left: auto; }
   .note { white-space: normal; text-align: center; font-size: calc(2.4 * var(--u)); }
