@@ -46,11 +46,11 @@ export const WORKS: { title: string; className: string; items: string[] }[] = [
 export const FAQ: { id: string; title: string; questions: [question: string, answer: string][] }[] = [
   { id: "privacy", title: "Your data and the internet", questions: [
     ["What is sent to the internet, and what is not?", `
-      <p><b>Sent:</b> only requests for files. The game itself comes from GitHub. To draw the real land, it asks three map services for the pieces of map around your route. Like every website that you visit, they can see your internet address.</p>
+      <p><b>Sent:</b> only requests for files. The game itself comes from GitHub. To draw the real land, it asks two map services, or three for a route that you add yourself, for the pieces of map around your route. Like every website that you visit, they can see your internet address.</p>
       <p><b>Never sent by the game:</b> your name, weight, FTP, power, heart rate, rides, GPX files, training programs and settings. There is no server of ours that they could go to.</p>`],
     ["What do the map services get to know?", `
       <p>Not your GPX file, and not its GPS points. The game works out on your computer which square pieces of map lie around the road, and asks for those. The smallest are 1 to 2.5 km wide. So the services can tell roughly where the route is, and not who you are, when you rode there or how fast.</p>
-      ${list("Hills: Terrain Tiles, kept by Amazon", "Woods, fields and water: Microsoft Planetary Computer", "Buildings, roads and rivers: OpenFreeMap")}
+      ${list("Hills: Terrain Tiles, kept by Amazon", "Woods, fields and water: Microsoft Planetary Computer, only for routes that you add yourself. For all other routes they come with the game", "Buildings, roads and rivers: OpenFreeMap")}
       <p>The maps are then kept on your computer, so the same route normally does not ask again. If you save a route or a collection for offline, the game asks for its maps at that moment. In the app, the maps of all routes that come with the game are already inside, and it only asks for routes that you add yourself.</p>`],
     ["I add my own ride (GPX). What happens with it?", `
       <p>The file is read on your computer, and is not uploaded. The game keeps the name, the shape of the road, its heights and where it is. It does not keep the dates, times, heart rate, power or device that are in the file.</p>

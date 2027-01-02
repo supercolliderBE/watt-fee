@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Downloads the maps of all routes that come with the game, for the desktop app: node tools/get-maps.ts
 // They go in the folder maps/, which is not in git. What is there already is not asked again, so it can be stopped and started.
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { CoverTiles } from "../src/adapters/terrain/cover-tiles.ts";
+import { CoverTiles, ownCover } from "../src/adapters/terrain/cover-tiles.ts";
 import { fileOfMap, NOT_THERE } from "../src/adapters/terrain/map-pictures.ts";
 import { STREETS, streetMapAround } from "../src/adapters/terrain/street-map.ts";
 import { TerrainTiles } from "../src/adapters/terrain/terrain-tiles.ts";
@@ -73,4 +73,11 @@ await Promise.all(Object.entries(wanted).map(async ([kind, urls]) => {
   missing += waiting.length;
   console.log(`${kind}: ready, ${(bytes / 1e6).toFixed(0)} MB`);
 }));
+// Woods and water also go online with the game, so these are in git.
+for (const url of wanted.covers) {
+  const [from, to] = [join(root, "maps", fileOfMap(url)), join(root, "public", ownCover(url))];
+  if (!existsSync(from) || existsSync(to)) continue;
+  mkdirSync(dirname(to), { recursive: true });
+  copyFileSync(from, to);
+}
 console.log(missing > 0 ? `${missing} files are missing. Run this again later.` : "All maps are there.");

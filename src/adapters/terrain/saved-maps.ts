@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { RouteLocation } from "../../core/route/location.ts";
-import { CoverTiles } from "./cover-tiles.ts";
+import { CoverTiles, ownCover } from "./cover-tiles.ts";
 import { loadSaved, SAVED_IN } from "./map-pictures.ts";
 import { streetFiles, streetMapAround } from "./street-map.ts";
 import { TerrainTiles } from "./terrain-tiles.ts";
@@ -19,9 +19,9 @@ async function filesOf(id: string): Promise<Files | undefined> {
   return (await (await open()).match(listOf(id)))?.json() as Promise<Files> | undefined;
 }
 
-/** Downloads all maps around a road, and fails if any of them cannot be kept. What was downloaded before is not asked again. */
+/** Downloads all maps around a road, and fails if any of them cannot be kept. `isBuiltIn`: the route comes with the game. What was downloaded before is not asked again. */
 export async function saveMaps(
-  id: string, location: RouteLocation, road: readonly { east: number; north: number }[], onProgress: (part: number) => void, signal: AbortSignal, waitMs = 1500,
+  id: string, location: RouteLocation, road: readonly { east: number; north: number }[], onProgress: (part: number) => void, signal: AbortSignal, isBuiltIn: boolean, waitMs = 1500,
 ): Promise<void> {
   const files: Files = [];
   let hasFailed = false;
@@ -53,7 +53,7 @@ export async function saveMaps(
   // The game itself says what it would load.
   const all = Promise.all([
     TerrainTiles.around(location, road, show(0), async (url) => (await keep(url, () => loadSaved(url, undefined, true)), new Float32Array())),
-    CoverTiles.around(location, road, show(1), async (url) => (await keep(url, () => loadSaved(url, undefined, true)), undefined)),
+    CoverTiles.around(location, road, show(1), async (url) => (await keep(url, () => loadSaved(url, isBuiltIn ? async () => ownCover(url) : undefined, true)), undefined)),
     streetMapAround(location, road, show(2), async (zoom, x, y) => {
       const { url, load } = street(zoom, x, y);
       await keep(url, load);

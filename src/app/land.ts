@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { CoverTiles } from "../adapters/terrain/cover-tiles.ts";
+import { CoverTiles, ownCover } from "../adapters/terrain/cover-tiles.ts";
 import { loadPicture, useMapsFrom } from "../adapters/terrain/map-pictures.ts";
 import { streetMapAround, tileLoader } from "../adapters/terrain/street-map.ts";
 import { loadTile, TerrainTiles } from "../adapters/terrain/terrain-tiles.ts";
@@ -19,12 +19,15 @@ export class Land {
   hasFailed = false;
   private readonly parts = [0, 0, 0];
   private readonly stopper = new AbortController();
+  private readonly isBuiltIn: boolean;
   private readonly maps: Promise<(() => Ground) | undefined>;
 
   private readonly log: (line: string) => void;
 
-  constructor(route: Route, log: (line: string) => void) {
+  /** `isBuiltIn`: the route comes with the game. */
+  constructor(route: Route, isBuiltIn: boolean, log: (line: string) => void) {
     this.route = route;
+    this.isBuiltIn = isBuiltIn;
     this.log = log;
     this.maps = this.load();
   }
@@ -55,7 +58,7 @@ export class Land {
     // Without the map of woods and water there are still real hills.
     const [hills, covers, streets] = await Promise.all([
       TerrainTiles.around(location, drawn, this.show(0), (url) => loadTile(url, signal)).catch(failed("The real land")),
-      CoverTiles.around(location, drawn, this.show(1), (url) => loadPicture(url, signal)).catch(failed("The real woods and water")),
+      CoverTiles.around(location, drawn, this.show(1), (url) => loadPicture(url, signal, this.isBuiltIn ? async () => ownCover(url) : undefined)).catch(failed("The real woods and water")),
       streetMapAround(location, drawn, this.show(2), tileLoader(signal)).catch(failed("The real buildings, side roads and rivers")),
     ]);
     this.part = 1;
@@ -78,10 +81,12 @@ export class LandAhead {
   private id: string | undefined;
 
   private readonly find: (id: string) => Promise<Route | undefined>;
+  private readonly isBuiltIn: (id: string) => boolean;
   private readonly log: (line: string) => void;
 
-  constructor(find: (id: string) => Promise<Route | undefined>, log: (line: string) => void) {
+  constructor(find: (id: string) => Promise<Route | undefined>, isBuiltIn: (id: string) => boolean, log: (line: string) => void) {
     this.find = find;
+    this.isBuiltIn = isBuiltIn;
     this.log = log;
   }
 
@@ -98,7 +103,7 @@ export class LandAhead {
     if (this.id !== id) return undefined;
     if (isGood()) return this.land; // it was asked twice
     this.land?.stop();
-    this.land = route ? new Land(route, this.log) : undefined;
+    this.land = route ? new Land(route, this.isBuiltIn(id), this.log) : undefined;
     return this.land;
   }
 

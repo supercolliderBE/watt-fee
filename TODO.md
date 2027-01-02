@@ -4,6 +4,8 @@ What is left, in the order that seems best. Details and decisions are in [SPEC.m
 
 ## 1. Check on real equipment
 
+On 2 January 2027 the owner rode on the real trainer, with heart rate sent by a Garmin watch: all works really well. What is below was not named one by one.
+
 - [ ] A short training program on the real trainer, then Save the log
 - [ ] Day and night: is the road easy to see from the bike at night, and is an hour for a whole day right?
 - [ ] After the finish the rider goes on, over the roundabout and back: does that feel right, also after a sprint?
@@ -99,7 +101,8 @@ The others are suggestions. Names of races are often protected, so collections g
 
 ## 5. Better rides
 
-- [ ] Faster first visit to a route: one slow picture of the land cover (Microsoft) can hold up the start for 10 seconds or more. Perhaps start without it, or ask again sooner
+- [x] Faster first visit to a route: the maps of woods and water of all routes in the game now come with the game. Routes that riders add themselves still wait for Microsoft
+- [ ] Streams and waterfalls: built, look at Trollstigen (around km 6 and 7.8) and the Stelvio
 - [x] Sound: tyres, freewheel, wind and birds, with a slider in the menu
 - [x] Put recorded rides in the file with a rider's profile
 - [ ] History: weekly totals and personal bests

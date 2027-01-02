@@ -32,6 +32,7 @@ import { StreetLamps } from "./street-lamps.ts";
 import { extend, SPOTS } from "./shading.ts";
 import { tarmacMaterial } from "./tarmac.ts";
 import { vergeMaterial } from "./verge.ts";
+import { riverMaterial } from "./river.ts";
 import { holesFor, stoneworks, wayMaterial, wayMeshes, type Hole } from "./ways.ts";
 import { bend, shiny } from "./shine.ts";
 import { weathered } from "./weathered.ts";
@@ -201,7 +202,7 @@ export class Landscape {
     this.landMaterial = landMaterial(grain, this.time, world.land.hasLimestone, closeUp, soilOf(world.region));
     this.wayMaterial = onLand(wayMaterial(grain));
     this.pitchMaterial = onLand(pitchMaterial());
-    this.riverMaterial = onLand(landMaterial(grain, this.time, world.land.hasLimestone));
+    this.riverMaterial = onLand(riverMaterial(this.time));
 
     // Shadows come from the simplest form of a tree. Leaves get no shadows themselves: that would be slow, and
     // too dark. Their light depends on where in the crown they are.

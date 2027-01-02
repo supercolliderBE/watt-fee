@@ -14,6 +14,7 @@ import { withCountry } from "./with-country.ts";
 
 const STANDARD = FAMOUS_ROUTES.find(({ id }) => id === DEFAULT_ROUTE_ID)!;
 const BUILT_IN = [...FAMOUS_ROUTES, ...COLLECTIONS.flatMap(({ routes }) => routes)];
+const isBuiltIn = (id: string) => BUILT_IN.some((one) => one.id === id);
 
 export const countryOf = ({ location }: Route) => location?.country;
 
@@ -46,7 +47,7 @@ export class Routes {
     this.own = own;
     this.deps = deps;
     this.chosen = this.summaryOf(chosenId);
-    this.ahead = new LandAhead((id) => this.find(id), deps.log);
+    this.ahead = new LandAhead((id) => this.find(id), isBuiltIn, deps.log);
   }
 
   choose(id: string): void {
@@ -79,7 +80,7 @@ export class Routes {
       isRiding,
       ride: ({ id }) => ride(id),
       isBusy,
-      offline: offlineRoutes((id) => this.find(id), (id) => BUILT_IN.some((one) => one.id === id), isGameKept),
+      offline: offlineRoutes((id) => this.find(id), isBuiltIn, isGameKept),
     });
   }
 

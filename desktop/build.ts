@@ -16,7 +16,7 @@ const parts = join(root, "node_modules/.watt-fee-app"); // only what goes in the
 rmSync(parts, { recursive: true, force: true });
 mkdirSync(join(parts, "desktop"), { recursive: true });
 
-await build({ root, logLevel: "warn" });
+await build({ root, logLevel: "warn", publicDir: false }); // all maps are in the folder below
 cpSync(join(root, "dist"), join(parts, "dist"), { recursive: true });
 const maps = join(root, "maps");
 if (existsSync(maps)) cpSync(maps, join(parts, "dist/maps"), { recursive: true });

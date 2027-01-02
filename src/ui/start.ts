@@ -34,7 +34,7 @@ const PROMISES = [
 ];
 
 /** What others can see all the same. It has to be exactly true, like the answers in faq.ts. */
-const SEEN = "<b>What others can see:</b> the game comes from GitHub, and its maps from Amazon, Microsoft and OpenFreeMap. Like every website, they see your internet address. The map services can also tell roughly where your route is. Your name, weight, heart rate and rides are never sent.";
+const SEEN = "<b>What others can see:</b> the game comes from GitHub, and its maps from Amazon and OpenFreeMap, and for routes that you add yourself also from Microsoft. Like every website, they see your internet address. The map services can also tell roughly where your route is. Your name, weight, heart rate and rides are never sent.";
 
 /** Why the game exists, in the reasons that its maker gave. */
 const MISSION = [

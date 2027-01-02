@@ -59,8 +59,8 @@ export async function inParallel<T>(all: readonly T[], work: (one: T) => Promise
  * Loads the pixels of one picture: red, green, blue and alpha, row by row from the north-west. It is then kept in this
  * browser, so that the same route also works without internet. Undefined if the service has no map of this place.
  */
-export async function loadPicture(url: string, signal?: AbortSignal): Promise<Uint8ClampedArray | undefined> {
-  const answer = await loadSaved(url, undefined, false, signal);
+export async function loadPicture(url: string, signal?: AbortSignal, addressOf?: () => Promise<string>): Promise<Uint8ClampedArray | undefined> {
+  const answer = await loadSaved(url, addressOf, false, signal);
   if (!answer) return undefined;
   const picture = await createImageBitmap(await answer.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
   const pen = new OffscreenCanvas(PIXELS, PIXELS).getContext("2d", { willReadFrequently: true })!;

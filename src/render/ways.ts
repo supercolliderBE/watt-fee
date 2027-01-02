@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { BufferGeometry, Color, Float32BufferAttribute, Mesh, MeshLambertMaterial, Vector3, type Material, type Texture } from "three";
 import type { World } from "../world/generate.ts";
+import { fallAlong } from "../world/fall.ts";
 import { CELL_M } from "../world/land.ts";
 import { alongLand, type Flat } from "../world/shapes.ts";
 import type { Span } from "../world/spans.ts";
@@ -35,9 +36,10 @@ export function* wayMeshes(world: World, stretch: number, origin: Flat, dry: Mat
       const middle = way.line[way.line.length >> 1]!;
       const color = way.kind === "path" && land.town.has(middle.east, middle.north) ? PAVED_PATH : COLORS[way.kind];
       const half = way.widthM / 2;
+      const falls = isWater ? fallAlong(way.line, (east, north) => land.heightAt(east, north)) : undefined;
       const edges = edgesOf(way).map(({ left, right }, i) => {
-        const shown = way.line[i]!.isEnd ? 0 : 1;
-        return { left: { ...left, side: -half, shown }, right: { ...right, side: half, shown } };
+        const same = { shown: way.line[i]!.isEnd ? 0 : 1, alongM: 0, steep: 0, ...falls?.[i] };
+        return { left: { ...left, side: -half, ...same }, right: { ...right, side: half, ...same } };
       });
       for (let i = 1; i < edges.length; i++) {
         if (i % 8 === 0) yield;
@@ -50,21 +52,22 @@ export function* wayMeshes(world: World, stretch: number, origin: Flat, dry: Mat
               const { east, north } = place;
               const v = ((east - p.east) * (r.north - p.north) - (r.east - p.east) * (north - p.north)) / size;
               const w = ((q.east - p.east) * (north - p.north) - (east - p.east) * (q.north - p.north)) / size;
-              const mix = (key: "side" | "shown") => p[key] * (1 - v - w) + q[key] * v + r[key] * w;
+              const mix = (key: "side" | "shown" | "alongM" | "steep") => p[key] * (1 - v - w) + q[key] * v + r[key] * w;
               const height = isWater ? land.heightAt(east, north) : ways!.heightAt(place, land);
               // The same light as the land around it.
               const [x, z] = [land.heightAt(east - CELL_M, north) - land.heightAt(east + CELL_M, north), land.heightAt(east, north + CELL_M) - land.heightAt(east, north - CELL_M)];
               const steep = Math.hypot(x, 2 * CELL_M, z);
               return {
                 position: [east - origin.east, height + ABOVE_LAND_M, origin.north - north],
-                normal: isWater ? [0, 1, 0] : [x / steep, (2 * CELL_M) / steep, z / steep], place: [mix("side"), half, mix("shown")],
+                normal: [x / steep, (2 * CELL_M) / steep, z / steep],
+                place: isWater ? [mix("side"), half, mix("alongM"), mix("steep")] : [mix("side"), half, mix("shown"), order.indexOf(way.kind)],
               };
             });
             for (let k = 2; k < corners.length; k++) {
               for (const corner of [corners[0]!, corners[k - 1]!, corners[k]!]) {
                 positions.push(...corner.position);
                 normals.push(...corner.normal);
-                places.push(...corner.place, order.indexOf(way.kind));
+                places.push(...corner.place);
                 colors.push(color.r, color.g, color.b);
               }
             }
@@ -78,9 +81,9 @@ export function* wayMeshes(world: World, stretch: number, origin: Flat, dry: Mat
     geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
     geometry.setAttribute("normal", new Float32BufferAttribute(normals, 3));
     geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
-    if (isWater) geometry.setAttribute("water", new Float32BufferAttribute(new Float32Array(positions.length / 3).fill(1), 1));
-    else geometry.setAttribute("way", new Float32BufferAttribute(places, 4));
+    geometry.setAttribute(isWater ? "flow" : "way", new Float32BufferAttribute(places, 4));
     const mesh = new Mesh(geometry, isWater ? wet : dry);
+    if (isWater) mesh.renderOrder = -1; // side roads go over it
     mesh.position.set(origin.east, 0, -origin.north);
     mesh.receiveShadow = true;
     meshes.push(mesh);

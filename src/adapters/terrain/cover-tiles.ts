@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Cover, CoverMap, RouteLocation } from "../../core/route/location.ts";
-import { inParallel, keyOf, levelsAt, loadPicture, onMap, PIXELS, tilesAround, wrapped, type Level } from "./map-pictures.ts";
+import { fileOfMap, inParallel, keyOf, levelsAt, loadPicture, onMap, PIXELS, tilesAround, wrapped, type Level } from "./map-pictures.ts";
 import { SERVICES } from "./services.ts";
 
 // ESA WorldCover: what covers the land, seen by satellites in 2021, for every 10 m. The map is ESA's. Microsoft's
@@ -19,6 +19,12 @@ const COLORS: [color: number, cover: Cover][] = [
 ];
 const COVERS = COLORS.map(([, cover]) => cover);
 const NUMBERS = new Map(COLORS.map(([color], i) => [color, i + 1]));
+
+/**
+ * Where the game itself has a picture: in the folder public/covers, which tools/get-maps.ts fills for all routes that come with
+ * the game. The service can take half a minute for a place that nobody asked for lately, and this map never changes.
+ */
+export const ownCover = (url: string): string => `covers/${fileOfMap(url).replace(/^.*WebMercatorQuad\//, "").replace("@1x.png", "")}.png`;
 
 type LoadPicture = (url: string) => Promise<Uint8ClampedArray | undefined>;
 

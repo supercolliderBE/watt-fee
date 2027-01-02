@@ -62,7 +62,7 @@ export function offlineRoutes(load: (id: string) => Promise<Route | undefined>, 
           if (!route) throw new Error("The route could not be loaded");
           const { points, isLoop } = route.segments[0]!;
           if (route.location && (await savedBytes([id])) === undefined) {
-            await saveMaps(id, route.location, new Road(points, isLoop).drawn, (part) => show((i + part) / ids.length), signal);
+            await saveMaps(id, route.location, new Road(points, isLoop).drawn, (part) => show((i + part) / ids.length), signal, isBuiltIn(id));
           }
           show((i + 1) / ids.length);
         }

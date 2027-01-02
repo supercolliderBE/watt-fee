@@ -21,7 +21,7 @@ function slowInternet() {
 
 test("choosing another route stops asking for the land of the one before", async () => {
   const asked = slowInternet();
-  const ahead = new LandAhead(async (id) => real(id), () => {});
+  const ahead = new LandAhead(async (id) => real(id), () => false, () => {});
   const first = (await ahead.load("a"))!;
   await vi.waitFor(() => expect(asked.length).toBeGreaterThan(10));
   expect(await ahead.load("a")).toBe(first); // goes on with the same
@@ -39,7 +39,7 @@ test("land that failed is tried again, and a route that is not there gives nothi
   vi.stubGlobal("caches", { open: async () => { throw new Error("not allowed"); } });
   vi.stubGlobal("fetch", async () => { throw new Error("no internet"); });
   const lines: string[] = [];
-  const ahead = new LandAhead(async (id) => { if (id === "gone") throw new Error("no file"); return real(id); }, (line) => lines.push(line));
+  const ahead = new LandAhead(async (id) => { if (id === "gone") throw new Error("no file"); return real(id); }, () => false, (line) => lines.push(line));
   const first = (await ahead.load("a"))!;
   expect(await first.ground()).toBeUndefined();
   expect(first).toMatchObject({ hasFailed: true, part: 1 });
