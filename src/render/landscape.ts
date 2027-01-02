@@ -190,11 +190,11 @@ export class Landscape {
     this.world = world;
     this.rockForms = closeUp ? ROCK_FORMS : 3;
     this.roadside = new RoadsideModels(ROAD_WIDTH_M, routeName, world.region, world.country, closeUp);
-    this.roadStyle = world.street ? { ...roadStyleOf(world.country), middle: undefined, edge: undefined } : roadStyleOf(world.country); // no lines in a narrow street
+    this.roadStyle = world.street.isOld ? { ...roadStyleOf(world.country), middle: undefined, edge: undefined } : roadStyleOf(world.country); // no lines in a narrow street
     this.roadPosts = new RoadPosts(this.roadStyle);
     this.streetLamps = new StreetLamps(world.region);
     const isInSnow = world.land.ground?.climate === "antarctic";
-    this.tarmac = tarmacMaterial(ROAD_WIDTH_M, world.road.isLoop ? world.road.lengthM : 1e9, grain, isInSnow, closeUp, world.land.hasLimestone);
+    this.tarmac = tarmacMaterial(world.road.isLoop ? world.road.lengthM : 1e9, grain, isInSnow, closeUp, world.land.hasLimestone);
     this.verge = vergeMaterial(grain, isInSnow, closeUp, world.land.hasLimestone, soilOf(world.region));
     this.landMaterial = landMaterial(grain, this.time, world.land.hasLimestone, closeUp, soilOf(world.region));
     this.wayMaterial = onLand(wayMaterial(grain));

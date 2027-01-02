@@ -35,13 +35,22 @@ export function shareOf(surfaces: SurfaceList, surface: Surface, lengthM: number
   return metres / lengthM;
 }
 
-/** Finds out what a road is made of, from the ways of a map. For each place it looks at the nearest way that goes in the same direction. */
-export function surfacesAlong(
-  road: readonly { east: number; north: number; heading: number; distanceM: number }[], ways: readonly { surface: Surface; line: readonly { east: number; north: number }[] }[],
-): SurfaceList {
+/** Finds out what a road is made of, from the ways of a map. */
+export function surfacesAlong(road: Parameters<typeof valuesAlong>[0], ways: readonly { surface: Surface; line: readonly { east: number; north: number }[] }[]): SurfaceList {
+  const all = valuesAlong<Surface>(road, ways.map(({ surface, line }) => ({ value: surface, line })), "tarmac");
+  return all[0]?.[1] === "tarmac" ? all.slice(1) : all;
+}
+
+/**
+ * Where something about a road changes, from the ways of a map. For each place it looks at the nearest way that goes in the
+ * same direction. With `lessLikelyM`, a way counts as that much further away.
+ */
+export function valuesAlong<Value>(
+  road: readonly { east: number; north: number; heading: number; distanceM: number }[], ways: readonly { value: Value; line: readonly { east: number; north: number }[]; lessLikelyM?: number }[], usual: Value,
+): [fromM: number, value: Value][] {
   const finder = new RoadFinder(road, 50);
-  const nearest = road.map(() => ({ awayM: BESIDE_M, surface: "tarmac" as Surface }));
-  for (const { surface, line } of ways) {
+  const nearest = road.map(() => ({ awayM: BESIDE_M, value: usual }));
+  for (const { value, line, lessLikelyM = 0 } of ways) {
     for (let i = 1; i < line.length; i++) {
       const [a, b] = [line[i - 1]!, line[i]!];
       const [dx, dy] = [b.east - a.east, b.north - a.north];
@@ -50,21 +59,19 @@ export function surfacesAlong(
       for (const j of finder.within(Math.min(a.east, b.east) - BESIDE_M, Math.min(a.north, b.north) - BESIDE_M, Math.max(a.east, b.east) + BESIDE_M, Math.max(a.north, b.north) + BESIDE_M)) {
         const { east, north, heading } = road[j]!;
         const along = ((east - a.east) * dx + (north - a.north) * dy) / length;
-        const awayM = Math.abs((east - a.east) * dy - (north - a.north) * dx) / length;
+        const awayM = Math.abs((east - a.east) * dy - (north - a.north) * dx) / length + lessLikelyM;
         if (along < -1 || along > length + 1 || awayM >= nearest[j]!.awayM || Math.abs(Math.cos(heading) * dx + Math.sin(heading) * dy) < ALONG * length) continue;
-        nearest[j] = { awayM, surface };
+        nearest[j] = { awayM, value };
       }
     }
   }
-  const all: SurfaceList = [];
-  const add = (fromM: number, surface: Surface) => {
-    if ((all.at(-1)?.[1] ?? "tarmac") !== surface) all.push([fromM, surface]);
-  };
+  const all: [number, Value][] = [];
   // A short piece is nearly always a crossing, or a mistake.
   for (let i = 0; i < road.length;) {
     let end = i;
-    while (end < road.length && nearest[end]!.surface === nearest[i]!.surface) end++;
-    if ((road[end] ?? road.at(-1)!).distanceM - road[i]!.distanceM >= SHORTEST_M) add(Math.round(road[i]!.distanceM), nearest[i]!.surface);
+    while (end < road.length && nearest[end]!.value === nearest[i]!.value) end++;
+    const isLong = (road[end] ?? road.at(-1)!).distanceM - road[i]!.distanceM >= SHORTEST_M;
+    if (isLong && all.at(-1)?.[1] !== nearest[i]!.value) all.push([Math.round(road[i]!.distanceM), nearest[i]!.value]);
     i = end;
   }
   return all;

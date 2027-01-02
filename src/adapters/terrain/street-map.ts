@@ -13,10 +13,10 @@ export const STREETS = "https://tiles.openfreemap.org/planet";
 const LEVEL: Level = { zoom: 14, aroundM: 600 };
 const SMALLEST_M2 = 9;
 const USUAL_HEIGHT_M = 8;
-/** How wide each class is drawn. Classes that are not here, such as railways, are left out. */
+/** How wide each class usually is. The map has no measured widths. Classes that are not here, such as railways, are left out. */
 const ROADS: Record<string, [kind: Way["kind"], widthM: number]> = {
-  motorway: ["street", 10], trunk: ["street", 7], primary: ["street", 7], secondary: ["street", 6], tertiary: ["street", 5.5],
-  minor: ["street", 4.5], service: ["street", 3], track: ["track", 2.6], path: ["path", 1.3],
+  motorway: ["street", 10], trunk: ["street", 8], primary: ["street", 7.5], secondary: ["street", 6.8], tertiary: ["street", 6],
+  minor: ["street", 5], service: ["street", 3.5], track: ["track", 2.8], path: ["path", 1.3],
 };
 /** Classes in the layer with what covers the land. Its parks are finer than what a satellite sees. */
 const GREENS: Record<string, Green["kind"]> = { grass: "grass", wood: "trees" };

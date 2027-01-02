@@ -13,21 +13,21 @@ import { weathered } from "./weathered.ts";
  * of it is gravel, and cobbles, and metres along the road again, counted from close by because small stones need exact numbers.
  * `roofed` is 1 in a tunnel, where it stays dry.
  */
-export function tarmacMaterial(widthM: number, lengthM: number, grain: Texture, isInSnow = false, closeUp?: CloseUp, hasChips = false): MeshLambertMaterial {
+export function tarmacMaterial(lengthM: number, grain: Texture, isInSnow = false, closeUp?: CloseUp, hasChips = false): MeshLambertMaterial {
   return shiny(lampLit(weathered(extend(new MeshLambertMaterial({ side: DoubleSide }), { grain: { value: grain }, ...(closeUp && uniformsOf(closeUp, "road")) }, {
-    common: "attribute vec2 road;\nattribute vec3 surface;\nattribute float roofed;\nvarying vec2 vRoad;\nvarying vec3 vSurface;\nvarying float vRoofed;",
-    begin_vertex: "vRoad = road;\nvSurface = surface;\nvRoofed = roofed;",
+    common: "attribute vec3 road;\nattribute vec3 surface;\nattribute float roofed;\nvarying vec2 vRoad;\nvarying float vHalf;\nvarying vec3 vSurface;\nvarying float vRoofed;",
+    begin_vertex: "vRoad = road.xy;\nvHalf = road.z;\nvSurface = surface;\nvRoofed = roofed;",
   }, {
     common: isInSnow ? SURFACE.replace(GRASS_ON_GRAVEL, "vec3(1.5, 1.57, 1.65)") : closeUp ? (hasChips ? CHIPS : SMOOTH) : SURFACE,
     emissivemap_fragment: WET,
     normal_fragment_maps: bend("roadRelief"),
-    map_fragment: `diffuseColor.rgb = surfaceOf(vRoad, vSurface, ${(widthM / 2).toFixed(2)}, ${lengthM.toFixed(1)});`,
-  }), WEATHER.replace("HALF", (widthM / 2).toFixed(2)))), GLOSS);
+    map_fragment: `diffuseColor.rgb = surfaceOf(vRoad, vSurface, vHalf, ${lengthM.toFixed(1)});`,
+  }), WEATHER)), GLOSS);
 }
 
 /** Wheels keep the middle of the road free of snow. A wet road is darker, and shows the sky in its puddles. */
 const WEATHER = /* glsl */ `
-    snowHere *= (1.0 - vRoofed) * smoothstep(0.72, 1.0, abs(vRoad.x) / HALF + 0.2 * spots(vRoad * vec2(0.9, 0.35)) + 0.12 * spots(vRoad * 2.7));
+    snowHere *= (1.0 - vRoofed) * smoothstep(0.72, 1.0, abs(vRoad.x) / vHalf + 0.2 * spots(vRoad * vec2(0.9, 0.35)) + 0.12 * spots(vRoad * 2.7));
 `;
 const WET = /* glsl */ `
   float wetHere = wetness * (1.0 - vRoofed) * (1.0 - 0.8 * vSurface.x) * (1.0 - snowHere);
@@ -47,6 +47,7 @@ const GRASS_ON_GRAVEL = "vec3(0.62, 0.72, 0.38)";
 const SURFACE = /* glsl */ `
 uniform sampler2D grain;
 varying vec2 vRoad;
+varying float vHalf;
 varying vec3 vSurface;
 varying float vRoofed;
 float glossHere = 0.0; // how wet it shines

@@ -39,7 +39,7 @@ export function roundaboutMeshes(turn: TurningPlace, edgesFromM: number, kind: S
   /** `places` are metres across and along the road. */
   const road = (corners: [Corner, Corner, Corner], places: [number, number][]) => triangle(surface, corners, [0, 0, 1], (i) => {
     const [across, along] = places[i]!;
-    surface.places.push(across, along + 1000);
+    surface.places.push(across, along + 1000, HALF_M);
     surface.surfaces.push(Number(kind === "gravel"), Number(kind === "cobbles"), along);
   });
   const face = ([a, b, c, d]: [Corner, Corner, Corner, Corner], normal: Corner, color: Color, made = PLAIN) => {
@@ -117,8 +117,8 @@ export function roundaboutMeshes(turn: TurningPlace, edgesFromM: number, kind: S
     geometry.setAttribute("surface", new Float32BufferAttribute(surfaces, 3));
     if (colors.length > 0) geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
     else {
-      geometry.setAttribute("road", new Float32BufferAttribute(places, 2));
-      geometry.setAttribute("roofed", new Float32BufferAttribute(new Float32Array(places.length / 2), 1));
+      geometry.setAttribute("road", new Float32BufferAttribute(places, 3));
+      geometry.setAttribute("roofed", new Float32BufferAttribute(new Float32Array(places.length / 3), 1));
     }
     const mesh = new Mesh(geometry, material);
     mesh.position.set(turn.east, turn.height, -turn.north);

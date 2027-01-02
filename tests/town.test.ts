@@ -19,9 +19,9 @@ const shownIn = (world: World) => world.stretches.flatMap((_, i) => world.stretc
 const city = worldOf(rows(35, 45, 20));
 const village = worldOf(rows(11, 30, 6));
 
-test("a city shows all its buildings, and a village about half", () => {
+test("towns and villages show all their buildings near the road", () => {
   expect(shownIn(city) / rows(35, 45, 20).length).toBeGreaterThan(0.95);
-  expect(shownIn(village) / rows(11, 30, 6).length).toBeLessThan(0.65);
+  expect(shownIn(village) / rows(11, 30, 6).length).toBeGreaterThan(0.95);
 });
 
 test("the ground of a city is paved, except in its parks", () => {

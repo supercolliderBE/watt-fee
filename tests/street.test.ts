@@ -30,17 +30,16 @@ test("houses stand right beside a narrow street, and none is left out", () => {
   const houses = shownIn(make(4.6));
   expect(houses.length).toBe(6);
   for (const { corners } of houses) expect(Math.min(...corners.map(({ north }) => north))).toBeCloseTo(4);
-  expect(shownIn(make()).every(({ corners }) => corners.every(({ north }) => north > 6))).toBe(true);
+  expect(shownIn(make()).every(({ corners }) => corners.every(({ north }) => north > 3.9))).toBe(true);
 });
 
 test("there is a pavement up to the houses, and only on their side", () => {
   const { street } = make(4.6);
   const at = road.drawn.findIndex(({ distanceM }) => distanceM >= 120);
-  expect(street!.pavementTo(at, -1)).toBeCloseTo(4.2);
-  expect(street!.pavementTo(at, 1)).toBe(0);
+  expect(street.pavementTo(at, -1)).toBeCloseTo(4.2);
+  expect(street.pavementTo(at, 1)).toBe(0);
   const far = road.drawn.findIndex(({ distanceM }) => distanceM >= 300);
-  expect(street!.pavementTo(far, -1)).toBe(0);
-  expect(make().street).toBeUndefined();
+  expect(street.pavementTo(far, -1)).toBe(0);
 });
 
 test("nothing stands or grows on the street or its pavement", () => {
@@ -55,7 +54,7 @@ test("nothing stands or grows on the street or its pavement", () => {
       if (east > 105 && east < 140 && !roadside.lamps.some((lamp) => lamp.east === east)) expect(north > 0 && north < 4).toBe(false);
     }
   }
-  expect(world.street!.lessM).toBeCloseTo((ROAD_WIDTH_M - 4.6) / 2);
+  expect(world.street.lessAt(40)).toBeCloseTo((ROAD_WIDTH_M - 4.6) / 2);
 });
 
 test("a house with a corner cut out is not drawn over the road", () => {
@@ -71,4 +70,18 @@ test("a house with a corner cut out is not drawn over the road", () => {
     const [east, north] = [from.east + ((to.east - from.east) * k) / 20, from.north + ((to.north - from.north) * k) / 20];
     for (let m = 0; m < bent.lengthM; m++) expect(Math.hypot(bent.at(m).east - east, bent.at(m).north - north)).toBeGreaterThan(2.5);
   }
+});
+
+test("the map decides how wide each road is, with slow changes", () => {
+  const way = (kind: "street" | "path", widthM: number, from: number, to: number, north = 0) => ({ kind, widthM, on: "land" as const, line: [{ east: from, north }, { east: to, north }] });
+  const ways = [way("street", 7.5, -60, 200), way("street", 5, 200, 460), way("path", 1.3, -60, 460, 2)];
+  const there = new Ground({ heightAt: () => 100 }, { latitude: 50.5, longitude: 5.2, middleLatitude: 50.5 }, undefined, { buildings, ways });
+  const { street, widths } = new World(road, 1, there, "Belgium");
+  expect(widths.map(([, widthM]) => widthM)).toEqual([7.5, 5]); // the path beside it does not count
+  expect(2 * street.halfNear(100)).toBeCloseTo(7.5);
+  expect(2 * street.halfNear(330)).toBeCloseTo(5);
+  for (let m = 0; m < 400; m += 5) expect(Math.abs(street.halfNear(m + 5) - street.halfNear(m))).toBeLessThan(0.2);
+  // A row of six houses is a village, which has a pavement.
+  expect(street.pavementTo(street.sampleAt(120), -1)).toBeGreaterThan(street.halfNear(120) + 0.9);
+  expect(street.pavementTo(street.sampleAt(300), -1)).toBe(0);
 });

@@ -52,6 +52,8 @@ const RAIN_HAZE = 4.5; // times more than on a clear day
 const ANCHOR_M = 200;
 const UP = new Vector3(0, 1, 0);
 
+const FROM_EDGE_M = 0.9; // riders stay this far from the edge of the road
+
 /** Draws a ride. It only reads the ride and the world, and decides nothing. */
 export class RideView {
   private renderer = new WebGLRenderer({ antialias: true });
@@ -239,6 +241,11 @@ export class RideView {
     return sun;
   }
 
+  /** To the right of the middle of the road. On a narrow road closer to it, but on the right side. */
+  private offsetOf({ position: { offsetM, distanceM } }: Ride["riders"][number]): number {
+    return Math.sign(offsetM) * Math.min(Math.abs(offsetM), Math.max(0.4, this.world.street.halfNear(distanceM) - FROM_EDGE_M));
+  }
+
   /** `elapsedS` is the time since the last drawing, for the turning legs: 0 in a pause. For the weather, `passedS` goes on. */
   draw(elapsedS: number, passedS = elapsedS): void {
     const { ride } = this;
@@ -247,7 +254,7 @@ export class RideView {
       const distanceM = this.ride.shownDistanceM(rider);
       const here = ride.shownAt(rider);
       shown.heading = turnTowards(shown.heading, here.heading, elapsedS * 8);
-      const { east, north } = beside({ ...here, heading: shown.heading }, rider.position.offsetM);
+      const { east, north } = beside({ ...here, heading: shown.heading }, this.offsetOf(rider));
       const shakeM = SHAKE_M[this.ride.surfaceAt(rider)] * Math.min(1, rider.speedMps / 6);
       model.group.position.set(east, here.height + shakeM * (Math.sin(distanceM * 23) + Math.sin(distanceM * 41 + 1)), -north);
       model.group.rotation.y = shown.heading;
@@ -273,7 +280,7 @@ export class RideView {
     this.rush += (rush - this.rush) * (1 - Math.exp(-elapsedS * 1.2));
     this.camera.fov = WIDE + WIDER * this.rush;
     this.camera.updateProjectionMatrix();
-    const { east, north } = beside({ ...here, heading: this.cameraHeading }, followed.position.offsetM);
+    const { east, north } = beside({ ...here, heading: this.cameraHeading }, this.offsetOf(followed));
     // The camera hardly tilts with the road, so that a climb rises in front of the rider.
     this.camera.position.set(east - BEHIND_M * lookEast, here.height + ABOVE_M, -(north - BEHIND_M * lookNorth));
     this.camera.lookAt(east + 8 * lookEast, here.height + 0.75 + (ahead.height - here.height) * 0.3, -(north + 8 * lookNorth));

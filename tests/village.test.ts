@@ -76,7 +76,7 @@ test("buildings never stand on the road", () => {
   const placed = Array.from({ length: 100 }, (_, i) => village.buildings(i)).flat();
   expect(placed).toHaveLength(2);
   expect(placed[0]!.corners[0]).toEqual({ east: 200, north: 20 });
-  for (const { corners } of placed) for (const { north } of corners) expect(north).toBeGreaterThan(6.2);
+  for (const { corners } of placed) for (const { north } of corners) expect(north).toBeGreaterThan(4.4);
   expect(village.isFree(205, 25, 1)).toBe(false);
   expect(village.isFree(198, 25, 1)).toBe(true);
   expect(village.isFree(199, 25, 1)).toBe(false);
@@ -91,7 +91,7 @@ test("street lamps stand only between houses, with their arm over the road", () 
   for (const { east, north, turn } of lamps) {
     expect(east).toBeGreaterThan(120);
     expect(east).toBeLessThan(550); // none at the lonely farm
-    expect(Math.abs(north)).toBeCloseTo(5.4, 0);
+    expect(Math.abs(north)).toBeCloseTo(4.9, 0);
     expect(Math.sin(turn)).toBeCloseTo(-Math.sign(north), 1);
   }
   expect(new Set(lamps.map(({ north }) => Math.sign(north))).size).toBe(2);
@@ -99,7 +99,7 @@ test("street lamps stand only between houses, with their arm over the road", () 
 
 test("no building stands in a landmark, and nothing else has room there", () => {
   const landmark = { kind: "obelisk" as const, east: 200, north: 25, height: 0, turn: 0, clearM: 20 };
-  const near = new Village([box(200, 20, 10), box(400, 20, 10)], road, 40, [], undefined, undefined, [landmark]);
+  const near = new Village([box(200, 20, 10), box(400, 20, 10)], road, 40, [], undefined, [landmark]);
   expect(near.isFree(400, 24, 1)).toBe(false);
   expect(near.isFree(200, 30, 1)).toBe(false);
   expect(near.isFree(200, 60, 1)).toBe(true);

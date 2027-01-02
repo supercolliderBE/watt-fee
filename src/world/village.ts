@@ -1,23 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Building } from "../core/route/building.ts";
 import { RoadFinder } from "../core/route/road-finder.ts";
-import type { Road } from "../core/route/route.ts";
+import type { Road, RoadPoint } from "../core/route/route.ts";
 import { cornersOf, drawnBox } from "./house-box.ts";
 import type { Landmark } from "./landmarks.ts";
 import type { Flat } from "./shapes.ts";
-import { STREET_PAVEMENT_M } from "./street.ts";
-import type { Town } from "./town.ts";
+import { type Street, STREET_PAVEMENT_M, USUAL_WIDTH_M } from "./street.ts";
 import type { Ways } from "./ways.ts";
 
-const FROM_ROAD_M = 6.3; // from the middle of the road, so that signs have room
-const MOST_MOVED_M = 5; // our road is wider than many real streets. A building that has to move more is left out
-const KEPT = 0.55; // of the real buildings, outside cities
-const ALL_WITHIN_M = 180; // from the road in a city: all buildings. Further away they stand behind these
-const ALL_IN_STREET_M = 60; // the same along a street that is as narrow as the real one
+const MOST_MOVED_M = 5; // a building that has to move more to leave the road free is left out
+const KEPT = 0.55; // of the real buildings far from the road
+const ALL_WITHIN_M = 180; // from the road: all buildings. Further away they stand behind these
 const ARCH_CLEAR_M = 12; // from the middle of the road below an arch
 const WALL_STEP_M = 3;
+const BESIDE_M = 12; // from the middle of the road: what is further away is not in the way
 const WALL_CLEAR_M = 0.6; // from the edge of the road, of the house as it is drawn
-const USUAL_HALF_M = 3.5;
 const MOST_CUT_M = 6; // off a house that would reach the road. One that needs more is left out
 const SEEN_M = 600; // from the road; buildings further away are left out
 const LARGEST_M = 60; // from the middle to the farthest corner, of nearly all buildings
@@ -33,31 +30,32 @@ export class Village {
   private churches: PlacedBuilding[];
   private landmarks: readonly Landmark[];
 
-  constructor(buildings: readonly Building[], road: Road, stretchSamples: number, arches: readonly Flat[] = [], ways?: Ways, town?: Town, landmarks: readonly Landmark[] = [], streetM?: number) {
-    const fromRoadM = streetM === undefined ? FROM_ROAD_M : streetM / 2 + STREET_PAVEMENT_M;
+  constructor(buildings: readonly Building[], road: Road, stretchSamples: number, arches: readonly Flat[] = [], ways?: Ways, landmarks: readonly Landmark[] = [], street?: Street) {
+    /** At a sample of the road: from its middle to its edge. */
+    const halfAt = (index: number) => street?.halfAt(index) ?? USUAL_WIDTH_M / 2;
     this.landmarks = landmarks;
     const roadFinder = new RoadFinder(road.drawn, 100);
     const nearest = (place: Flat, reachM: number, isNew: boolean) => {
       const found = roadFinder.nearest(place.east, place.north, reachM, (i) => !(isNew && road.drawn[i]!.isRepeat));
       return found && { ...found, sample: road.drawn[found.index]! };
     };
-    /** How far a place is from the line between the samples of the road, which are some metres apart. */
-    const awayFromRoad = (place: Flat, reachM: number) => {
-      const found = roadFinder.nearest(place.east, place.north, reachM + 3);
-      if (!found) return Infinity;
-      return Math.min(...[-1, 0].map((step) => {
+    /** How far a place is from the edge of the road, and from which sample. Measured to the line between the samples, which are some metres apart. */
+    const besideRoad = (place: Flat): { awayM: number; index: number } | undefined => {
+      const found = roadFinder.nearest(place.east, place.north, BESIDE_M);
+      if (!found) return undefined;
+      const aways = [-1, 0].map((step) => {
         const [a, b] = [road.drawn[found.index + step], road.drawn[found.index + step + 1]];
         if (!a || !b) return found.awayM;
         const [east, north] = [b.east - a.east, b.north - a.north];
         const part = Math.min(1, Math.max(0, ((place.east - a.east) * east + (place.north - a.north) * north) / (east ** 2 + north ** 2 || 1)));
         return Math.hypot(place.east - a.east - part * east, place.north - a.north - part * north);
-      }));
+      });
+      return { awayM: Math.min(...aways) - halfAt(found.index), index: found.index };
     };
-    const clearM = (streetM === undefined ? USUAL_HALF_M : streetM / 2) + WALL_CLEAR_M;
     /** A house is drawn as a rectangle, which can reach the road where its outline does not. Then a piece is cut off. Undefined if that does not help. */
     const keptOffRoad = (corners: Flat[]): Flat[] | undefined => {
       const box = drawnBox(corners);
-      const isClear = (shape: Flat[]) => wallsOf(shape, 1).every((wall) => awayFromRoad(wall, clearM) >= clearM);
+      const isClear = (shape: Flat[]) => wallsOf(shape, 1).every((wall) => (besideRoad(wall)?.awayM ?? Infinity) >= WALL_CLEAR_M);
       if (isClear(box.isWhole ? cornersOf(box) : corners)) return corners;
       for (let cutM = 0.5; cutM <= MOST_CUT_M; cutM += 0.5) {
         for (let side = 0; side < 4; side++) {
@@ -70,32 +68,34 @@ export class Village {
     };
     /** How far the building has to go, and from which place on the road. */
     const conflict = (corners: Flat[]) => {
-      let worst: { awayM: number; from: Flat; wall: Flat } | undefined;
+      let worst: { awayM: number; from: RoadPoint } | undefined;
       for (const wall of wallsOf(corners)) {
-        const road = nearest(wall, fromRoadM, false);
-        if (road && (!worst || road.awayM < worst.awayM)) worst = { awayM: road.awayM, from: road.sample, wall };
+        const beside = besideRoad(wall);
+        if (beside && beside.awayM < STREET_PAVEMENT_M && (!worst || beside.awayM < worst.awayM)) worst = { awayM: beside.awayM, from: road.drawn[beside.index]! };
       }
       return worst;
     };
     const placed: PlacedBuilding[] = [];
-    const inCity: PlacedBuilding[] = [];
+    const nearby: PlacedBuilding[] = [];
     for (const building of buildings) {
       let { corners } = building;
       if (corners.some((corner) => this.isOnLandmark(corner, 0))) continue;
       let middle = middleOf(corners);
       const at = nearest(middle, SEEN_M, true);
       if (!at) continue;
-      const problem = conflict(corners);
+      const isNear = at.awayM < LARGEST_M + BESIDE_M;
+      const problem = isNear ? conflict(corners) : undefined;
       if (problem) {
-        // Away from the road means towards the middle of the building, or it would go over to the other side.
-        const [east, north] = [middle.east - problem.from.east, middle.north - problem.from.north];
-        const [length, moveM] = [Math.hypot(east, north), fromRoadM - problem.awayM + 0.8];
-        if (moveM > MOST_MOVED_M || length < 1) continue;
-        corners = corners.map((corner) => ({ east: corner.east + (east / length) * moveM, north: corner.north + (north / length) * moveM }));
+        // Straight away from the road, to the side where the middle of the building is.
+        const [sin, cos] = [Math.sin(problem.from.heading), Math.cos(problem.from.heading)];
+        const side = Math.sign((middle.east - problem.from.east) * sin - (middle.north - problem.from.north) * cos);
+        const moveM = STREET_PAVEMENT_M - problem.awayM + 0.1;
+        if (moveM > MOST_MOVED_M) continue;
+        corners = corners.map((corner) => ({ east: corner.east + sin * side * moveM, north: corner.north - cos * side * moveM }));
         if (conflict(corners)) continue;
         middle = middleOf(corners);
       }
-      if (at.awayM < LARGEST_M + clearM) {
+      if (isNear) {
         const kept = keptOffRoad(corners);
         if (!kept) continue;
         if (kept !== corners) [corners, middle] = [kept, middleOf(kept)];
@@ -103,10 +103,9 @@ export class Village {
       const radiusM = Math.max(...corners.map((corner) => Math.hypot(corner.east - middle.east, corner.north - middle.north)));
       if (arches.some((arch) => Math.hypot(arch.east - middle.east, arch.north - middle.north) < 60 && !isApart(corners, arch, ARCH_CLEAR_M))) continue;
       if (ways && ![middle, ...wallsOf(corners)].every(({ east, north }) => ways.isFree(east, north, -0.3))) continue; // on a side road or in a river
-      const isAllShown = (at.awayM < ALL_WITHIN_M && town?.isCity(middle.east, middle.north)) || (streetM !== undefined && at.awayM < ALL_IN_STREET_M);
-      (isAllShown ? inCity : placed).push({ ...building, corners, ...middle, radiusM, road: at.sample });
+      (at.awayM < ALL_WITHIN_M ? nearby : placed).push({ ...building, corners, ...middle, radiusM, road: at.sample });
     }
-    for (const building of [...inCity, ...thinned(placed)]) {
+    for (const building of [...nearby, ...thinned(placed)]) {
       const at = nearest(building, SEEN_M * 1.1, true);
       if (!at) continue;
       const stretch = Math.floor(at.index / stretchSamples);
@@ -123,9 +122,9 @@ export class Village {
     return this.byStretch.get(stretch) ?? [];
   }
 
-  /** Places all along the walls of all buildings. */
+  /** Places all along the walls of the buildings beside the road. */
   walls(): Flat[] {
-    return this.all.flatMap(({ corners }) => wallsOf(corners));
+    return this.all.flatMap(({ corners, radiusM, road, east, north }) => (Math.hypot(road.east - east, road.north - north) < radiusM + BESIDE_M ? wallsOf(corners) : []));
   }
 
   /** Whether at least this many buildings have their middle near a place. */
@@ -160,8 +159,8 @@ export class Village {
 }
 
 /**
- * Only outside cities. Real villages are so full that they leave no air beside our wide road, so only a part of the buildings stays: those
- * with some room around them. Lonely farms and churches stay. The same buildings always give the same choice.
+ * Only for buildings far from the road, which mostly stand behind others: a part of them stays, those with some room around them.
+ * Lonely farms and churches stay. The same buildings always give the same choice.
  */
 function thinned(all: PlacedBuilding[]): PlacedBuilding[] {
   const some = ({ east, north }: Flat) => { const x = Math.sin(east * 12.9898 + north * 78.233) * 43758.5453; return x - Math.floor(x); };

@@ -14,7 +14,8 @@ import { regionAt, type Region } from "./region.ts";
 import { bellOf, hasCicadas, hasCowbells, hasCrickets, SIGHT_SIZES } from "./sights.ts";
 import { Spans } from "./spans.ts";
 import { isLandmarkBridge, landmarksNear, type Landmark } from "./landmarks.ts";
-import { Street } from "./street.ts";
+import { Street, USUAL_WIDTH_M } from "./street.ts";
+import { type WidthList, widthsAlong } from "../core/route/width.ts";
 import { Village } from "./village.ts";
 import { Volcano } from "./volcano.ts";
 import { Ways } from "./ways.ts";
@@ -53,7 +54,8 @@ export interface Stretch {
   icebergs: Place[];
 }
 
-export const ROAD_WIDTH_M = 7;
+export const ROAD_WIDTH_M = USUAL_WIDTH_M;
+const VILLAGE = { houses: 4, nearM: 60 }; // fewer is only a farm, without a pavement
 const STRETCH_SAMPLES = 26; // 130 m
 // Places that are tried for each metre of road. In open meadows most stay empty.
 const TREES_PER_M = 1.57;
@@ -121,12 +123,13 @@ export class World {
   readonly spans: Spans | undefined;
   readonly ways: Ways | undefined;
   readonly surfaces: SurfaceList;
-  /** If the road is as narrow as the real one. */
-  readonly street: Street | undefined;
+  /** How wide the road is, and its pavements. */
+  readonly street: Street;
+  readonly widths: WidthList;
   /** Famous buildings that can be seen from the road. */
   readonly landmarks: readonly Landmark[];
 
-  /** With `ground`, the hills and mountains are the real ones. `country`, such as "Italy", decides which silly things stand beside the road. Without `surfaces`, the map decides where the road is gravel. With a `crater`, the road is on a volcano. With `streetM`, it is a street of that width. */
+  /** With `ground`, the hills and mountains are the real ones. `country`, such as "Italy", decides which silly things stand beside the road. Without `surfaces`, the map decides where the road is gravel. With a `crater`, the road is on a volcano. With `streetM`, it is an old street of that width; otherwise the map tells what kind of road it is. */
   constructor(road: Road, seed: number, ground?: Ground, country?: string, surfaces?: SurfaceList, crater?: [latitude: number, longitude: number], streetM?: number) {
     this.road = road;
     this.country = country;
@@ -145,10 +148,12 @@ export class World {
       return found && road.drawn[found.index];
     }, ({ east, north }, awayM) => (awayM < NEAR_LANDMARK_M ? this.land.heightAt(east, north) : this.land.farHeightAt(east, north))) : [];
     this.ways = this.spans && new Ways(ground!.ways!.filter(({ line, on }) => on !== "bridge" || !isLandmarkBridge(line, this.landmarks)), road, this.spans, STRETCH_SAMPLES);
-    this.village = ground?.buildings && new Village(ground.buildings, road, STRETCH_SAMPLES, [...archesOf(road).map(({ distanceM }) => road.at(distanceM)), ...(road.turns ?? [])], this.ways, this.land.town, this.landmarks, streetM);
-    this.street = streetM === undefined ? undefined : new Street(streetM, ROAD_WIDTH_M, road, this.village?.walls() ?? []);
+    this.widths = streetM !== undefined ? [[0, streetM]] : ground?.ways ? widthsAlong(road.drawn, road.lengthM, ground.ways) : [];
+    this.street = new Street(road, this.widths, streetM !== undefined, (i) => this.spans?.at(i)?.kind === "tunnel");
+    this.village = ground?.buildings && new Village(ground.buildings, road, STRETCH_SAMPLES, [...archesOf(road).map(({ distanceM }) => road.at(distanceM)), ...(road.turns ?? [])], this.ways, this.landmarks, this.street);
+    this.street.pave(this.village?.walls() ?? [], ({ east, north }) => this.land.town.has(east, north), (place) => this.village!.hasMany(VILLAGE.houses, place, VILLAGE.nearM));
     if (ground && crater) this.land.volcano = new Volcano(ground.placeOf(...crater), road, this.land, (east, north) => (this.village?.isFree(east, north, HOT_CLEAR_M) ?? true) && (this.ways?.isFree(east, north, HOT_CLEAR_M) ?? true));
-    this.roadsides = new RoadsideBuilder(road, seed, this.land, this.finder, (index) => this.range(index), this.region, country, this.village, this.ways, this.spans, this.street);
+    this.roadsides = new RoadsideBuilder(road, seed, this.land, this.finder, (index) => this.range(index), this.region, this.street, country, this.village, this.ways, this.spans);
   }
 
   isInTunnel(distanceM: number): boolean {
@@ -207,7 +212,7 @@ export class World {
       if (!this.finder.isClear(east, north, clearM)) return undefined;
       if (this.spans?.at(at)?.kind === "tunnel" && !this.finder.isClear(east, north, TUNNEL_CLEAR_M)) return undefined;
       if (this.ways && !this.ways.isFree(east, north, 0.2)) return undefined;
-      if (this.street?.isPaved({ east, north })) return undefined;
+      if (this.street.isPaved({ east, north })) return undefined;
       if (land.volcano && land.volcano.heatAt(east, north) > 0.05) return undefined;
       return { east, north, height: land.heightAt(east, north), sizeM: 1, turn: random() * 2 * Math.PI };
     };
@@ -350,11 +355,12 @@ export class World {
       // Low right beside the road, where it is mown, and in the end higher.
       const isEdge = random() < 0.2;
       const sizeM = isEdge ? 0.09 + 0.07 * random() : 0.17 + 0.2 * random();
-      const place = beside(Math.max(GRASS_FROM_M, ROAD_WIDTH_M / 2 + 0.2 + GRASS_REACH * sizeM) - (this.street?.lessM ?? 0), isEdge ? 0.8 * random() : GRASS_WIDTH_M * random() ** 1.35);
+      const at = from + Math.floor(random() * (to - from));
+      const place = beside(Math.max(GRASS_FROM_M, ROAD_WIDTH_M / 2 + 0.2 + GRASS_REACH * sizeM) - this.street.lessAt(at), isEdge ? 0.8 * random() : GRASS_WIDTH_M * random() ** 1.35, at);
       if (place) growGrass(place, sizeM * (isEdge ? 1 : 1 + 0.4 * noise(seed + 10, place.east / 7, place.north / 7)));
     }
-    // Over the edge of a pavement in an old street.
-    if (this.street) for (let i = from; i < to; i++) for (const side of [-1, 1]) {
+    // Over the edge of a pavement.
+    for (let i = from; i < to; i++) for (const side of [-1, 1]) {
       const [outerM, nextM] = [this.street.pavementTo(i, side), this.street.pavementTo(i + 1, side)];
       if (!outerM || !nextM) continue;
       const [a, b] = [drawn[i]!, drawn[(i + 1) % drawn.length]!];

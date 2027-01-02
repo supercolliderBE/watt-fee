@@ -178,7 +178,8 @@ export function stoneworks(world: World, stretch: number, from: number, to: numb
   const posts = (i: number) => {
     const { height } = road.drawn[i]!;
     for (const side of [-1, 1]) {
-      const [left, right] = [side * PARAPET.inner, side * PARAPET.outer].sort((a, b) => a - b) as [number, number];
+      const lessM = world.street.lessAt(i);
+      const [left, right] = [side * (PARAPET.inner - lessM), side * (PARAPET.outer - lessM)].sort((a, b) => a - b) as [number, number];
       const corners = (more: number): [number, number][] => [[left - more, -0.35 - more], [right + more, -0.35 - more], [right + more, 0.35 + more], [left - more, 0.35 + more]];
       block(i, corners(0.08), height - DECK_M - 0.8, height + PARAPET.topM + 0.2, STONE, STONES);
       block(i, corners(0.15), height + PARAPET.topM + 0.2, height + PARAPET.topM + 0.32, CAP, PLAIN);
