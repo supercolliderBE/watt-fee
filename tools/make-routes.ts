@@ -90,7 +90,7 @@ function findWay(ways: Way[], from: Place, to: Place, road: RegExp | undefined, 
 }
 
 const wanted = process.argv.slice(2);
-for (const { id, name, from, to, topM, tracks = false, road: roadName, steepest, smoothM, crater, km, highestM } of Object.values(FAMOUS_ROADS).flat()) {
+for (const { id, name, from, to, topM, tracks = false, road: roadName, steepest, smoothM, streetM, crater, km, highestM } of Object.values(FAMOUS_ROADS).flat()) {
   if (wanted.length > 0 && !wanted.includes(id)) continue;
   console.log(`\n${id}: should be ${km ?? "?"} km and ${highestM ?? "?"} m high`);
   const ways = await roadsAround(from, to, tracks);
@@ -98,6 +98,7 @@ for (const { id, name, from, to, topM, tracks = false, road: roadName, steepest,
   const { route, even, heights, builtM, mapTopM } = await makeRoute(way, name, `famous-${id}`, { topM, steepest, smoothM });
   // Nobody lays tarmac in Antarctica, but the map does not say so everywhere.
   route.segments[0]!.surfaces = from[0] < -60 ? [[0, "gravel"]] : surfacesOf(route, ways);
+  if (streetM) route.segments[0]!.streetM = streetM;
   if (crater) route.setting.crater = crater;
   writeFileSync(new URL(`../routes/${id}.json`, import.meta.url), `${JSON.stringify(packRoute(route))}\n`);
   const road = new Road(route.segments[0]!.points, route.segments[0]!.isLoop);

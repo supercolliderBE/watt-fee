@@ -290,7 +290,7 @@ const ground = await land.ground();
 clearInterval(showLand);
 loading.show("Building the road and the houses", LAND);
 await letDraw();
-const world = new World(ride.road, route.seed, ground, countryOf(route), route.segments[0]!.surfaces, route.setting.crater);
+const world = new World(ride.road, route.seed, ground, countryOf(route), route.segments[0]!.surfaces, route.setting.crater, route.segments[0]!.streetM);
 ride.surfaces = world.surfaces;
 loading.show("Planting the trees", 0.93);
 await letDraw();

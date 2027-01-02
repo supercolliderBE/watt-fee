@@ -15,6 +15,8 @@ export interface FamousRoad {
   /** These two replace the usual limits, for short or very steep roads. */
   steepest?: number;
   smoothM?: number;
+  /** How wide the real street is, in metres, if it is old and narrow. Then the game gives it pavements, and houses right beside it. */
+  streetM?: number;
   /** The road goes up a volcano, with its crater here. The game adds lava, smoke and black land. */
   crater?: Place;
   /** What the road should be like, to check the result: its length, and the height of its highest place. Absent for a road that still has to be made. */
@@ -55,7 +57,7 @@ export const FAMOUS_ROADS: Record<string, FamousRoad[]> = {
     { id: "eikenberg", name: "Eikenberg", from: [50.8189, 3.6404], to: [50.8271, 3.6370], road: /^Eikenberg$/, smoothM: 60, km: 1.0, highestM: 79 },
     { id: "mariaborrestraat", name: "Mariaborrestraat and Stationsberg", from: [50.8105, 3.6011], to: [50.8006, 3.6213], road: /^(Steenbeekdries|Mariaborrestraat|Stationsberg)$/, smoothM: 60, km: 2.1, highestM: 62 },
     { id: "bosberg", name: "Bosberg", from: [50.7690, 3.9280], to: [50.7687, 3.9393], road: /^Kapellestraat$/, smoothM: 60, km: 0.8, highestM: 107 },
-    { id: "huy", name: "Mur de Huy", from: [50.5193, 5.2474], to: [50.5138, 5.2495], road: /^(Chemin des Chapelles|Plaine de la Sarte)$/, steepest: 0.2, smoothM: 40, km: 0.8, highestM: 198 },
+    { id: "huy", name: "Mur de Huy", from: [50.5193, 5.2474], to: [50.5138, 5.2495], road: /^(Chemin des Chapelles|Plaine de la Sarte)$/, steepest: 0.2, smoothM: 40, streetM: 4.6, km: 0.8, highestM: 198 },
     { id: "botrange", name: "Signal de Botrange", from: [50.6290, 6.0370], to: [50.5015, 6.0930], topM: 694, km: 17.5, highestM: 696 },
     { id: "belgian-coast", name: "Belgian Coast, De Panne to Ostend", from: [51.0990, 2.5930], to: [51.2270, 2.9150], road: /^N34$/, km: 31.1, highestM: 15 },
   ],

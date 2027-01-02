@@ -18,7 +18,7 @@ export interface Route {
   /** Where the real road is. Absent for made-up routes, for files without heights, and in routes from before this was kept. */
   location?: RouteLocation;
   /** For now, every route has one segment. */
-  segments: { id: string; isLoop: boolean; points: [east: number, north: number, height: number][]; /** Absent if nobody looked. Then the map that is loaded for the land decides. */ surfaces?: SurfaceList }[];
+  segments: { id: string; isLoop: boolean; points: [east: number, north: number, height: number][]; /** Absent if nobody looked. Then the map that is loaded for the land decides. */ surfaces?: SurfaceList; /** How wide the real street is, in metres. Only for old, narrow ones: absent for a usual road. */ streetM?: number }[];
 }
 
 const isNumber = (value: unknown) => typeof value === "number" && Number.isFinite(value);
@@ -30,6 +30,7 @@ export function isRoute(value: unknown): value is Route {
   return route?.format === "watt-fee-route" && route.version === 1 && typeof route.id === "string" && typeof route.name === "string"
     && (route.location === undefined || [route.location?.latitude, route.location?.longitude, route.location?.middleLatitude].every(isNumber))
     && isNumber(route.seed) && Array.isArray(segment?.points) && typeof segment.isLoop === "boolean" && segment.points.length >= 4 && (segment.surfaces === undefined || isSurfaceList(segment.surfaces))
+    && (segment.streetM === undefined || (isNumber(segment.streetM) && segment.streetM >= 3.5 && segment.streetM <= 7))
     && segment.points.every((point) => Array.isArray(point) && point.length === 3 && point.every(isNumber));
 }
 

@@ -4,6 +4,7 @@ import { RoadFinder } from "../core/route/road-finder.ts";
 import type { Road } from "../core/route/route.ts";
 import type { Landmark } from "./landmarks.ts";
 import type { Flat } from "./shapes.ts";
+import { STREET_PAVEMENT_M } from "./street.ts";
 import type { Town } from "./town.ts";
 import type { Ways } from "./ways.ts";
 
@@ -11,6 +12,7 @@ const FROM_ROAD_M = 6.3; // from the middle of the road, so that signs have room
 const MOST_MOVED_M = 5; // our road is wider than many real streets. A building that has to move more is left out
 const KEPT = 0.55; // of the real buildings, outside cities
 const ALL_WITHIN_M = 180; // from the road in a city: all buildings. Further away they stand behind these
+const ALL_IN_STREET_M = 60; // the same along a street that is as narrow as the real one
 const ARCH_CLEAR_M = 12; // from the middle of the road below an arch
 const WALL_STEP_M = 3;
 const SEEN_M = 600; // from the road; buildings further away are left out
@@ -27,7 +29,8 @@ export class Village {
   private churches: PlacedBuilding[];
   private landmarks: readonly Landmark[];
 
-  constructor(buildings: readonly Building[], road: Road, stretchSamples: number, arches: readonly Flat[] = [], ways?: Ways, town?: Town, landmarks: readonly Landmark[] = []) {
+  constructor(buildings: readonly Building[], road: Road, stretchSamples: number, arches: readonly Flat[] = [], ways?: Ways, town?: Town, landmarks: readonly Landmark[] = [], streetM?: number) {
+    const fromRoadM = streetM === undefined ? FROM_ROAD_M : streetM / 2 + STREET_PAVEMENT_M;
     this.landmarks = landmarks;
     const roadFinder = new RoadFinder(road.drawn, 100);
     const nearest = (place: Flat, reachM: number, isNew: boolean) => {
@@ -38,7 +41,7 @@ export class Village {
     const conflict = (corners: Flat[]) => {
       let worst: { awayM: number; from: Flat; wall: Flat } | undefined;
       for (const wall of wallsOf(corners)) {
-        const road = nearest(wall, FROM_ROAD_M, false);
+        const road = nearest(wall, fromRoadM, false);
         if (road && (!worst || road.awayM < worst.awayM)) worst = { awayM: road.awayM, from: road.sample, wall };
       }
       return worst;
@@ -55,7 +58,7 @@ export class Village {
       if (problem) {
         // Away from the road means towards the middle of the building, or it would go over to the other side.
         const [east, north] = [middle.east - problem.from.east, middle.north - problem.from.north];
-        const [length, moveM] = [Math.hypot(east, north), FROM_ROAD_M - problem.awayM + 0.8];
+        const [length, moveM] = [Math.hypot(east, north), fromRoadM - problem.awayM + 0.8];
         if (moveM > MOST_MOVED_M || length < 1) continue;
         corners = corners.map((corner) => ({ east: corner.east + (east / length) * moveM, north: corner.north + (north / length) * moveM }));
         if (conflict(corners)) continue;
@@ -64,7 +67,8 @@ export class Village {
       const radiusM = Math.max(...corners.map((corner) => Math.hypot(corner.east - middle.east, corner.north - middle.north)));
       if (arches.some((arch) => Math.hypot(arch.east - middle.east, arch.north - middle.north) < 60 && !isApart(corners, arch, ARCH_CLEAR_M))) continue;
       if (ways && ![middle, ...wallsOf(corners)].every(({ east, north }) => ways.isFree(east, north, -0.3))) continue; // on a side road or in a river
-      (at.awayM < ALL_WITHIN_M && town?.isCity(middle.east, middle.north) ? inCity : placed).push({ ...building, corners, ...middle, radiusM, road: at.sample });
+      const isAllShown = (at.awayM < ALL_WITHIN_M && town?.isCity(middle.east, middle.north)) || (streetM !== undefined && at.awayM < ALL_IN_STREET_M);
+      (isAllShown ? inCity : placed).push({ ...building, corners, ...middle, radiusM, road: at.sample });
     }
     for (const building of [...inCity, ...thinned(placed)]) {
       const at = nearest(building, SEEN_M * 1.1, true);
@@ -81,6 +85,11 @@ export class Village {
 
   buildings(stretch: number): readonly PlacedBuilding[] {
     return this.byStretch.get(stretch) ?? [];
+  }
+
+  /** Places all along the walls of all buildings. */
+  walls(): Flat[] {
+    return this.all.flatMap(({ corners }) => wallsOf(corners));
   }
 
   /** Whether at least this many buildings have their middle near a place. */

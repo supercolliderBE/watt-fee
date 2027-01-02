@@ -321,7 +321,7 @@ export function builtMaterial(side: Side = FrontSide, photos?: HousePhotos): Mes
         diffuseColor.rgb = mix(diffuseColor.rgb * (0.93 + 0.07 * spots(on * vec2(0.4, 3.0))), vec3(0.085, 0.086, 0.09), 0.85 * gone);
       } else if (made > 17.5) {
         float slab;
-        diffuseColor.rgb = paving(diffuseColor.rgb, on, slab);
+        diffuseColor.rgb = paving(diffuseColor.rgb, made > 18.5 ? on * 4.5 + 0.3 * vec2(spots(on * 2.2), spots(on * 2.2 + 31.0)) : on, slab);
         relief = 0.006 * slab;
       }${photos ? ` else if (made > 15.5 || (made > 0.5 && made < 1.5)) {
         vec4 seen = roofAt(on);

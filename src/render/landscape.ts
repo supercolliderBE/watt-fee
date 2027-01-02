@@ -190,7 +190,7 @@ export class Landscape {
     this.world = world;
     this.rockForms = closeUp ? ROCK_FORMS : 3;
     this.roadside = new RoadsideModels(ROAD_WIDTH_M, routeName, world.region, world.country, closeUp);
-    this.roadStyle = roadStyleOf(world.country);
+    this.roadStyle = world.street ? { ...roadStyleOf(world.country), middle: undefined, edge: undefined } : roadStyleOf(world.country); // no lines in a narrow street
     this.roadPosts = new RoadPosts(this.roadStyle);
     this.streetLamps = new StreetLamps(world.region);
     const isInSnow = world.land.ground?.climate === "antarctic";

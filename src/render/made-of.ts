@@ -4,6 +4,8 @@
 export const [PLAIN, TILES, PLANKS, PLASTER, STONES] = [0, 1, 2, 3, 4];
 /** A pavement: metres along it, and beside the middle of the road. */
 export const SLABS = 18;
+/** The same with small stones. */
+export const SETTS = 19;
 /** Lines on a road: metres along it, and beside its middle. */
 export const PAINTED = 20;
 /** Walls of real buildings: these with windows, and 5 more without. */

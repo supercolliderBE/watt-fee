@@ -14,6 +14,7 @@ import { regionAt, type Region } from "./region.ts";
 import { bellOf, hasCicadas, hasCowbells, hasCrickets, SIGHT_SIZES } from "./sights.ts";
 import { Spans } from "./spans.ts";
 import { isLandmarkBridge, landmarksNear, type Landmark } from "./landmarks.ts";
+import { Street } from "./street.ts";
 import { Village } from "./village.ts";
 import { Volcano } from "./volcano.ts";
 import { Ways } from "./ways.ts";
@@ -119,11 +120,13 @@ export class World {
   readonly spans: Spans | undefined;
   readonly ways: Ways | undefined;
   readonly surfaces: SurfaceList;
+  /** If the road is as narrow as the real one. */
+  readonly street: Street | undefined;
   /** Famous buildings that can be seen from the road. */
   readonly landmarks: readonly Landmark[];
 
-  /** With `ground`, the hills and mountains are the real ones. `country`, such as "Italy", decides which silly things stand beside the road. Without `surfaces`, the map decides where the road is gravel. With a `crater`, the road is on a volcano. */
-  constructor(road: Road, seed: number, ground?: Ground, country?: string, surfaces?: SurfaceList, crater?: [latitude: number, longitude: number]) {
+  /** With `ground`, the hills and mountains are the real ones. `country`, such as "Italy", decides which silly things stand beside the road. Without `surfaces`, the map decides where the road is gravel. With a `crater`, the road is on a volcano. With `streetM`, it is a street of that width. */
+  constructor(road: Road, seed: number, ground?: Ground, country?: string, surfaces?: SurfaceList, crater?: [latitude: number, longitude: number], streetM?: number) {
     this.road = road;
     this.country = country;
     const { middleLatitude, longitude } = ground?.location ?? { middleLatitude: 50, longitude: 0 };
@@ -141,9 +144,10 @@ export class World {
       return found && road.drawn[found.index];
     }, ({ east, north }, awayM) => (awayM < NEAR_LANDMARK_M ? this.land.heightAt(east, north) : this.land.farHeightAt(east, north))) : [];
     this.ways = this.spans && new Ways(ground!.ways!.filter(({ line, on }) => on !== "bridge" || !isLandmarkBridge(line, this.landmarks)), road, this.spans, STRETCH_SAMPLES);
-    this.village = ground?.buildings && new Village(ground.buildings, road, STRETCH_SAMPLES, [...archesOf(road).map(({ distanceM }) => road.at(distanceM)), ...(road.turns ?? [])], this.ways, this.land.town, this.landmarks);
+    this.village = ground?.buildings && new Village(ground.buildings, road, STRETCH_SAMPLES, [...archesOf(road).map(({ distanceM }) => road.at(distanceM)), ...(road.turns ?? [])], this.ways, this.land.town, this.landmarks, streetM);
+    this.street = streetM === undefined ? undefined : new Street(streetM, ROAD_WIDTH_M, road, this.village?.walls() ?? []);
     if (ground && crater) this.land.volcano = new Volcano(ground.placeOf(...crater), road, this.land, (east, north) => (this.village?.isFree(east, north, HOT_CLEAR_M) ?? true) && (this.ways?.isFree(east, north, HOT_CLEAR_M) ?? true));
-    this.roadsides = new RoadsideBuilder(road, seed, this.land, this.finder, (index) => this.range(index), this.region, country, this.village, this.ways, this.spans);
+    this.roadsides = new RoadsideBuilder(road, seed, this.land, this.finder, (index) => this.range(index), this.region, country, this.village, this.ways, this.spans, this.street);
   }
 
   isInTunnel(distanceM: number): boolean {
@@ -202,6 +206,7 @@ export class World {
       if (!this.finder.isClear(east, north, clearM)) return undefined;
       if (this.spans?.at(at)?.kind === "tunnel" && !this.finder.isClear(east, north, TUNNEL_CLEAR_M)) return undefined;
       if (this.ways && !this.ways.isFree(east, north, 0.2)) return undefined;
+      if (this.street?.isPaved({ east, north })) return undefined;
       if (land.volcano && land.volcano.heatAt(east, north) > 0.05) return undefined;
       return { east, north, height: land.heightAt(east, north), sizeM: 1, turn: random() * 2 * Math.PI };
     };
@@ -344,7 +349,7 @@ export class World {
       // Low right beside the road, where it is mown, and in the end higher.
       const isEdge = random() < 0.2;
       const sizeM = isEdge ? 0.09 + 0.07 * random() : 0.17 + 0.2 * random();
-      const place = beside(Math.max(GRASS_FROM_M, ROAD_WIDTH_M / 2 + 0.2 + GRASS_REACH * sizeM), isEdge ? 0.8 * random() : GRASS_WIDTH_M * random() ** 1.35);
+      const place = beside(Math.max(GRASS_FROM_M, ROAD_WIDTH_M / 2 + 0.2 + GRASS_REACH * sizeM) - (this.street?.lessM ?? 0), isEdge ? 0.8 * random() : GRASS_WIDTH_M * random() ** 1.35);
       if (place) growGrass(place, sizeM * (isEdge ? 1 : 1 + 0.4 * noise(seed + 10, place.east / 7, place.north / 7)));
     }
     // Where no mower comes, at the posts of a fence, it grows high.
