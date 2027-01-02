@@ -12,7 +12,7 @@ import { valuesAlong } from "../src/core/route/surface.ts";
 import { PATH_COUNTS_M } from "../src/core/route/width.ts";
 import { askRoads, type Way } from "./road-maker.ts";
 
-const PART = 1000; // places in one question
+const PART = 250; // places in one question
 const EVERY = 8; // samples: 40 m
 const WAIT_MS = 1000; // between questions: the service is free and shared
 const PATHS = /^(path|footway|cycleway|pedestrian|steps|bridleway)$/;
@@ -49,6 +49,7 @@ for (const name of readdirSync(root, { recursive: true, encoding: "utf8" }).filt
     if (!existsSync(kept)) {
       const startMs = Date.now();
       const all = await askRoads(`way[highway](around:12,${places.slice(from, from + PART + 1).join(",")});`, TRIES);
+      if (all.length === 0) throw new Error("A road without roads");
       writeFileSync(kept, JSON.stringify(all.map(({ tags: { highway, width, est_width, lanes }, geometry }) => ({ tags: { highway, width, est_width, lanes }, geometry }))));
       console.log(`  ${route.id} ${from}: ${all.length} ways in ${Date.now() - startMs} ms`);
       await new Promise((resolve) => setTimeout(resolve, WAIT_MS));
