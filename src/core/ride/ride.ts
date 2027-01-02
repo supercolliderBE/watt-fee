@@ -8,6 +8,7 @@ import { ROLLING_RESISTANCE, surfaceAt, type Surface, type SurfaceList } from ".
 const STEP_S = 0.01;
 const ROUNDABOUT_MPS = 6.5;
 const BRAKES_MPS2 = 1.6; // gently
+const FIRM_BRAKES_MPS2 = 4; // after a sprint to the finish
 
 export interface RoutePosition {
   segmentId: string;
@@ -38,12 +39,13 @@ export class Ride {
   elapsedS = 0;
   /** While paused, time and riders stand still. Everyone goes on at the speed they had. */
   isPaused = false;
-  /** Whether riders turn round at the end of a road that is not a loop, and ride back, for a training program that is longer than the road. */
+  /** Whether the end of the road is not the finish, because a training program is longer than the road. */
   isEndless = false;
   /** Can become known after the ride was made, when the map is there. */
   surfaces: SurfaceList;
   private motions: Motion[];
   private leftOverS = 0;
+  private finishedLap: number | undefined;
   private bends: BendSpeed;
   /** What each rider is doing now: the way there or the way back, which started after `fromM`. On a loop, this never changes. */
   private legs: { count: number; fromM: number; isTurning: boolean }[];
@@ -75,9 +77,17 @@ export class Ride {
     });
   }
 
-  /** A loop never ends. Other rides end when the first rider in the list is at the end of the road, or at its start after riding back. */
+  /**
+   * Whether the first rider came to the end of the road, or to its start after riding back, without a training program that goes on.
+   * Nobody stops there: riders go round the roundabout and ride back. A loop has no finish.
+   */
   get isFinished(): boolean {
-    return !this.road.isLoop && !this.isEndless && !this.isTurning && this.onLegM(0) >= this.road.lengthM;
+    return this.finishedLap !== undefined;
+  }
+
+  /** Whether the first rider just finished, and is on the way over the roundabout. */
+  get hasJustFinished(): boolean {
+    return this.isTurning && this.finishedLap === this.lap;
   }
 
   /** Whether the first rider is past the end of the road, to turn round. */
@@ -94,7 +104,7 @@ export class Ride {
   advance(elapsedS: number): void {
     if (this.isPaused) return;
     this.leftOverS += elapsedS;
-    while (this.leftOverS >= STEP_S && !this.isFinished) {
+    while (this.leftOverS >= STEP_S) {
       this.leftOverS -= STEP_S;
       this.elapsedS += STEP_S;
       this.riders.forEach((rider, i) => {
@@ -107,26 +117,23 @@ export class Ride {
     }
   }
 
-  /** Lets a rider brake before a roundabout, turn round, or stop at the end of the road. */
+  /** Lets a rider brake before a roundabout, and turn round at the end of the road. */
   private guide(i: number): void {
     const [motion, leg, { lengthM }] = [this.motions[i]!, this.legs[i]!, this.road];
     const turn = this.turnAfter(leg.count);
     const pastM = this.onLegM(i) - lengthM;
     if (pastM >= 0 && !leg.isTurning) {
-      if (this.isEndless) leg.isTurning = true;
-      else {
-        motion.distanceM = leg.fromM + lengthM;
-        motion.speedMps = 0;
-        return;
-      }
+      if (i === 0 && !this.isEndless) this.finishedLap ??= this.lap;
+      leg.isTurning = true;
     }
     if (pastM >= turn.lengthM) {
       this.legs[i] = { count: leg.count + 1, fromM: leg.fromM + lengthM + turn.lengthM, isTurning: false };
       return;
     }
-    if (!this.isEndless && !leg.isTurning) return;
+    if (!this.isEndless && !this.isFinished && !leg.isTurning) return; // nobody brakes before a finish
+    const brakes = i === 0 && this.hasJustFinished ? FIRM_BRAKES_MPS2 : BRAKES_MPS2;
     if (turn.isBend(pastM)) motion.speedMps = Math.min(motion.speedMps, ROUNDABOUT_MPS);
-    else if (pastM < turn.bendFromM) motion.speedMps = Math.min(motion.speedMps, Math.sqrt(ROUNDABOUT_MPS ** 2 + 2 * BRAKES_MPS2 * (turn.bendFromM - pastM)));
+    else if (pastM < turn.bendFromM) motion.speedMps = Math.min(motion.speedMps, Math.sqrt(ROUNDABOUT_MPS ** 2 + 2 * brakes * (turn.bendFromM - pastM)));
   }
 
   /** The road where the rider is, as the rider sees it: on the way back, a descent is a climb. `aheadM` is for looking ahead, or back if it is less than 0. */

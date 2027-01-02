@@ -4,7 +4,7 @@ import { Devices } from "../src/app/devices.ts";
 import { describeLoad, type Moment, setLoad } from "../src/app/trainer-load.ts";
 
 const RIDER = { riderKg: 75, bikeKg: 8 };
-const CLIMB: Moment = { hasStarted: true, isWaiting: false, isFinished: false, gradientPercent: 8, surface: "tarmac", speedMps: 5, program: undefined };
+const CLIMB: Moment = { hasStarted: true, isWaiting: false, gradientPercent: 8, surface: "tarmac", speedMps: 5, program: undefined };
 const PROGRAM: Moment = { ...CLIMB, program: { targetW: 150, isSteady: false, isTest: false } };
 
 beforeEach(() => void vi.useFakeTimers({ now: 1_000_000 }));
@@ -51,14 +51,11 @@ test("a program holds its power, and makes the trainer easy before the hills com
   expect(sent.slice(0, 2)).toEqual(["easy", "2 %"]);
 });
 
-test("a pause, a finish and Release all take the load away", async () => {
-  for (const calm of [{ isWaiting: true }, { isFinished: true, program: undefined }]) {
-    const { ride } = await pretending();
-    await ride(PROGRAM, 5);
-    const { targetW, last } = await ride({ ...PROGRAM, ...calm }, 5);
-    expect(targetW).toBeUndefined();
-    expect(last).toBe("easy");
-  }
+test("a pause and Release both take the load away", async () => {
+  const program = await pretending();
+  await program.ride(PROGRAM, 5);
+  const waiting = await program.ride({ ...PROGRAM, isWaiting: true }, 5);
+  expect([waiting.targetW, waiting.last]).toEqual([undefined, "easy"]);
   const { ride, current, sent } = await pretending();
   await ride(CLIMB, 5);
   current.hills.release();
@@ -81,7 +78,7 @@ test("the road is only felt while the rider rides freely", async () => {
   const last = () => felt.mock.lastCall![0];
   await ride(cobbles, 1);
   expect(last()).toBe("cobbles");
-  for (const calm of [{ isWaiting: true }, { isFinished: true }, { program: PROGRAM.program }, { program: { targetW: undefined, isSteady: false, isTest: true } }]) {
+  for (const calm of [{ isWaiting: true }, { program: PROGRAM.program }, { program: { targetW: undefined, isSteady: false, isTest: true } }]) {
     await ride({ ...cobbles, ...calm }, 1);
     expect(last()).toBe("tarmac");
   }

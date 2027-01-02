@@ -6,6 +6,7 @@ What is left, in the order that seems best. Details and decisions are in [SPEC.m
 
 - [ ] A short training program on the real trainer, then Save the log
 - [ ] Day and night: is the road easy to see from the bike at night, and is an hour for a whole day right?
+- [ ] After the finish the rider goes on, over the roundabout and back: does that feel right, also after a sprint?
 - [ ] A program that is longer than the road (Koppenberg is 730 m): does turning round on the roundabout feel right?
 - [ ] A sprint, and a ride to a finish
 - [ ] Upload a recorded ride to Garmin Connect and to Strava

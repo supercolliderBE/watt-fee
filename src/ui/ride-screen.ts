@@ -78,8 +78,8 @@ export function showRideScreen(root: HTMLElement, ride: Ride, route: { name: str
     details.hidden = !ride.isPaused;
     showPosition(distanceM / road.lengthM, isBack);
     showLap(road.isLoop ? String(lap) : `${(road.lengthM / 1000).toFixed(1)} km`);
-    note.hidden = !ride.isPaused && !ride.isFinished && !ride.isTurning;
-    note.textContent = ride.isFinished ? "Finished! Choose another route in the menu" : ride.isPaused ? "Paused" : "Round the roundabout, and back you go";
+    note.hidden = !ride.isPaused && !ride.isTurning;
+    note.textContent = ride.isPaused ? "Paused" : ride.hasJustFinished ? "Finished! Ride back, or choose another route in the menu" : "Round the roundabout, and back you go";
   };
 }
 

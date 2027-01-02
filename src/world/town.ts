@@ -22,13 +22,14 @@ const cellOf = (metres: number, cellM: number) => Math.floor(metres / cellM);
  * It follows from the real buildings, so it is the same for all routes, and no list of towns is needed.
  */
 export class Town {
-  private floorM2 = new Map<number, number>();
   private floors = new Map<number, number>();
-  /** The most floors that are near. */
+  /** The most floors that are near, where that makes a town. */
   private near = new Map<number, number>();
   private greens = new Map<number, Green["kind"]>();
 
+  /** Everything is counted once, outwards from the buildings: the land far away asks for thousands of places, and adding up for each of them took 20 seconds. */
   constructor(buildings: readonly Building[] = [], greens: readonly Green[] = []) {
+    const floorM2 = new Map<number, number>();
     for (const { corners, heightM } of buildings) {
       const east = corners.reduce((sum, corner) => sum + corner.east, 0) / corners.length;
       const north = corners.reduce((sum, corner) => sum + corner.north, 0) / corners.length;
@@ -40,11 +41,19 @@ export class Town {
       for (let i = 0; i < across; i++) {
         for (let j = 0; j < across; j++) {
           const key = keyOf(cellOf(east + (i - (across - 1) / 2) * stepM, CELL_M), cellOf(north + (j - (across - 1) / 2) * stepM, CELL_M));
-          this.floorM2.set(key, (this.floorM2.get(key) ?? 0) + (area / across ** 2) * floors);
+          floorM2.set(key, (floorM2.get(key) ?? 0) + (area / across ** 2) * floors);
         }
       }
     }
-    if (this.floorM2.size > 0) for (const green of greens) this.addGreen(green);
+    for (const [key, m2] of floorM2) {
+      const part = m2 / (COUNTED.length * CELL_M ** 2);
+      for (const [c, r] of COUNTED) this.floors.set(key + c * WIDE + r, (this.floors.get(key + c * WIDE + r) ?? 0) + part);
+    }
+    for (const [key, floors] of this.floors) {
+      if (floors <= TOWN_FROM) continue;
+      for (const [c, r] of NEAR) this.near.set(key + c * WIDE + r, Math.max(this.near.get(key + c * WIDE + r) ?? 0, floors));
+    }
+    if (floorM2.size > 0) for (const green of greens) this.addGreen(green);
   }
 
   /** Whether a place is in a town, or at its edge: 150 m from where it is full, as beside a beach, a park or a station. */
@@ -59,31 +68,11 @@ export class Town {
 
   /** Whether there are many buildings all around a place. */
   isFull(east: number, north: number): boolean {
-    return this.floorM2.size > 0 && this.floorsAt(cellOf(east, CELL_M), cellOf(north, CELL_M)) > TOWN_FROM;
+    return (this.floors.get(keyOf(cellOf(east, CELL_M), cellOf(north, CELL_M))) ?? 0) > TOWN_FROM;
   }
 
   private mostNear(east: number, north: number): number {
-    if (this.floorM2.size === 0) return 0;
-    const [column, row] = [cellOf(east, CELL_M), cellOf(north, CELL_M)];
-    const key = keyOf(column, row);
-    let most = this.near.get(key);
-    if (most === undefined) {
-      most = 0;
-      for (const [c, r] of NEAR) most = Math.max(most, this.floorsAt(column + c, row + r));
-      this.near.set(key, most);
-    }
-    return most;
-  }
-
-  private floorsAt(column: number, row: number): number {
-    const key = keyOf(column, row);
-    let floors = this.floors.get(key);
-    if (floors === undefined) {
-      floors = 0;
-      for (const [c, r] of COUNTED) floors += (this.floorM2.get(keyOf(column + c, row + r)) ?? 0) / (COUNTED.length * CELL_M ** 2);
-      this.floors.set(key, floors);
-    }
-    return floors;
+    return this.near.get(keyOf(cellOf(east, CELL_M), cellOf(north, CELL_M))) ?? 0;
   }
 
   /** The park, lawn or wood that the map has at a place. Only asked in a town. */

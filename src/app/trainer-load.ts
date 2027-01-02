@@ -10,7 +10,6 @@ export interface Moment {
   hasStarted: boolean;
   /** The rider paused, or the training program waits for them. */
   isWaiting: boolean;
-  isFinished: boolean;
   gradientPercent: number;
   surface: Surface;
   speedMps: number;
@@ -19,7 +18,7 @@ export interface Moment {
 }
 
 /** Sets the load of the trainer. Call it for each picture: it sends only what is new. Returns the power that the trainer has to hold, if any. */
-export function setLoad({ trainer, hills, target, roadFeel }: Setup, { hasStarted, isWaiting, isFinished, gradientPercent, surface, speedMps, program }: Moment, now: number): number | undefined {
+export function setLoad({ trainer, hills, target, roadFeel }: Setup, { hasStarted, isWaiting, gradientPercent, surface, speedMps, program }: Moment, now: number): number | undefined {
   const { simulation: hasHills, targetPower: canHold } = trainer.capabilities;
   const targetW = isWaiting || hills.isReleased || !canHold ? undefined : program?.targetW;
   if (!hasStarted || trainer.state !== "connected") return targetW;
@@ -28,10 +27,10 @@ export function setLoad({ trainer, hills, target, roadFeel }: Setup, { hasStarte
     target.letGo();
     // In a 20-minute test every rider gets the same easy slope, however strong they want to feel the hills.
     const isSteady = !isWaiting && program?.isSteady;
-    if (hasHills) hills.update(isWaiting || isFinished ? 0 : isSteady ? STEADY_PERCENT : gradientPercent, now, isSteady ? 1 : undefined);
+    if (hasHills) hills.update(isWaiting ? 0 : isSteady ? STEADY_PERCENT : gradientPercent, now, isSteady ? 1 : undefined);
   }
   // Never while the trainer holds a power, and never while the rider asked for easy pedalling.
-  roadFeel.update(targetW !== undefined || program?.isTest || isWaiting || hills.isReleased || isFinished ? "tarmac" : surface, speedMps);
+  roadFeel.update(targetW !== undefined || program?.isTest || isWaiting || hills.isReleased ? "tarmac" : surface, speedMps);
   return targetW;
 }
 

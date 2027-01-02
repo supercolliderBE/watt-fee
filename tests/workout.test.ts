@@ -204,15 +204,13 @@ describe("a road that is shorter than the program", () => {
     expect([there.climbPerLapM, back.climbPerLapM].map(Math.round)).toEqual([15, 0]);
   });
 
-  test("can still end, on the way back too", () => {
+  test("can still have a finish, on the way back too", () => {
     const { ride, rider } = start(true);
     while (!rider.position.isBack) ride.advance(1);
+    expect(ride.isFinished).toBe(false);
     ride.isEndless = false;
-    for (let i = 0; i < 300; i++) ride.advance(1);
-    expect([ride.isFinished, rider.position.distanceM, rider.speedMps]).toEqual([true, 0, 0]);
-    ride.isEndless = true; // a program that starts after the finish
-    ride.advance(5);
-    expect([ride.isFinished, ride.isTurning]).toEqual([false, true]);
+    while (!ride.isFinished) ride.advance(0.1);
+    expect([ride.lap, ride.hasJustFinished]).toEqual([2, true]);
   });
 
   test("ends at the finish without a program, and does not brake before it", () => {
@@ -223,7 +221,22 @@ describe("a road that is shorter than the program", () => {
       ride.advance(0.1);
     }
     expect(fastest).toBeGreaterThan(5.5);
-    expect([rider.riddenM, ride.isTurning]).toEqual([ride.road.lengthM, false]);
+    expect(rider.riddenM - ride.road.lengthM).toBeLessThan(2);
+  });
+
+  test("goes on after the finish: over the roundabout and back, without a stop or a hard knock", () => {
+    const { ride, rider } = start(false);
+    while (!ride.isFinished) ride.advance(0.1);
+    expect(ride.hasJustFinished).toBe(true);
+    let [slowest, hardest, before] = [Infinity, 0, rider.speedMps];
+    while (ride.lap < 3) {
+      ride.advance(0.1);
+      [slowest, hardest] = [Math.min(slowest, rider.speedMps), Math.max(hardest, before - rider.speedMps)];
+      before = rider.speedMps;
+      if (ride.lap > 1) expect(ride.hasJustFinished).toBe(false); // only once
+    }
+    expect(slowest).toBeGreaterThan(4);
+    expect(hardest).toBeLessThan(0.6);
   });
 });
 

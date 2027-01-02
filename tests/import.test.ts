@@ -97,15 +97,16 @@ describe("a route from a ride", () => {
     expect(() => make([...straight, [9000, 0, 50]])).toThrow("gap of 6.0 km");
   });
 
-  test("a ride on a road that is not a loop ends at its end", () => {
+  test("a ride on a road that is not a loop finishes at its end, and goes on", () => {
     const ride = new Ride(make(straight).route, [{ id: "me", massKg: 80 }]);
     ride.riders[0]!.powerW = 300;
-    for (let i = 0; i < 2000 && !ride.isFinished; i++) ride.advance(1);
+    for (let i = 0; i < 20000 && !ride.isFinished; i++) ride.advance(0.1);
     expect(ride.isFinished).toBe(true);
-    const [time, { riddenM, speedMps }] = [ride.elapsedS, ride.riders[0]!];
-    expect([riddenM, speedMps]).toEqual([ride.road.lengthM, 0]);
+    const [time, { riddenM }] = [ride.elapsedS, ride.riders[0]!];
+    expect(Math.abs(riddenM - ride.road.lengthM)).toBeLessThan(2);
     ride.advance(5);
-    expect(ride.elapsedS).toBe(time);
+    expect(ride.elapsedS).toBeCloseTo(time + 5);
+    expect(ride.riders[0]!.riddenM).toBeGreaterThan(riddenM + 10);
   });
 });
 

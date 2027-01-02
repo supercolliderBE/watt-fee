@@ -343,7 +343,7 @@ const frame = (now: number) => {
   rider.cadenceRpm = effort.cadenceRpm;
   hasStarted ||= (rider.powerW ?? 0) > 0; // the clock starts with the first push
   if (hasStarted) ride.advance(elapsedS);
-  if (hasStarted && !ride.isPaused && !wasFinished) {
+  if (hasStarted && !ride.isPaused) {
     const { east, north, height } = ride.roadAt(rider);
     keeper.isPretend ||= devices.isPretending;
     keeper.add({
@@ -359,14 +359,14 @@ const frame = (now: number) => {
   if (ride.isFinished && !wasFinished) {
     void finish({ occasion: "route", name: route.name }, rider.position.isBack ? "You are back at the start. Well done!" : "You made it to the finish. Well done!");
   }
-  wasFinished = ride.isFinished; // a program that starts after the finish goes on from there
+  wasFinished = ride.isFinished;
   const done = ride.isPaused || current.hills.isReleased ? undefined : training.advance(elapsedS, effort);
   if (done) void finish(done.feat, `Training program finished. Well done!${done.text} The hills are back, and if you ride on, that is added to your ride.`);
   training.endTestIfOver();
 
   const { gradientPercent } = ride.roadAt(rider);
   const surface = ride.surfaceAt(rider);
-  const targetW = setLoad(current, { hasStarted, isWaiting: ride.isPaused || training.isWaiting, isFinished: ride.isFinished, gradientPercent, surface, speedMps: rider.speedMps, program: training.asks }, now);
+  const targetW = setLoad(current, { hasStarted, isWaiting: ride.isPaused || training.isWaiting, gradientPercent, surface, speedMps: rider.speedMps, program: training.asks }, now);
   if (hasStarted && now - loggedAt >= LOG_RIDE_EVERY_MS) {
     loggedAt = now;
     log.add(`Ride: ${rider.riddenM.toFixed(0)} m, ${(rider.speedMps * 3.6).toFixed(1)} km/h, road ${gradientPercent.toFixed(1)} %, trainer ${targetW === undefined ? `${current.hills.trainerPercent} %` : `target ${targetW} W`}, power ${rider.powerW?.toFixed(0) ?? "-"} W${effort.estimatedAt ? " (estimated)" : ""}`);
@@ -375,7 +375,7 @@ const frame = (now: number) => {
   view.draw(ride.isPaused ? 0 : elapsedS, elapsedS);
   if (isFirst) loading.close();
   isFirst = false;
-  const moves = !ride.isPaused && !ride.isFinished;
+  const moves = !ride.isPaused;
   player.update(rideSounds({ speedMps: moves ? rider.speedMps : 0, powerW: rider.powerW, cadenceRpm: rider.cadenceRpm, place: world.soundsAt(rider.position.distanceM), awake: birdsAwake(view.sunNow), falling: view.falling, rain: view.rain, surface }), elapsedS);
   updateScreen({ powerW: effort.shownW, heartRateBpm, isEstimated: effort.estimatedAt !== undefined });
   training.show(effort.shownW, ride.isPaused);
