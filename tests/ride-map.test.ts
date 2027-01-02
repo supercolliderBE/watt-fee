@@ -25,4 +25,7 @@ test("a number stands on the side of the road with the most room", () => {
   const other = (north: number) => road.map(({ east }) => ({ east, north }));
   expect(labelBeside(place, [...road, ...other(100)], 1000).north).toBeLessThan(0);
   expect(labelBeside(place, [...road, ...other(-100)], 1000).north).toBeGreaterThan(0);
+  // Above is less room, but below is the edge of the map.
+  const frame = { west: 0, north: 700, widthM: 1000 };
+  expect(labelBeside(place, [...road, ...other(100)], 1000, frame).north).toBeGreaterThan(0);
 });

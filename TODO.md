@@ -123,7 +123,7 @@ From a check of the whole project in January 2027. Nobody's data is known to hav
 
 - [x] Give the game a web address that it does not share with other pages: the other page is offline. Never put another page online under the same GitHub name
 - [x] Let the browser itself refuse contact with anything but GitHub and the map services (a Content Security Policy)
-- [ ] The desktop app: no spelling checker, stricter settings, and the newest version of Electron
+- [x] The desktop app: no spelling checker, stricter settings, and the newest version of Electron
 - [x] Training files: refuse damaged or extremely long ones at once
 - [x] Deleting a saved route should also remove its maps from the browser's own memory
 - [x] GitHub: turn on its warnings and private reports, and fix the versions of the tools that build the game

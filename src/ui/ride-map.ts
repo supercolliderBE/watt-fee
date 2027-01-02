@@ -10,6 +10,7 @@ const CLOSE_M = 1200; // from left to right, seen from close by
 const [CLOSE_STEP_M, CLOSE_STEPS] = [10, 120]; // the road is drawn so far before and behind the rider
 const CLOSE_MARK_M = 500;
 const LABEL_AWAY = 0.075; // from the middle of the road to that of a number, compared to the width of the map
+const EDGE = 0.045; // numbers stay this far from the edge
 const [LABEL_ROOM, FLAG_ROOM] = [0.1, 0.12]; // between numbers, and between a number and a flag
 const FLAGS_ABOVE = 0.03; // more room above the route than below it, compared to the width
 const MOVES_M = 2; // the rider has to move this far before the map does
@@ -31,9 +32,12 @@ export function frameAround(places: readonly Place[]): { west: number; north: nu
 
 const awayM = (a: Place, b: Place) => Math.hypot(a.east - b.east, a.north - b.north);
 
-/** Where the number of a place beside the road goes: on the side with the most room. */
-export function labelBeside(place: Place & { heading: number }, road: readonly Place[], widthM: number): Place {
-  const roomAt = (label: Place) => road.reduce((least, one) => Math.min(least, awayM(label, one)), Infinity);
+/** Where the number of a place beside the road goes: on the side with the most room, and not over the edge of the map. */
+export function labelBeside(place: Place & { heading: number }, road: readonly Place[], widthM: number, frame?: ReturnType<typeof frameAround>): Place {
+  const edgeM = EDGE * widthM;
+  const isOutside = ({ east, north }: Place) => frame !== undefined
+    && (east < frame.west + edgeM || east > frame.west + widthM - edgeM || north > frame.north - edgeM || north < frame.north - widthM / SHAPE + edgeM);
+  const roomAt = (label: Place) => isOutside(label) ? -1 : road.reduce((least, one) => Math.min(least, awayM(label, one)), Infinity);
   const [left, right] = [1, -1].map((side) => ({
     east: place.east - side * LABEL_AWAY * widthM * Math.sin(place.heading), north: place.north + side * LABEL_AWAY * widthM * Math.cos(place.heading),
   })) as [Place, Place];
@@ -81,7 +85,7 @@ export function showRideMap(parent: HTMLElement, road: Road): (distanceM: number
   const marks: { far: Mark[]; close: Mark[] } = { far: [], close: [] };
   for (const { at, text } of distanceMarks(road.lengthM).slice(1, -1)) {
     const place = road.at(at * road.lengthM);
-    const label = labelBeside(place, along, whole.widthM);
+    const label = labelBeside(place, along, whole.widthM, whole);
     const isFree = marks.far.every((other) => awayM(other.label, label) > LABEL_ROOM * whole.widthM) && flags.every((cloth) => awayM(cloth, label) > FLAG_ROOM * whole.widthM);
     if (isFree) marks.far.push({ atM: at * road.lengthM, place, label, text });
   }

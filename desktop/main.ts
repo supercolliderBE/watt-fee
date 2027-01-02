@@ -9,11 +9,12 @@ const GAME = join(import.meta.dirname, "../dist");
 // An address of its own, so that what the rider saves always stays in the same place. Never change it.
 const HOME = "watt-fee://game/";
 const TYPES: Record<string, string> = {
-  ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webp": "image/webp", ".mp3": "audio/mpeg",
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webp": "image/webp", ".mp3": "audio/mpeg", ".woff2": "font/woff2",
 };
 const ALLOWED = ["screen-wake-lock", "fullscreen"]; // Bluetooth is asked in our own window
 
 protocol.registerSchemesAsPrivileged([{ scheme: "watt-fee", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
+app.enableSandbox();
 if (!app.requestSingleInstanceLock()) app.quit(); // two at a time would both want the trainer
 
 /** Gives the game its own files, and nothing else on this computer. */
@@ -65,7 +66,7 @@ const openOutside = (address: string) => {
 function openWindow(): void {
   const window = new BrowserWindow({
     title: DISPLAY_NAME, width: 1440, height: 900, minWidth: 900, minHeight: 600, backgroundColor: "#101c24",
-    webPreferences: { preload: join(import.meta.dirname, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false },
+    webPreferences: { preload: join(import.meta.dirname, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
   });
   const { webContents } = window;
 
@@ -74,11 +75,13 @@ function openWindow(): void {
     openOutside(url);
     return { action: "deny" };
   });
-  webContents.on("will-navigate", (event) => {
+  const stayInGame = (event: Electron.Event<{ url: string }>) => {
     if (!isOutside(event.url)) return;
     event.preventDefault();
     openOutside(event.url);
-  });
+  };
+  webContents.on("will-navigate", stayInGame);
+  webContents.on("will-redirect", stayInGame);
 
   // Electron has no list of Bluetooth devices, so preload.cjs shows one. This event comes again for each device that is found.
   let choose: ((deviceId: string) => void) | undefined;
@@ -101,7 +104,9 @@ function openWindow(): void {
 void app.whenReady().then(() => {
   protocol.handle("watt-fee", fileOfGame);
   listenForFolder();
+  session.defaultSession.setSpellCheckerEnabled(false); // it would download lists of words from Google
   session.defaultSession.setPermissionRequestHandler((_, permission, answer) => answer(ALLOWED.includes(permission)));
+  session.defaultSession.setPermissionCheckHandler((_, permission) => ALLOWED.includes(permission));
   // Windows asks this for some sensors, and says no by itself. The rider has just chosen the device in the list. A Mac does it alone.
   session.defaultSession.setBluetoothPairingHandler(({ pairingKind }, answer) => answer({ confirmed: pairingKind === "confirm" }));
   Menu.setApplicationMenu(Menu.buildFromTemplate([
