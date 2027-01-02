@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Sounds that belong to a place, worked out from noise and tones: cicadas, crickets, church bells and cowbells.
+// Sounds that belong to a place, worked out from noise and tones: cicadas, crickets and cowbells.
 
 export const CICADAS_S = 6;
 export const CRICKETS_S = 7;
@@ -35,11 +35,7 @@ export function crickets(sampleRate: number): (i: number) => number {
   };
 }
 
-/** How often a bell strikes, how long it swings in between, and how long it rests after that. */
-export const pealOf = (random: () => number) => ({ strikes: 5 + Math.floor(5 * random()), everyS: 1.9 + 0.2 * random(), restS: 30 + 30 * random() });
-
-// The tones of a church bell, compared to the one that people hear: how high, how loud, and how long they last. The minor third makes it sound like a bell.
-const BELL_TONES = [[0.5, 0.5, 7], [1, 0.9, 5], [1.2, 0.6, 3.6], [1.5, 0.3, 2.6], [2, 0.8, 2.4], [2.52, 0.25, 1.3], [3.01, 0.3, 1], [4.17, 0.16, 0.6], [5.43, 0.08, 0.35]] as const;
+// The tones of a cowbell, compared to the lowest: how high, how loud, and how long they last.
 const COWBELL_TONES = [[1, 1, 0.45], [1.52, 0.7, 0.3], [2.64, 0.45, 0.18], [3.9, 0.25, 0.1]] as const;
 
 function strike(context: BaseAudioContext, output: AudioNode, hz: number, loud: number, tones: readonly (readonly [high: number, loud: number, lastsS: number])[]): void {
@@ -56,9 +52,6 @@ function strike(context: BaseAudioContext, output: AudioNode, hz: number, loud: 
     voice.onended = () => gain.disconnect();
   });
 }
-
-/** One strike of a bell. */
-export const playBell = (context: BaseAudioContext, output: AudioNode, hz: number, loud: number): void => strike(context, output, hz, loud, BELL_TONES);
 
 /** One clonk of one of the cows in a herd, each with its own bell and place. */
 export function playCowbell(context: BaseAudioContext, output: AudioNode, loud: number, random: () => number): void {

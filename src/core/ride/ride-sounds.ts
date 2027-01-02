@@ -4,19 +4,21 @@ import type { Surface } from "../route/surface.ts";
 
 export const DEFAULT_VOLUME = 0.6;
 
+export type Bell = "church" | "temple";
+
 /** What there is to hear at a place, whatever the rider does. Amounts go from 0 to 1. */
 export interface PlaceSounds {
   birds: number;
-  /** Bells of a church nearby, and how high they sound. */
+  /** How near the bells of a church or a temple are, and which of the two. */
   bells: number;
-  bellHz: number;
+  bell: Bell | undefined;
   /** By day. */
   cicadas: number;
   /** At night. */
   crickets: number;
   cowbells: number;
 }
-export const SILENCE: PlaceSounds = { birds: 0, bells: 0, bellHz: 0, cicadas: 0, crickets: 0, cowbells: 0 };
+export const SILENCE: PlaceSounds = { birds: 0, bells: 0, bell: undefined, cicadas: 0, crickets: 0, cowbells: 0 };
 
 /** What there is to hear at a moment of a ride. Amounts go from 0 to 1. */
 export interface RideSounds extends PlaceSounds {
@@ -49,7 +51,7 @@ export function rideSounds({ speedMps, powerW, cadenceRpm, place, awake = 1, fal
     wind: between(QUIET_WIND_MPS, LOUDEST_WIND_MPS, speedMps) ** 2,
     freewheelTurns: moves && !pedals ? speedMps / WHEEL_M : 0,
     bells: place.bells,
-    bellHz: place.bellHz,
+    bell: place.bell,
     birds: place.birds * awake * dry,
     cicadas: place.cicadas * awake * dry,
     crickets: place.crickets * (1 - awake) * dry,

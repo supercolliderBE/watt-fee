@@ -179,12 +179,12 @@ export class World {
     const part = (...covers: Cover[]) => around.filter((there) => there && covers.includes(there)).length / around.length;
     const cold = Math.min(1, Math.max(0, (height - ground.treeLineM) / (ground.snowLineM - ground.treeLineM)));
     const warm = Math.min(1, Math.max(0, (INSECTS_TO_M - height) / 200));
-    const bellHz = bellOf(country);
+    const bell = bellOf(country);
     return {
       // Most near woods, few in a town or high up.
       birds: Math.max(0.1, USUAL_BIRDS + 0.4 * part("trees") - 0.5 * part("buildings") - 0.3 * part("water")) * (1 - 0.95 * cold),
-      bellHz,
-      bells: bellHz ? Math.max(0, 1 - (this.village?.churchAwayM({ east, north }) ?? Infinity) / BELLS_M) : 0,
+      bell,
+      bells: bell ? Math.max(0, 1 - (this.village?.churchAwayM({ east, north }) ?? Infinity) / BELLS_M) : 0,
       cicadas: hasCicadas(region) ? warm * part("trees", "shrubs") : 0,
       crickets: hasCrickets(region) ? warm * part("grass", "shrubs", "crops", "trees") : 0,
       // Herds are here and there.

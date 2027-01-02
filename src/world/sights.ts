@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Bell } from "../core/ride/ride-sounds.ts";
 import type { Region } from "./region.ts";
 
 /** Ordinary things that show which country this is. */
@@ -64,9 +65,8 @@ const BELLS = new Set([
   "Czechia", "Poland", "Hungary", "Slovakia", "Sweden", "Finland", "Denmark", "Iceland", "Croatia", "Greece", "Malta", "Monaco", "San Marino", "United States", "Canada", "Colombia", "Ecuador", "Peru", "Bolivia",
   "Venezuela", "Mexico", "Guatemala", "Costa Rica", "Chile", "Argentina", "Brazil", "South Africa", "Australia", "New Zealand", "Japan",
 ]);
-const [CHURCH_HZ, TEMPLE_HZ] = [330, 130];
 /** How high a bell sounds, or 0 if there is none. Those of temples in Japan are large and deep. */
-export const bellOf = (country: string | undefined): number => (!BELLS.has(country ?? "") ? 0 : country === "Japan" ? TEMPLE_HZ : CHURCH_HZ);
+export const bellOf = (country: string | undefined): Bell | undefined => (!BELLS.has(country ?? "") ? undefined : country === "Japan" ? "temple" : "church");
 
 const CICADAS: readonly Region[] = ["provence", "italy", "southItaly", "spain", "islands", "japan", "australia", "florida"];
 const NO_CRICKETS: readonly Region[] = ["arctic", "antarctic", "nordic", "scotland"];

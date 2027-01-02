@@ -295,6 +295,7 @@ export function showRideControls(
   find("#save-log").addEventListener("click", actions.saveLog);
 
   return {
+    panel,
     setMessage,
     /** Shows for a moment what the pretend rider was told to do. */
     showChoice: (text: string) => {

@@ -5,7 +5,8 @@ import type { Cover, RouteLocation } from "../src/core/route/location.ts";
 import { rideSounds, SILENCE } from "../src/core/ride/ride-sounds.ts";
 import { RoadFinder } from "../src/core/route/road-finder.ts";
 import { Road } from "../src/core/route/route.ts";
-import { crickets, CRICKETS_S, pealOf } from "../src/adapters/sound/place-sounds.ts";
+import { restS } from "../src/adapters/sound/bell-sound.ts";
+import { crickets, CRICKETS_S } from "../src/adapters/sound/place-sounds.ts";
 import { sightShape } from "../src/render/sights.ts";
 import { World } from "../src/world/generate.ts";
 import { Ground } from "../src/world/ground.ts";
@@ -79,7 +80,8 @@ describe("sounds that belong to a place", () => {
     expect(bells[0]).toBeGreaterThan(bells[1]!);
     expect(bells[1]).toBeGreaterThan(0);
     expect(bells[2]).toBe(0);
-    expect(worldIn("Japan", { buildings }).soundsAt(2000).bellHz).toBeLessThan(world.soundsAt(2000).bellHz / 2);
+    expect(world.soundsAt(2000).bell).toBe("church");
+    expect(worldIn("Japan", { buildings }).soundsAt(2000).bell).toBe("temple");
   });
 
   test("cowbells only ring on the meadows of the Alps", () => {
@@ -89,15 +91,12 @@ describe("sounds that belong to a place", () => {
     expect(Math.max(...heard("Alps", "trees"), ...heard("Scotland", "grass"))).toBe(0);
   });
 
-  test("crickets go round without a click, and a bell rests after some strikes", () => {
+  test("crickets go round without a click, and bells rest after they rang", () => {
     const at = crickets(48000);
     const samples = Array.from({ length: CRICKETS_S * 48000 }, (_, i) => at(i));
     expect(Math.max(...samples.slice(0, 20000).map(Math.abs))).toBeLessThanOrEqual(1.2);
     expect(Math.abs(samples[0]! - samples.at(-1)!)).toBeLessThan(0.7);
-    for (const value of [0, 0.5, 0.999]) {
-      const { strikes, restS } = pealOf(() => value);
-      expect(strikes >= 5 && strikes <= 9 && restS >= 30).toBe(true);
-    }
+    for (const value of [0, 0.5, 0.999]) expect(restS(() => value)).toBeGreaterThanOrEqual(30);
   });
 
   test("there is nothing to hear in silence", () => {

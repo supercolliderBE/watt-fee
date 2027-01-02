@@ -21,6 +21,7 @@ import { askProfile } from "../ui/profile-form.ts";
 import { showRideControls } from "../ui/ride-controls.ts";
 import { rideFileName, showRideList } from "../ui/ride-list.ts";
 import { letDraw, showLoading } from "../ui/loading-screen.ts";
+import { showRideMap } from "../ui/ride-map.ts";
 import { addPart, showRideScreen } from "../ui/ride-screen.ts";
 import { showFolder } from "../ui/folder-menu.ts";
 import { fileNameOf, saveFile } from "../ui/save-file.ts";
@@ -303,6 +304,7 @@ const [closeUp, body] = hasCloseUp ? await Promise.all([loadCloseUp(PHOTO_SHARPN
 }) : [];
 const view = new RideView(scene, ride, world, route.name, sprintPower(profile.riderKg, store.loadFtp()), look, timeOfDay, weather, Math.floor(Math.random() * 1000), graphics.drawn, closeUp, body);
 const updateScreen = showRideScreen(scene, ride, place, profile.name);
+const updateMap = showRideMap(controls.panel, ride.road);
 document.body.classList.remove("in-lobby");
 riding = { ride, view };
 graphics.view = view;
@@ -377,6 +379,7 @@ const frame = (now: number) => {
   isFirst = false;
   const moves = !ride.isPaused;
   player.update(rideSounds({ speedMps: moves ? rider.speedMps : 0, powerW: rider.powerW, cadenceRpm: rider.cadenceRpm, place: world.soundsAt(rider.position.distanceM), awake: birdsAwake(view.sunNow), falling: view.falling, rain: view.rain, surface }), elapsedS);
+  updateMap(ride.riders[0]!.position.distanceM, ride.riders[0]!.position.isBack);
   updateScreen({ powerW: effort.shownW, heartRateBpm, isEstimated: effort.estimatedAt !== undefined });
   training.show(effort.shownW, ride.isPaused);
   showDevices(describeLoad(current, targetW), heartRateBpm, effort.estimatedAt);
