@@ -1,25 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Color, ShapeUtils, Vector2, Vector3, type BufferGeometry } from "three";
 import { areaOf } from "../core/route/building.ts";
+import { type Box, drawnBox, LARGE_M2 } from "../world/house-box.ts";
 import type { Roadside } from "../world/roadside.ts";
 import type { HouseStyle } from "./house-style.ts";
 import { BRIGHT_FRAMES, CITY_FRONTS, COLUMN_M, FLOOR_M, GRAVEL, NO_SHUTTERS, NO_WINDOWS, PLANKS, STONES, TILES, WALLS } from "./made-of.ts";
 import { Faces } from "./faces.ts";
 
 type Building = Roadside["buildings"][number];
-type Flat = { east: number; north: number };
 
 const LARGEST_WITH_ROOF_M2 = 900;
 const HIGHEST_WITH_ROOF_M = 17;
-const MOSTLY_FILLED = 0.7; // of the rectangle around it: then it gets a pitched roof
-const PARTLY_FILLED = 0.45; // a small house with a corner like an L gets a smaller rectangle
 const SHED_M2 = 40;
 const [FLAT_FROM_M, TOWER_FROM_M] = [9, 45]; // in a city
 
 const [ZINC, GLASS, TIMBER, POT, COPPER] = [0x6d7478, 0x26333f, 0x7a5233, 0x9a5b44, 0x5c8a78].map((color) => new Color(color)) as [Color, Color, Color, Color, Color];
 const FLOWERS = [0xc8283c, 0xe0567f, 0xe8e2ee].map((color) => new Color(color));
 const FRAMED_TO_M = 14; // beams of wood do not go higher
-const LARGE_M2 = 500; // these are never of natural stone, or with beams
 const [SHADE_M, SHADE] = [0.8, 0.66]; // below a roof
 const [ROW_M, ONE_OF_A_ROW_M] = [26, 13]; // a longer wall looks like more houses in a row
 const [STONE, FLAT, WHITE] = [new Color(0xb9b1a2), new Color(0x8b8b88), new Color(0xf0ece2)];
@@ -54,13 +51,10 @@ export function villageShape(buildings: readonly Building[], style: HouseStyle):
     if (kind === "framed" && building.heightM > FRAMED_TO_M) kind = "plaster";
     if (building.isChurch) [kind, colors] = [church.wall[0], [church.wall[1]]];
     const look: Look = { style, wall: colors[some % colors.length]!, made: WALLS[kind], roof: style.roofs[(some >> 3) % style.roofs.length]!, some, front: isTower ? "glass" : isInCity ? city.front : undefined };
-    const box = boxAround(building.corners);
+    const box = drawnBox(building.corners);
     // Verandas and balconies are on the side of the road.
     if (-box.z * (building.road.east - box.east) - box.x * (building.road.north - box.north) < 0) [box.x, box.z] = [-box.x, -box.z];
-    const filled = area / (box.long * box.deep);
-    const isPlain = filled > MOSTLY_FILLED;
-    if (!isPlain && filled > PARTLY_FILLED && area < LARGE_M2) for (const side of ["long", "deep"] as const) box[side] *= Math.sqrt(filled);
-    const isHouse = !(isInCity && city.isFlat && building.heightM > FLAT_FROM_M) && area < LARGEST_WITH_ROOF_M2 && building.heightM < HIGHEST_WITH_ROOF_M && (isPlain || (filled > PARTLY_FILLED && area < LARGE_M2));
+    const isHouse = !(isInCity && city.isFlat && building.heightM > FLAT_FROM_M) && area < LARGEST_WITH_ROOF_M2 && building.heightM < HIGHEST_WITH_ROOF_M && box.isWhole;
     const isFlat = !building.isChurch && area > SHED_M2 && ((some >> 4) % 20) / 20 < style.flat;
     faces.origin.set(box.east, building.height, -box.north);
     const footM = building.height - building.lowestM + 0.5;
@@ -69,32 +63,6 @@ export function villageShape(buildings: readonly Building[], style: HouseStyle):
     if (building.isChurch) tower(faces, box, footM, building.heightM, look);
   }
   return faces.build();
-}
-
-interface Box extends Flat { long: number; deep: number; /** Along the long side, for x to the east and z to the south. */ x: number; z: number }
-
-/** The smallest rectangle around an outline. */
-function boxAround(corners: Flat[]): Box {
-  let best: Box | undefined;
-  const lengths = corners.map((a, i) => Math.hypot(corners[(i + 1) % corners.length]!.east - a.east, corners[(i + 1) % corners.length]!.north - a.north));
-  const shortestM = Math.min(1, Math.max(...lengths)); // a round tank only has short sides
-  corners.forEach((a, i) => {
-    const b = corners[(i + 1) % corners.length]!;
-    const length = lengths[i]!;
-    if (length < shortestM) return;
-    const [x, y] = [(b.east - a.east) / length, (b.north - a.north) / length];
-    const along = corners.map(({ east, north }) => east * x + north * y);
-    const beside = corners.map(({ east, north }) => north * x - east * y);
-    const [low, high, left, right] = [Math.min(...along), Math.max(...along), Math.min(...beside), Math.max(...beside)];
-    if (best && (high - low) * (right - left) >= best.long * best.deep) return;
-    const [u, v] = [(low + high) / 2, (left + right) / 2];
-    const isLong = high - low >= right - left;
-    best = {
-      east: u * x - v * y, north: u * y + v * x, long: Math.max(high - low, right - left), deep: Math.min(high - low, right - left),
-      x: isLong ? x : -y, z: isLong ? -y : -x,
-    };
-  });
-  return best!;
 }
 
 /** Places in a building: `along` its long side, up, and to the side. */

@@ -6,6 +6,8 @@ export const [PLAIN, TILES, PLANKS, PLASTER, STONES] = [0, 1, 2, 3, 4];
 export const SLABS = 18;
 /** The same with small stones. */
 export const SETTS = 19;
+/** Long blocks of stone: metres along them, and up. */
+export const KERB = 19.2;
 /** Lines on a road: metres along it, and beside its middle. */
 export const PAINTED = 20;
 /** Walls of real buildings: these with windows, and 5 more without. */

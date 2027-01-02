@@ -319,6 +319,11 @@ export function builtMaterial(side: Side = FrontSide, photos?: HousePhotos): Mes
         float seen = clamp(1.4 - 14.0 * max(fwidth(on.x) * 0.3, fwidth(on.y)), 0.0, 1.0);
         float gone = mix(clamp(worn, 0.0, 0.5) * 0.4, smoothstep(-0.08, 0.12, flakes + worn - 0.55), seen);
         diffuseColor.rgb = mix(diffuseColor.rgb * (0.93 + 0.07 * spots(on * vec2(0.4, 3.0))), vec3(0.085, 0.086, 0.09), 0.85 * gone);
+      } else if (made > 19.1) {
+        // One block after the other, none quite like the next.
+        float joint = min(fract(on.x), 1.0 - fract(on.x));
+        float worn = 1.0 + 0.16 * (chance(vec2(floor(on.x), 5.0)) - 0.5) + 0.07 * spots(vec2(on.x * 3.0, 8.0)) + 0.05 * sharp * spots(on.xx * vec2(23.0, 31.0));
+        diffuseColor.rgb *= worn * mix(1.0, mix(0.5, 1.0, smoothstep(0.004, 0.02, joint)), sharp);
       } else if (made > 17.5) {
         float slab;
         diffuseColor.rgb = paving(diffuseColor.rgb, made > 18.5 ? on * 4.5 + 0.3 * vec2(spots(on * 2.2), spots(on * 2.2 + 31.0)) : on, slab);

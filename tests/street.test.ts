@@ -4,6 +4,7 @@ import { expect, test } from "vitest";
 import { packRoute, unpackRoute } from "../src/core/route/packed.ts";
 import { isRoute, Road } from "../src/core/route/route.ts";
 import { ROAD_WIDTH_M, World } from "../src/world/generate.ts";
+import { cornersOf, drawnBox } from "../src/world/house-box.ts";
 import { Ground } from "../src/world/ground.ts";
 
 const huy = unpackRoute(JSON.parse(readFileSync(new URL("../routes/huy.json", import.meta.url), "utf8")))!;
@@ -55,4 +56,19 @@ test("nothing stands or grows on the street or its pavement", () => {
     }
   }
   expect(world.street!.lessM).toBeCloseTo((ROAD_WIDTH_M - 4.6) / 2);
+});
+
+test("a house with a corner cut out is not drawn over the road", () => {
+  // Clear of the road itself, but the rectangle around it is not: the road bends round its missing corner.
+  const bent = new Road([[0, 0, 100], [40, 0, 100], [80, 0, 100], [84, 4, 100], [84, 40, 100], [84, 80, 100], [84, 120, 100]], false);
+  const corners = [[62, 4], [76, 4], [80.5, 9], [80.5, 20], [62, 20]].map(([east, north]) => ({ east: east!, north: north! }));
+  const there = new Ground({ heightAt: () => 100 }, { latitude: 50.5, longitude: 5.2, middleLatitude: 50.5 }, undefined, { buildings: [{ corners, heightM: 6, isChurch: false }], ways: [] });
+  const houses = shownIn(new World(bent, 1, there, "Belgium", undefined, undefined, 4.6)) as unknown as { corners: { east: number; north: number }[] }[];
+  expect(houses.length).toBe(1);
+  const box = drawnBox(houses[0]!.corners);
+  const [a, b, c, d] = cornersOf(box) as [{ east: number; north: number }, { east: number; north: number }, { east: number; north: number }, { east: number; north: number }];
+  for (const [from, to] of [[a, b], [b, c], [c, d], [d, a]] as const) for (let k = 0; k <= 20; k++) {
+    const [east, north] = [from.east + ((to.east - from.east) * k) / 20, from.north + ((to.north - from.north) * k) / 20];
+    for (let m = 0; m < bent.lengthM; m++) expect(Math.hypot(bent.at(m).east - east, bent.at(m).north - north)).toBeGreaterThan(2.5);
+  }
 });

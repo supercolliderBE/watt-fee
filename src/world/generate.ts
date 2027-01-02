@@ -3,7 +3,7 @@ import { limestoneAt } from "./burren.ts";
 import { SILENCE, type PlaceSounds } from "../core/ride/ride-sounds.ts";
 import type { Cover } from "../core/route/location.ts";
 import { RoadFinder } from "../core/route/road-finder.ts";
-import type { Road } from "../core/route/route.ts";
+import { between, type Road } from "../core/route/route.ts";
 import { surfacesAlong, type SurfaceList } from "../core/route/surface.ts";
 import { CACTI_IN_THE_OPEN, FRAILEJON_FROM, FRAILEJONES_IN_THE_OPEN, growsFrailejones, GROWTH, ownTreeAt, streetTreeOf, treeAt, type TreeKind } from "./climate.ts";
 import type { Ground } from "./ground.ts";
@@ -63,6 +63,7 @@ const ROCKS_PER_M = 0.36;
 const FLOWERS_PER_M = 6.3;
 const TUFTS_PER_M = 42;
 const ICEBERGS_PER_M = 0.2;
+const EDGE_TUFTS = 22; // between two samples, on each side
 const GRASS_FROM_M = 4.1; // from the middle of the road
 const GRASS_WIDTH_M = 24;
 /** Each place with grass is a patch, that reaches this far for each metre of its size. */
@@ -351,6 +352,19 @@ export class World {
       const sizeM = isEdge ? 0.09 + 0.07 * random() : 0.17 + 0.2 * random();
       const place = beside(Math.max(GRASS_FROM_M, ROAD_WIDTH_M / 2 + 0.2 + GRASS_REACH * sizeM) - (this.street?.lessM ?? 0), isEdge ? 0.8 * random() : GRASS_WIDTH_M * random() ** 1.35);
       if (place) growGrass(place, sizeM * (isEdge ? 1 : 1 + 0.4 * noise(seed + 10, place.east / 7, place.north / 7)));
+    }
+    // Over the edge of a pavement in an old street.
+    if (this.street) for (let i = from; i < to; i++) for (const side of [-1, 1]) {
+      const [outerM, nextM] = [this.street.pavementTo(i, side), this.street.pavementTo(i + 1, side)];
+      if (!outerM || !nextM) continue;
+      const [a, b] = [drawn[i]!, drawn[(i + 1) % drawn.length]!];
+      for (let n = 0; n < EDGE_TUFTS; n++) {
+        const part = random();
+        const at = between(a, b, part);
+        const awayM = side * (outerM + (nextM - outerM) * part + 0.3 * random());
+        const [east, north] = [at.east + Math.sin(at.heading) * awayM, at.north - Math.cos(at.heading) * awayM];
+        if (this.village?.isFree(east, north, -0.4) ?? true) growGrass({ east, north, height: land.heightAt(east, north), sizeM: 1, turn: random() * 6 }, 0.08 + 0.1 * random());
+      }
     }
     // Where no mower comes, at the posts of a fence, it grows high.
     for (const { east, north } of roadside.fences.flat()) {

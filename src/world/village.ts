@@ -2,6 +2,7 @@
 import type { Building } from "../core/route/building.ts";
 import { RoadFinder } from "../core/route/road-finder.ts";
 import type { Road } from "../core/route/route.ts";
+import { cornersOf, drawnBox } from "./house-box.ts";
 import type { Landmark } from "./landmarks.ts";
 import type { Flat } from "./shapes.ts";
 import { STREET_PAVEMENT_M } from "./street.ts";
@@ -15,6 +16,9 @@ const ALL_WITHIN_M = 180; // from the road in a city: all buildings. Further awa
 const ALL_IN_STREET_M = 60; // the same along a street that is as narrow as the real one
 const ARCH_CLEAR_M = 12; // from the middle of the road below an arch
 const WALL_STEP_M = 3;
+const WALL_CLEAR_M = 0.6; // from the edge of the road, of the house as it is drawn
+const USUAL_HALF_M = 3.5;
+const MOST_CUT_M = 6; // off a house that would reach the road. One that needs more is left out
 const SEEN_M = 600; // from the road; buildings further away are left out
 const LARGEST_M = 60; // from the middle to the farthest corner, of nearly all buildings
 
@@ -36,6 +40,33 @@ export class Village {
     const nearest = (place: Flat, reachM: number, isNew: boolean) => {
       const found = roadFinder.nearest(place.east, place.north, reachM, (i) => !(isNew && road.drawn[i]!.isRepeat));
       return found && { ...found, sample: road.drawn[found.index]! };
+    };
+    /** How far a place is from the line between the samples of the road, which are some metres apart. */
+    const awayFromRoad = (place: Flat, reachM: number) => {
+      const found = roadFinder.nearest(place.east, place.north, reachM + 3);
+      if (!found) return Infinity;
+      return Math.min(...[-1, 0].map((step) => {
+        const [a, b] = [road.drawn[found.index + step], road.drawn[found.index + step + 1]];
+        if (!a || !b) return found.awayM;
+        const [east, north] = [b.east - a.east, b.north - a.north];
+        const part = Math.min(1, Math.max(0, ((place.east - a.east) * east + (place.north - a.north) * north) / (east ** 2 + north ** 2 || 1)));
+        return Math.hypot(place.east - a.east - part * east, place.north - a.north - part * north);
+      }));
+    };
+    const clearM = (streetM === undefined ? USUAL_HALF_M : streetM / 2) + WALL_CLEAR_M;
+    /** A house is drawn as a rectangle, which can reach the road where its outline does not. Then a piece is cut off. Undefined if that does not help. */
+    const keptOffRoad = (corners: Flat[]): Flat[] | undefined => {
+      const box = drawnBox(corners);
+      const isClear = (shape: Flat[]) => wallsOf(shape, 1).every((wall) => awayFromRoad(wall, clearM) >= clearM);
+      if (isClear(box.isWhole ? cornersOf(box) : corners)) return corners;
+      for (let cutM = 0.5; cutM <= MOST_CUT_M; cutM += 0.5) {
+        for (let side = 0; side < 4; side++) {
+          if ((side < 2 ? box.long : box.deep) - cutM < 3) continue;
+          const shape = cornersOf(box, [0, 1, 2, 3].map((i) => (i === side ? cutM : 0)));
+          if (isClear(shape)) return shape;
+        }
+      }
+      return undefined;
     };
     /** How far the building has to go, and from which place on the road. */
     const conflict = (corners: Flat[]) => {
@@ -63,6 +94,11 @@ export class Village {
         corners = corners.map((corner) => ({ east: corner.east + (east / length) * moveM, north: corner.north + (north / length) * moveM }));
         if (conflict(corners)) continue;
         middle = middleOf(corners);
+      }
+      if (at.awayM < LARGEST_M + clearM) {
+        const kept = keptOffRoad(corners);
+        if (!kept) continue;
+        if (kept !== corners) [corners, middle] = [kept, middleOf(kept)];
       }
       const radiusM = Math.max(...corners.map((corner) => Math.hypot(corner.east - middle.east, corner.north - middle.north)));
       if (arches.some((arch) => Math.hypot(arch.east - middle.east, arch.north - middle.north) < 60 && !isApart(corners, arch, ARCH_CLEAR_M))) continue;
@@ -159,10 +195,10 @@ const middleOf = (corners: Flat[]): Flat => ({
 });
 
 /** Places all along the walls. */
-function wallsOf(corners: Flat[]): Flat[] {
+function wallsOf(corners: Flat[], stepM = WALL_STEP_M): Flat[] {
   return corners.flatMap((a, i) => {
     const b = corners[(i + 1) % corners.length]!;
-    const steps = Math.ceil(Math.hypot(b.east - a.east, b.north - a.north) / WALL_STEP_M);
+    const steps = Math.ceil(Math.hypot(b.east - a.east, b.north - a.north) / stepM);
     return Array.from({ length: steps }, (_, step) => ({ east: a.east + ((b.east - a.east) * step) / steps, north: a.north + ((b.north - a.north) * step) / steps }));
   });
 }

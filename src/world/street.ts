@@ -6,6 +6,8 @@ import type { Flat } from "./shapes.ts";
 /** Between the kerb and a house there is at least this. */
 export const STREET_PAVEMENT_M = 1;
 const MOST_PAVEMENT_M = 2.8;
+const JOINED = 8; // samples: a shorter gap between two pavements is paved too
+const EVEN = 2; // samples to both sides, over which its width changes
 const GOES_ON = 3; // samples: a pavement goes on past a house, to the next one
 
 /** A road that is as narrow as the real one. It has a pavement where houses stand beside it, which goes up to their walls. */
@@ -32,13 +34,25 @@ export class Street {
       const side = nearest[rightM < 0 ? 0 : 1];
       side[found.index] = Math.min(side[found.index]!, Math.abs(rightM));
     }
-    this.outer = nearest.map((side) => side.map((_, i) => {
+    const wanted = nearest.map((side) => side.map((_, i) => {
       for (let away = 0; away <= GOES_ON; away++) {
         const wallM = Math.min(side[i - away] ?? Infinity, side[i + away] ?? Infinity);
         if (wallM < Infinity) return Math.max(this.halfM + STREET_PAVEMENT_M, away === 0 ? wallM : 0) + 0.2;
       }
       return 0;
-    })) as [number[], number[]];
+    }));
+    this.outer = wanted.map((side) => {
+      for (let i = 1, last = side[0] ? 0 : -Infinity; i < side.length; i++) {
+        if (!side[i]) continue;
+        if (i - last <= JOINED) side.fill(this.halfM + STREET_PAVEMENT_M + 0.2, last + 1, i);
+        last = i;
+      }
+      return side.map((outerM, i) => {
+        if (!outerM) return 0;
+        const around = side.slice(Math.max(0, i - EVEN), i + EVEN + 1).filter((other) => other > 0);
+        return around.reduce((sum, other) => sum + other, 0) / around.length;
+      });
+    }) as [number[], number[]];
   }
 
   /** From the middle of the road to the end of the pavement on the left (-1) or right (1), or 0 without one. */
@@ -47,7 +61,7 @@ export class Street {
   }
 
   /** Whether a place is on a pavement, or this close to one. */
-  isPaved(place: Flat, wideM = 0.3): boolean {
+  isPaved(place: Flat, wideM = 0.05): boolean {
     const found = this.finder.nearest(place.east, place.north, this.halfM + MOST_PAVEMENT_M + 1);
     if (!found) return false;
     const rightM = this.rightOf(place, found.index);
