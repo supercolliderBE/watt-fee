@@ -1,15 +1,20 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* The look of the ride page. Sizes in --u grow and shrink with the window, so numbers stay readable from 2 metres and never run into each other. */
 
+/* Round and friendly. In the game itself, so that nobody has to be asked for it. */
+@font-face { font-family: "Nunito Variable"; font-weight: 200 1000; font-display: swap; src: url("./fonts/nunito-latin-ext-wght-normal.woff2") format("woff2"); unicode-range: U+0, U+D, U+20, U+A0, U+100-130, U+132, U+134-151, U+154-17E, U+181, U+18A, U+18F, U+192, U+1A0-1A1, U+1AF-1B0, U+1B3-1B4, U+1C4-1CE, U+1D4, U+1E5-1E7, U+1E9-1EB, U+1EF, U+1FA-21B, U+21F, U+226-228, U+22A-22D, U+230-233, U+237, U+253, U+257, U+259, U+292, U+2B9-2BA, U+2BC, U+2BE-2BF, U+2C7-2CC, U+2DD, U+300-301, U+303-304, U+306-309, U+30B-30C, U+30F, U+311, U+31B, U+323, U+326, U+328, U+32E, U+331, U+1E08-1E09, U+1E0C-1E0F, U+1E14-1E17, U+1E1C-1E1D, U+1E20-1E21, U+1E24-1E25, U+1E2A-1E2B, U+1E2E-1E2F, U+1E36-1E37, U+1E3A-1E3B, U+1E42-1E49, U+1E4C-1E53, U+1E5A-1E5B, U+1E5E-1E69, U+1E6C-1E6F, U+1E78-1E7B, U+1E80-1E85, U+1E8E-1E8F, U+1E92-1E93, U+1E97, U+1E9E, U+1EF2-1EF9, U+2020, U+20A1, U+20A3-20A4, U+20A6-20A7, U+20A9, U+20AB, U+20AD-20AE, U+20B1-20B2, U+20B4-20B5, U+20B8-20BA, U+20BC-20BD, U+2113; }
+@font-face { font-family: "Nunito Variable"; font-weight: 200 1000; font-display: swap; src: url("./fonts/nunito-latin-wght-normal.woff2") format("woff2"); unicode-range: U+0, U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+1FA-1FB, U+22A-22D, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+300-304, U+308-30A, U+323, U+327, U+1E08-1E09, U+1E2E-1E2F, U+1E4C-1E4F, U+1EA0-1EA1, U+1EA4-1EAD, U+1EB8-1EB9, U+1EBE-1EC7, U+1ECC-1ECD, U+1ED0-1ED9, U+2009, U+200B, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2212, U+2215; }
+
 :root {
-  --card: linear-gradient(165deg, rgb(52 72 104 / 88%), rgb(20 30 48 / 88%) 55%, rgb(11 17 29 / 92%));
-  /* A bright upper edge, a dark lower edge and a soft shadow make a panel look raised. */
-  --raised: inset 0 1px 0 rgb(255 255 255 / 28%), inset 0 -2px 4px rgb(0 0 0 / 35%), 0 2px 4px rgb(0 0 0 / 25%), 0 12px 28px rgb(0 0 0 / 35%);
-  --button: linear-gradient(180deg, rgb(104 128 166 / 65%), rgb(52 70 100 / 65%));
-  --green: linear-gradient(180deg, #74f0bb, #2cc585);
+  /* What lies over the ride is light and lets the world show through. Sheets with text to read are less see-through. */
+  --card: rgb(22 38 64 / 46%);
+  --sheet: rgb(24 38 62 / 78%);
+  --raised: 0 1px 2px rgb(0 0 0 / 10%), 0 4px 16px rgb(0 0 0 / 14%);
+  --button: rgb(255 255 255 / 15%);
+  --green: #4fe0a3;
   --line: rgb(255 255 255 / 14%);
   --text: #f5f7fa;
-  --soft: #b9c4d3;
+  --soft: #ced8e6;
   --accent: #3ddc97;
   --power: #ffc53d;
   --heart: #ff7a85;
@@ -25,21 +30,20 @@
 body {
   background: #101826;
   color: var(--text);
-  font-family: system-ui, sans-serif;
+  font-family: "Nunito Variable", system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
 .card {
   position: fixed;
   background: var(--card);
-  border: 1px solid rgb(8 13 22 / 60%);
-  border-radius: calc(1.8 * var(--u));
+  border-radius: calc(2.6 * var(--u));
   box-shadow: var(--raised);
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(14px) saturate(1.2);
 }
 
-.value { font-weight: 700; letter-spacing: -0.02em; text-shadow: 0 2px 5px rgb(0 0 0 / 45%); }
-.unit, .label { color: var(--soft); }
+.value { font-weight: 800; letter-spacing: -0.01em; text-shadow: 0 1px 3px rgb(0 0 0 / 35%); }
+.unit, .label { color: #e3eaf4; text-shadow: 0 1px 2px rgb(0 0 0 / 35%); }
 .number { white-space: nowrap; }
 
 /* The rider's effort: power first */
@@ -51,7 +55,7 @@ body {
 .power .unit { font-size: calc(3.6 * var(--u)); }
 .body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: calc(1 * var(--u)); margin-top: calc(0.4 * var(--u)); }
 /* A number in a box of its own */
-.tile { padding: calc(0.5 * var(--u)) calc(1.2 * var(--u)); border-radius: calc(1.2 * var(--u)); background: rgb(255 255 255 / 6%); box-shadow: inset 0 1px 2px rgb(0 0 0 / 25%); }
+.tile { padding: calc(0.5 * var(--u)) calc(1.2 * var(--u)); border-radius: calc(1.2 * var(--u)); background: rgb(255 255 255 / 6%); }
 .body .value { font-size: calc(4.6 * var(--u)); line-height: 1.15; }
 .body .unit { font-size: calc(2 * var(--u)); }
 .heart .value { color: var(--heart); }
@@ -125,31 +129,39 @@ body {
 /* The first two get more room, for their longest words: Continue and Program on */
 .big { display: grid; grid-template-columns: 1.14fr 1.14fr 0.9fr 0.62fr; gap: calc(var(--buttons) / 38); width: var(--buttons); margin-left: auto; }
 button {
-  padding: 0.5rem 0.8rem; border: 1px solid var(--line); border-radius: 0.6rem;
-  background: var(--button); box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%), 0 2px 5px rgb(0 0 0 / 35%); color: var(--text); font: inherit; font-weight: 600; cursor: pointer;
+  padding: 0.5rem 0.8rem; border: 1px solid transparent; border-radius: 0.9rem;
+  background: var(--button);  color: var(--text); font: inherit; font-weight: 600; cursor: pointer;
 }
 button:hover:enabled { filter: brightness(1.2); }
-button:active:enabled { transform: translateY(1px); box-shadow: inset 0 2px 5px rgb(0 0 0 / 40%); }
+button:active:enabled { transform: scale(0.96); }
 button:focus-visible, input:focus-visible { outline: 3px solid var(--cadence); outline-offset: 2px; }
 button:disabled { opacity: 0.45; cursor: default; }
-.big button { min-height: calc(var(--buttons) / 5.6); padding: 0 calc(var(--buttons) / 60); font-size: calc(var(--buttons) / 20); line-height: 1.15; border-radius: calc(var(--buttons) / 21); }
+.big button { min-height: calc(var(--buttons) / 5.6); padding: 0 calc(var(--buttons) / 60); font-size: calc(var(--buttons) / 20); line-height: 1.15; border-radius: calc(var(--buttons) / 11); }
 #adjust { display: grid; place-items: center; }
 
 /* The road from above, below the buttons. It makes room for whatever they open. */
 .map { position: relative; display: block; width: min(var(--buttons), 30 * var(--u)); aspect-ratio: 1.25; margin: calc(1.2 * var(--u)) 0 0 auto; padding: 0; overflow: hidden; background: var(--card); box-shadow: var(--raised); }
+#settings, #devices, #message { background: var(--sheet); }
 .controls:has(:is(#menus, #settings, #devices):not([hidden])) .map { display: none; }
-.map > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.map > svg:first-child { position: absolute; inset: 0; width: 100%; height: 100%; }
 .map polyline { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .map .edge { stroke: rgb(0 0 0 / 50%); stroke-width: calc(0.95 * var(--u)); }
 .map .ahead { stroke: #f2f6fc; stroke-width: calc(0.5 * var(--u)); }
 .map .ridden { stroke: var(--accent); stroke-width: calc(0.5 * var(--u)); }
-.map-mark { position: absolute; translate: -50% -50%; width: calc(1.5 * var(--u)); height: calc(1.5 * var(--u)); border: calc(0.3 * var(--u)) solid #fff; border-radius: 50%; background: #1f9d63; }
-.map-end { background: repeating-conic-gradient(#fff 0 25%, #11151c 0 50%) 0 0 / 50% 50%; }
-.map-rider { width: calc(3.4 * var(--u)); height: calc(3.4 * var(--u)); border: 0; background: none; }
+.map :is(.map-rider, .map-dot, .map-number) { position: absolute; translate: -50% -50%; }
+.map-rider { width: calc(3.4 * var(--u)); height: calc(3.4 * var(--u)); }
+.map-dot { width: calc(0.8 * var(--u)); height: calc(0.8 * var(--u)); border-radius: 50%; background: #1b2740; }
+.map-number { font-size: calc(1.75 * var(--u)); font-weight: 800; line-height: 1; text-shadow: 0 0 3px rgb(10 18 32 / 90%), 0 0 3px rgb(10 18 32 / 90%); }
+/* The foot of the pole stands on the road */
+.map-flag { position: absolute; translate: -15% -96%; width: calc(2.9 * var(--u)); overflow: visible; stroke-linejoin: round; }
+.map-flag .pole { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; }
+.map-flag .cloth { fill: #2ed18a; stroke: #fff; stroke-width: 1.2; }
+.map-end .cloth { fill: #fff; }
+.map-end .checks { fill: #1b2740; }
 .map-rider svg { display: block; overflow: visible; fill: var(--power); stroke: #11151c; stroke-width: 1.6; stroke-linejoin: round; }
 #adjust svg { width: 48%; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 .big button { box-shadow: var(--raised); }
-.big button:not(.primary) { background: var(--card); }
+.big button:not(.primary) { background: var(--card); backdrop-filter: blur(14px) saturate(1.2); }
 #settings, #devices, #message { position: static; margin-top: 0.6rem; padding: 0.8rem; }
 #settings, #devices { max-height: 70vh; overflow-y: auto; }
 #settings > :first-child { margin-top: 0; }
@@ -210,7 +222,7 @@ div.training { padding-left: 0.7rem; }
 /* Ways to look for a route */
 .tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.3rem; margin-top: 0.8rem; padding: 0.3rem; border-radius: 0.8rem; background: rgb(0 0 0 / 25%); }
 .tabs button { padding: 0.45rem 0.2rem; font-size: 0.9rem; white-space: nowrap; border-color: transparent; background: none; box-shadow: none; color: var(--soft); }
-.tabs [aria-pressed="true"] { background: var(--button); box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%), 0 2px 5px rgb(0 0 0 / 35%); color: var(--text); }
+.tabs [aria-pressed="true"] { background: var(--button);  color: var(--text); }
 /* To ride without internet */
 .offline { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; margin-top: 0.8rem; grid-column: 1 / -1; font-size: 0.9rem; }
 .offline p { flex: 1 1 16rem; margin: 0; color: var(--soft); font-variant-numeric: tabular-nums; }
@@ -245,7 +257,7 @@ div.training { padding-left: 0.7rem; }
     linear-gradient(180deg, #16233f, #3d5f8f 45%, #e79a6b 80%);
 }
 .game-name { font-size: 2.6rem; font-weight: 800; letter-spacing: -0.03em; text-shadow: 0 3px 14px rgb(0 0 0 / 45%); }
-.sheet { width: min(27rem, 100%); padding: 1.6rem; border: 1px solid var(--line); border-radius: 1.4rem; background: var(--card); box-shadow: var(--raised); }
+.sheet { width: min(27rem, 100%); padding: 1.6rem; border: 1px solid var(--line); border-radius: 1.6rem; background: var(--sheet); box-shadow: var(--raised); }
 .sheet h1 { margin: 0; font-size: 1.5rem; }
 .sheet p { margin: 0.5rem 0 0; line-height: 1.45; }
 .sheet .apart { margin-top: 1.4rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
@@ -391,7 +403,7 @@ select {
   --side: calc(max(34 * var(--u), 19rem) + 2 * var(--gap));
   top: calc(7.25 * var(--u) + var(--gap) + 0.6rem); bottom: calc(13 * var(--u) + var(--gap)); left: 50%; z-index: 3; width: min(100vw - 2 * var(--side), 74rem);
   display: grid; grid-template-columns: max-content minmax(0, 1fr); overflow: hidden; translate: -50%;
-  background: linear-gradient(165deg, rgb(44 62 92 / 72%), rgb(18 27 44 / 76%) 45%, rgb(11 17 29 / 82%)); backdrop-filter: blur(18px) saturate(1.25); font-size: 1rem;
+  background: rgb(24 38 62 / 70%); backdrop-filter: blur(18px) saturate(1.25); font-size: 1rem;
 }
 /* Panels fade in and out, and the world steps back while the menu is open */
 #menus, #settings, #devices { transition: opacity 0.28s ease, transform 0.28s ease, display 0.28s allow-discrete; }
@@ -406,8 +418,8 @@ body:has(#menus:not([hidden])) canvas { filter: brightness(0.68) saturate(0.85);
 #menus nav { display: flex; flex-direction: column; gap: 0.35rem; padding: 1rem; border-right: 1px solid var(--line); background: rgb(0 0 0 / 14%); overflow-y: auto; }
 #menus nav button { padding: 0.65rem 0.9rem; border-color: transparent; background: none; box-shadow: none; color: var(--soft); text-align: left; transition: background 0.15s, color 0.15s; }
 #menus nav button:hover { background: rgb(255 255 255 / 8%); color: var(--text); }
-#menus nav [aria-current="true"] { background: var(--button); box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%), 0 2px 5px rgb(0 0 0 / 35%); color: var(--text); }
-#menus nav #save-log { margin-top: auto; background: linear-gradient(180deg, #ffb35c, #f0801a); box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%), 0 2px 5px rgb(0 0 0 / 35%); color: #2a1400; }
+#menus nav [aria-current="true"] { background: var(--button);  color: var(--text); }
+#menus nav #save-log { margin-top: auto; background: linear-gradient(180deg, #ffb35c, #f0801a);  color: #2a1400; }
 #close-menus { position: absolute; top: 0.9rem; right: 1.2rem; z-index: 1; width: 2.2rem; height: 2.2rem; padding: 0; border-radius: 50%; font-size: 1.4rem; line-height: 1; }
 .big [aria-expanded="true"]:not(.primary) { border-color: rgb(255 255 255 / 45%); background: var(--button); }
 .sections { padding: 1.1rem 1.4rem 1.4rem; overflow-y: auto; scrollbar-color: rgb(255 255 255 / 25%) transparent; }
@@ -450,7 +462,7 @@ body:has(#menus:not([hidden])) canvas { filter: brightness(0.68) saturate(0.85);
 .lobby .lead { margin-top: -0.9rem; font-size: 1.1rem; }
 .lobby .about { color: var(--soft); font-size: 0.9rem; }
 .lobby-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem; }
-.lobby-card { display: flex; flex-direction: column; gap: 0.6rem; padding: 1.2rem; border: 1px solid var(--line); border-radius: 1.2rem; background: var(--card); box-shadow: var(--raised); }
+.lobby-card { display: flex; flex-direction: column; gap: 0.6rem; padding: 1.2rem; border: 1px solid var(--line); border-radius: 1.4rem; background: var(--sheet); box-shadow: var(--raised); }
 .lobby-card h2 { margin: 0; font-size: 1.25rem; }
 .lobby-card .content { display: grid; gap: 0.4rem; margin-top: 0.3rem; }
 .lobby-card .content b { font-size: 1.1rem; }

@@ -3,6 +3,7 @@ import { DISPLAY_NAME } from "../core/name.ts";
 import type { Ride } from "../core/ride/ride.ts";
 import { Elevation } from "../core/route/elevation.ts";
 import type { Road } from "../core/route/route.ts";
+import { distanceMarks } from "./distance-marks.ts";
 
 export interface RideNumbers {
   /** Averaged, for reading. Absent when unknown, as is the heart rate. */
@@ -122,16 +123,6 @@ export function addNumber(parent: HTMLElement, unit: string, { label, kind = "" 
     value.textContent = text;
     value.classList.toggle("unknown", text === UNKNOWN);
   };
-}
-
-/** Where to write distances along a route: round numbers, at most about six, and always the end. */
-export function distanceMarks(lengthM: number): { at: number; text: string }[] {
-  const lengthKm = lengthM / 1000;
-  const stepKm = [0.5, 1, 2, 5, 10, 20, 50, 100].find((step) => lengthKm / step <= 6) ?? 200;
-  const marks = [];
-  // The last round number is left out if it would touch the end.
-  for (let i = 0; i * stepKm < lengthKm - 0.4 * stepKm; i++) marks.push({ at: (i * stepKm) / lengthKm, text: String(i * stepKm) });
-  return [...marks, { at: 1, text: `${lengthKm.toFixed(1)} km` }];
 }
 
 const MOST_CORNERS = 500; // more could not be seen

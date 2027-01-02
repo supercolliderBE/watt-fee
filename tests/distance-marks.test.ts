@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect, test } from "vitest";
-import { distanceMarks } from "../src/ui/ride-screen.ts";
+import { distanceMarks } from "../src/ui/distance-marks.ts";
 
 const texts = (lengthM: number) => distanceMarks(lengthM).map((mark) => mark.text);
 

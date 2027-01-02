@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Road } from "../core/route/route.ts";
+import { distanceMarks } from "./distance-marks.ts";
 
 const MOST_CORNERS = 1000; // more could not be seen
 const SHAPE = 1.25; // the map is this much wider than high, as in ride.css
-const ROOM = 1.16; // around the route
+const ROOM = 1.32; // around the route, also for the flags and numbers
 const SMALLEST_M = 300;
 const CLOSE_M = 1200; // from left to right, seen from close by
 const [CLOSE_STEP_M, CLOSE_STEPS] = [10, 120]; // the road is drawn so far before and behind the rider
+const CLOSE_MARK_M = 500;
+const LABEL_AWAY = 0.075; // from the middle of the road to that of a number, compared to the width of the map
+const [LABEL_ROOM, FLAG_ROOM] = [0.1, 0.12]; // between numbers, and between a number and a flag
+const FLAGS_ABOVE = 0.03; // more room above the route than below it, compared to the width
 const MOVES_M = 2; // the rider has to move this far before the map does
 
 interface Place { east: number; north: number }
@@ -24,45 +29,89 @@ export function frameAround(places: readonly Place[]): { west: number; north: nu
   return { west: (edges.west + edges.east - widthM) / 2, north: (edges.south + edges.north + widthM / SHAPE) / 2, widthM };
 }
 
+const awayM = (a: Place, b: Place) => Math.hypot(a.east - b.east, a.north - b.north);
+
+/** Where the number of a place beside the road goes: on the side with the most room. */
+export function labelBeside(place: Place & { heading: number }, road: readonly Place[], widthM: number): Place {
+  const roomAt = (label: Place) => road.reduce((least, one) => Math.min(least, awayM(label, one)), Infinity);
+  const [left, right] = [1, -1].map((side) => ({
+    east: place.east - side * LABEL_AWAY * widthM * Math.sin(place.heading), north: place.north + side * LABEL_AWAY * widthM * Math.cos(place.heading),
+  })) as [Place, Place];
+  return roomAt(left) > roomAt(right) ? left : right;
+}
+
 const line = (places: readonly Place[]) => places.map(({ east, north }) => `${east.toFixed(1)},${(-north).toFixed(1)}`).join(" ");
+
+interface Mark { atM: number; place: Place; label: Place; text: string }
+
+/** A flag on a pole that stands on the road. That of the finish is chequered. */
+const flag = (kind: "map-start" | "map-end", name: string) => `<svg class="map-flag ${kind}" viewBox="0 0 20 24" role="img" aria-label="${name}">
+  <path class="pole" d="M3 23V2" /><path class="cloth" d="M3 2.5Q7 .5 11 2.5T19 2.5V12.5Q15 14.5 11 12.5T3 12.5Z" />
+  ${kind === "map-end" ? `<path class="checks" d="M3 2.5Q5 1.5 7 1.6V6.6Q5 6.5 3 7.5ZM11 2.5Q13 3.5 15 3.4V8.4Q13 8.5 11 7.5ZM7 6.6Q9 6.5 11 7.5V12.5Q9 11.5 7 11.6ZM15 8.4Q17 8.5 19 7.5V12.5Q17 13.5 15 13.4Z" />` : ""}
+</svg>`;
 
 /** Shows the road from above, with north up, and where the rider is. A click changes between the whole route and the road nearby. Returns a function that moves the rider. */
 export function showRideMap(parent: HTMLElement, road: Road): (distanceM: number, isBack: boolean) => void {
   const corners = Math.min(MOST_CORNERS, road.samples.length);
   const along = Array.from({ length: corners + 1 }, (_, i) => road.at((i / corners) * road.lengthM));
-  const whole = frameAround(along);
+  const around = frameAround(along);
+  const whole = { ...around, north: around.north + FLAGS_ABOVE * around.widthM };
   const map = document.createElement("button");
   map.className = "card map";
   map.innerHTML = `
     <svg aria-hidden="true"><polyline class="edge" /><polyline class="ahead" /><polyline class="ridden" /></svg>
-    ${road.isLoop ? "" : `<span class="map-mark map-end"></span>`}<span class="map-mark map-start"></span>
+    <span class="map-numbers"></span>
+    ${road.isLoop ? "" : flag("map-start", "Start")}${flag("map-end", "Finish")}
     <span class="map-mark map-rider"><svg viewBox="-10 -10 20 20"><path d="M0 -8 6.5 7 0 3.6 -6.5 7Z" /></svg></span>`;
   parent.append(map);
   const [edge, ahead, ridden] = [...map.querySelectorAll("polyline")] as [SVGPolylineElement, SVGPolylineElement, SVGPolylineElement];
   const drawing = map.querySelector("svg")!;
   const me = map.querySelector<HTMLElement>(".map-rider")!;
-  const [start, finish] = [map.querySelector<HTMLElement>(".map-start")!, map.querySelector<HTMLElement>(".map-end")];
+  /** The road before and behind a place. */
+  const nearby = (distanceM: number) => Array.from({ length: 2 * CLOSE_STEPS + 1 }, (_, i) => {
+    const atM = distanceM + (i - CLOSE_STEPS) * CLOSE_STEP_M;
+    return road.at(road.isLoop ? (atM + road.lengthM) % road.lengthM : Math.min(road.lengthM, Math.max(0, atM)));
+  });
+  const numbers = map.querySelector<HTMLElement>(".map-numbers")!;
+  const [start, finish] = [map.querySelector<SVGElement>(".map-start"), map.querySelector<SVGElement>(".map-end")!];
+  const [first, last] = [along[0]!, along.at(-1)!];
+  /** The middle of the flags, above their foot. */
+  const flags = (road.isLoop ? [last] : [first, last]).map(({ east, north }) => ({ east: east + 0.035 * whole.widthM, north: north + 0.055 * whole.widthM }));
+  // Numbers of kilometres: round ones for the whole route, and every half kilometre from close by. A number without enough room is left out.
+  const marks: { far: Mark[]; close: Mark[] } = { far: [], close: [] };
+  for (const { at, text } of distanceMarks(road.lengthM).slice(1, -1)) {
+    const place = road.at(at * road.lengthM);
+    const label = labelBeside(place, along, whole.widthM);
+    const isFree = marks.far.every((other) => awayM(other.label, label) > LABEL_ROOM * whole.widthM) && flags.every((cloth) => awayM(cloth, label) > FLAG_ROOM * whole.widthM);
+    if (isFree) marks.far.push({ atM: at * road.lengthM, place, label, text });
+  }
+  // Whole kilometres go first.
+  for (const fromM of [2 * CLOSE_MARK_M, CLOSE_MARK_M]) {
+    for (let atM = fromM; atM < road.lengthM - CLOSE_MARK_M / 4; atM += 2 * CLOSE_MARK_M) {
+      const place = road.at(atM);
+      const label = labelBeside(place, nearby(atM), CLOSE_M);
+      if (marks.close.every((other) => awayM(other.label, label) > LABEL_ROOM * CLOSE_M)) marks.close.push({ atM, place, label, text: String(atM / 1000) });
+    }
+  }
   let isClose = false;
+  let written = ""; // the numbers on the map now
   let shown: { distanceM: number; isBack: boolean } | undefined;
+
+  /** Whether a place so far from the rider is on the road that is drawn from close by. */
+  const isDrawn = (aheadM: number) => [0, ...(road.isLoop ? [road.lengthM, -road.lengthM] : [])].some((lapM) => Math.abs(aheadM + lapM) <= CLOSE_STEPS * CLOSE_STEP_M);
 
   const draw = (distanceM: number, isBack: boolean) => {
     const here = road.at(distanceM);
     const frame = isClose ? { west: here.east - CLOSE_M / 2, north: here.north + CLOSE_M / SHAPE / 2, widthM: CLOSE_M } : whole;
-    const put = (part: HTMLElement, { east, north }: Place) => {
+    const put = (part: HTMLElement | SVGElement, { east, north }: Place) => {
       part.style.left = `${((east - frame.west) / frame.widthM) * 100}%`;
       part.style.top = `${((frame.north - north) / (frame.widthM / SHAPE)) * 100}%`;
     };
     drawing.setAttribute("viewBox", `${frame.west} ${-frame.north} ${frame.widthM} ${frame.widthM / SHAPE}`);
     let [before, after]: [Place[], Place[]] = [[], []];
     if (isClose) {
-      const near = (step: number) => {
-        const atM = distanceM + step * CLOSE_STEP_M;
-        return road.isLoop ? road.at((atM + road.lengthM) % road.lengthM) : road.at(Math.min(road.lengthM, Math.max(0, atM)));
-      };
-      for (let step = 1; step <= CLOSE_STEPS; step++) {
-        before.unshift(near(-step));
-        after.push(near(step));
-      }
+      const near = nearby(distanceM);
+      [before, after] = [near.slice(0, CLOSE_STEPS), near.slice(CLOSE_STEPS + 1)];
     } else {
       const next = Math.floor((distanceM / road.lengthM) * corners) + 1;
       [before, after] = [along.slice(0, next), along.slice(next)];
@@ -72,8 +121,17 @@ export function showRideMap(parent: HTMLElement, road: Road): (distanceM: number
     ahead.setAttribute("points", all);
     ridden.setAttribute("points", line(isBack ? [here, ...after] : [...before, here]));
     put(me, here);
-    put(start, along[0]!);
-    if (finish) put(finish, along.at(-1)!);
+    if (start) put(start, first);
+    put(finish, last);
+    const seen = isClose ? marks.close.filter(({ atM }) => isDrawn(atM - distanceM)) : marks.far;
+    if (seen.map(({ text }) => text).join() !== written) {
+      written = seen.map(({ text }) => text).join();
+      numbers.innerHTML = seen.map(({ text }) => `<i class="map-dot"></i><b class="map-number">${text}</b>`).join("");
+    }
+    seen.forEach(({ place, label }, i) => {
+      put(numbers.children[2 * i] as HTMLElement, place);
+      put(numbers.children[2 * i + 1] as HTMLElement, label);
+    });
     me.style.rotate = `${90 - (here.heading * 180) / Math.PI + (isBack ? 180 : 0)}deg`;
   };
   const name = () => {

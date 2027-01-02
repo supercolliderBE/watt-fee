@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect, test } from "vitest";
-import { frameAround } from "../src/ui/ride-map.ts";
+import { frameAround, labelBeside } from "../src/ui/ride-map.ts";
 
 test("the map shows the whole route in the middle, also a long and narrow one", () => {
   for (const places of [[{ east: 0, north: 0 }, { east: 4000, north: 200 }], [{ east: -50, north: -3000 }, { east: 50, north: 9000 }]]) {
@@ -17,4 +17,12 @@ test("the map shows the whole route in the middle, also a long and narrow one", 
 
 test("a very short route does not fill the map with a few metres", () => {
   expect(frameAround([{ east: 0, north: 0 }, { east: 10, north: 0 }]).widthM).toBeGreaterThan(300);
+});
+
+test("a number stands on the side of the road with the most room", () => {
+  const place = { east: 500, north: 0, heading: 0 };
+  const road = Array.from({ length: 101 }, (_, i) => ({ east: i * 10, north: 0 }));
+  const other = (north: number) => road.map(({ east }) => ({ east, north }));
+  expect(labelBeside(place, [...road, ...other(100)], 1000).north).toBeLessThan(0);
+  expect(labelBeside(place, [...road, ...other(-100)], 1000).north).toBeGreaterThan(0);
 });
