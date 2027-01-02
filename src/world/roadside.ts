@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { floorsOf, type Houses } from "./houses.ts";
+import type { Flat } from "./shapes.ts";
 import { Elevation } from "../core/route/elevation.ts";
 import type { RouteLocation } from "../core/route/location.ts";
 import type { RoadFinder } from "../core/route/road-finder.ts";
@@ -26,7 +28,7 @@ export interface Roadside {
   fences: Post[][];
   houses: House[];
   /** Real ones. `lowestM` is the lowest land below it, and `height` that of its floor. */
-  buildings: (PlacedBuilding & { height: number; lowestM: number; isCity: boolean })[];
+  buildings: (PlacedBuilding & { height: number; lowestM: number; isCity: boolean; floors: number; /** The middles of its walls that it shares with others. */ joins: Flat[] })[];
   /** Silly giants. Their turn is the way the rider goes, a little away from the road, so that they look at the rider. */
   treats: Treat[];
   /** Ordinary things of the country. Turned like houses. */
@@ -132,6 +134,7 @@ export class RoadsideBuilder {
   private land: Land;
   private finder: RoadFinder;
   private street: Street;
+  private houseKind: Houses;
   /** Which part of `road.drawn` belongs to a stretch. */
   private rangeOf: (index: number) => { from: number; to: number };
   private signs: { distanceM: number; side: number; sign: Sign }[];
@@ -144,8 +147,9 @@ export class RoadsideBuilder {
   private builtSights = new Map<number, Sight[]>();
   private builtHouses = new Map<number, House[]>();
 
-  constructor(road: Road, seed: number, land: Land, finder: RoadFinder, rangeOf: (index: number) => { from: number; to: number }, region: Region, street: Street, country?: string, village?: Village, ways?: Ways, spans?: Spans) {
+  constructor(road: Road, seed: number, land: Land, finder: RoadFinder, rangeOf: (index: number) => { from: number; to: number }, region: Region, houseKind: Houses, street: Street, country?: string, village?: Village, ways?: Ways, spans?: Spans) {
     this.street = street;
+    this.houseKind = houseKind;
     this.sightKinds = sightsOf(country, region);
     this.village = village;
     this.ways = ways;
@@ -191,7 +195,9 @@ export class RoadsideBuilder {
         const heights = building.corners.map(({ east, north }) => this.land.heightAt(east, north));
         // On a slope the floor is as high as the land on the high side, so that doors are not under it.
         const lowestM = Math.min(...heights);
-        return { ...building, height: Math.min(Math.max(...heights), lowestM + HIGHEST_FOOT_M), lowestM, isCity: this.land.town.isCity(building.east, building.north) };
+        const joins = this.village!.joinsOf(building);
+        const floors = floorsOf(building, this.houseKind, joins.length > 0, this.land.town.has(building.east, building.north));
+        return { ...building, floors, joins, height: Math.min(Math.max(...heights), lowestM + HIGHEST_FOOT_M), lowestM, isCity: this.land.town.isCity(building.east, building.north) };
       }),
       treats: isOldRoad ? [] : this.treats(index),
       sights: isOldRoad ? [] : this.sights(index),

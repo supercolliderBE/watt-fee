@@ -10,6 +10,7 @@ import type { Ground } from "./ground.ts";
 import { atOnce, Land } from "./land.ts";
 import { plantsIn, type CropKind } from "./fields.ts";
 import { noise, randomNumbers } from "./random.ts";
+import { housesAt, type Houses } from "./houses.ts";
 import { regionAt, type Region } from "./region.ts";
 import { bellOf, hasCicadas, hasCowbells, hasCrickets, SIGHT_SIZES } from "./sights.ts";
 import { Spans } from "./spans.ts";
@@ -114,6 +115,7 @@ export class World {
   readonly country: string | undefined;
   /** How houses look there. */
   readonly region: Region;
+  readonly houses: Houses;
   /** The middle of each stretch. */
   readonly stretches: readonly { east: number; north: number }[];
   private seed: number;
@@ -138,6 +140,7 @@ export class World {
     this.country = country;
     const { middleLatitude, longitude } = ground?.location ?? { middleLatitude: 50, longitude: 0 };
     this.region = regionAt(country, middleLatitude, longitude, ground?.climate ?? "temperate");
+    this.houses = housesAt(this.region, country, middleLatitude, longitude);
     this.seed = seed;
     this.spans = ground?.ways && new Spans(ground.ways, road);
     this.surfaces = surfaces ?? (ground?.ways ? surfacesAlong(road.drawn, ground.ways.flatMap(({ kind, line, isPaved }) => (kind === "water" ? [] : [{ line, surface: isPaved === false ? "gravel" as const : "tarmac" as const }]))) : []);
@@ -157,7 +160,7 @@ export class World {
     this.village = ground?.buildings && new Village(ground.buildings, road, STRETCH_SAMPLES, [...archesOf(road).map(({ distanceM }) => road.at(distanceM)), ...(road.turns ?? [])], this.ways, this.landmarks, this.street);
     this.street.pave(this.village?.walls() ?? [], ({ east, north }) => this.land.town.has(east, north), (place) => this.village!.hasMany(VILLAGE.houses, place, VILLAGE.nearM));
     if (ground && crater) this.land.volcano = new Volcano(ground.placeOf(...crater), road, this.land, (east, north) => (this.village?.isFree(east, north, HOT_CLEAR_M) ?? true) && (this.ways?.isFree(east, north, HOT_CLEAR_M) ?? true));
-    this.roadsides = new RoadsideBuilder(road, seed, this.land, this.finder, (index) => this.range(index), this.region, this.street, country, this.village, this.ways, this.spans);
+    this.roadsides = new RoadsideBuilder(road, seed, this.land, this.finder, (index) => this.range(index), this.region, this.houses, this.street, country, this.village, this.ways, this.spans);
   }
 
   isInTunnel(distanceM: number): boolean {

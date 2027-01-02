@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { type IUniform, NoColorSpace, RepeatWrapping, type Texture, TextureLoader } from "three";
 import { styleOf } from "./house-style.ts";
-import type { Region } from "../world/region.ts";
+import type { Houses } from "../world/houses.ts";
 
 // Photographed roofs and walls. Each is grey on average, and is multiplied with the colour of a house. Its height is in the
 // clear part. tools/close-up.py makes them. A ride only gets those of its own region.
@@ -38,8 +38,8 @@ export interface HousePhotos {
   code: string;
 }
 
-export async function loadHousePhotos(region: Region, anisotropy: number): Promise<HousePhotos> {
-  const chosen = { plaster: "plaster", brick: "brick", ...styleOf(region).photos } as const;
+export async function loadHousePhotos(houses: Houses, anisotropy: number): Promise<HousePhotos> {
+  const chosen = { plaster: "plaster", brick: "brick", ...styleOf(houses).photos } as const;
   const loader = new TextureLoader();
   const uniforms = Object.fromEntries(await Promise.all(PARTS.map(async (part) => {
     const picture = await loader.loadAsync(PHOTOS[chosen[part]][0]);

@@ -56,13 +56,32 @@ export function villageShape(buildings: readonly Building[], style: HouseStyle):
     if (-box.z * (building.road.east - box.east) - box.x * (building.road.north - box.north) < 0) [box.x, box.z] = [-box.x, -box.z];
     const isHouse = !(isInCity && city.isFlat && building.heightM > FLAT_FROM_M) && area < LARGEST_WITH_ROOF_M2 && building.heightM < HIGHEST_WITH_ROOF_M && box.isWhole;
     const isFlat = !building.isChurch && area > SHED_M2 && ((some >> 4) % 20) / 20 < style.flat;
+    const joined = isHouse ? joinedSides(box, building) : [];
     faces.origin.set(box.east, building.height, -box.north);
     const footM = building.height - building.lowestM + 0.5;
-    if (isHouse && !isFlat) house(faces, box, building, footM, area, look);
+    if (isHouse && !isFlat) house(faces, box, building, footM, area, look, joined);
     else block(faces, box, building, footM, look, isHouse);
-    if (building.isChurch) tower(faces, box, footM, building.heightM, look);
+    if (building.isChurch) tower(faces, box, footM, building.floors * FLOOR_M + 4, look);
   }
   return faces.build();
+}
+
+/** Which sides of a house have another house against them: its front, right, back and left. In a row, the roof goes along it, so the box is turned when needed. */
+function joinedSides(box: Box, { joins, road }: Building): boolean[] {
+  const sides = () => {
+    const found = [false, false, false, false];
+    for (const { east, north } of joins) {
+      const [dx, dz] = [east - box.east, box.north - north];
+      const [along, side] = [(dx * box.x + dz * box.z) / box.long, (dz * box.x - dx * box.z) / box.deep];
+      found[Math.abs(along) > Math.abs(side) ? (along > 0 ? 1 : 3) : side > 0 ? 0 : 2] = true;
+    }
+    return found;
+  };
+  const found = sides();
+  if ((!found[0] && !found[2]) || found[1] || found[3]) return found;
+  [box.long, box.deep, box.x, box.z] = [box.deep, box.long, -box.z, box.x];
+  if (-box.z * (road.east - box.east) - box.x * (road.north - box.north) < 0) [box.x, box.z] = [-box.x, -box.z];
+  return sides();
 }
 
 /** Places in a building: `along` its long side, up, and to the side. */
@@ -83,7 +102,7 @@ function boxIn(faces: Faces, at: At, [along, up, side]: readonly [number, number
 }
 
 /** Walls from `fromM` up to `topM`, with the shadow of the roof at their top. */
-function wallsAround(faces: Faces, corners: Vector3[], fromM: number, topM: number, { style, some, front }: Look, color: Color, made: number, isShaded = true): void {
+function wallsAround(faces: Faces, corners: Vector3[], fromM: number, topM: number, { style, some, front }: Look, color: Color, made: number, isShaded = true, blind: readonly boolean[] = []): void {
   const row = ((front && style.city.walls) || style.walls).find(([kind]) => kind === "plaster")?.[1] ?? [color];
   const windows = 20 * (front ? CITY_FRONTS[front] : style.isBright ? BRIGHT_FRAMES : style.shutters === "none" ? NO_SHUTTERS : 0);
   corners.forEach((from, i) => {
@@ -95,7 +114,7 @@ function wallsAround(faces: Faces, corners: Vector3[], fromM: number, topM: numb
       const [a, b] = [n, n + 1].map((k) => from.clone().lerp(to, k / houses)) as [Vector3, Vector3];
       const width = length / houses;
       const at = (corner: Vector3, up: number) => corner.clone().setY(up);
-      const hasWindows = made < 2 * NO_WINDOWS && width >= 2.2;
+      const hasWindows = made < 2 * NO_WINDOWS && width >= 2.2 && !blind[i];
       const count = Math.max(1, Math.round(width / COLUMN_M));
       // Every 20 columns are another house, with shutters of another colour.
       const columns = hasWindows ? { count, first: windows + ((some + n) % 50) * 20 + Math.min((i % 4) * 5, Math.max(0, 20 - count)) } : undefined;
@@ -108,38 +127,58 @@ function wallsAround(faces: Faces, corners: Vector3[], fromM: number, topM: numb
   });
 }
 
-function house(faces: Faces, box: Box, { heightM, isChurch }: Building, footM: number, area: number, look: Look): void {
+/** Above the windows on each floor, and below those higher up. */
+function bands(faces: Faces, corners: Vector3[], floors: number, color: Color, blind: readonly boolean[]): void {
+  corners.forEach((from, i) => {
+    if (blind[i]) return;
+    const to = corners[(i + 1) % corners.length]!;
+    const along = to.clone().sub(from).normalize();
+    const out = new Vector3(-along.z, 0, along.x).multiplyScalar(0.03);
+    for (let floor = 0; floor < floors; floor++) {
+      for (const [low, high] of floor === 0 ? [[2.27, 2.43]] as const : [[0.6, 0.73], [2.27, 2.43]] as const) {
+        const at = (corner: Vector3, up: number) => corner.clone().add(out).setY(floor * FLOOR_M + up);
+        faces.face([at(from, low), at(to, low), at(to, high), at(from, high)], color);
+      }
+    }
+  });
+}
+
+function house(faces: Faces, box: Box, { floors: realFloors, isChurch }: Building, footM: number, area: number, look: Look, joined: readonly boolean[]): void {
   const { style, wall, made, some } = look;
   const at = placesIn(box);
   const isShed = area < SHED_M2;
   const isHome = !isShed && !isChurch;
   const roofM = isChurch ? Math.min(8, box.deep * 0.6) : Math.min(style.highestRoofM, box.deep * style.steep);
-  const floors = isShed ? 1 : Math.max(1, Math.min(isChurch ? 99 : style.mostFloors, Math.round((heightM - roofM) / FLOOR_M)));
+  const floors = isShed ? 1 : Math.min(isChurch ? 99 : style.mostFloors, realFloors);
   const wallM = isShed ? 2.5 : floors * FLOOR_M + (look.front ? 0 : 0.25);
   const [long, deep] = [box.long / 2, box.deep / 2];
-  const hasVeranda = isHome && style.veranda && box.deep > VERANDA.fromDeepM && box.long > VERANDA.fromDeepM;
+  const isInRow = joined.some(Boolean);
+  const hasVeranda = isHome && !isInRow && style.veranda && box.deep > VERANDA.fromDeepM && box.long > VERANDA.fromDeepM;
   const front = hasVeranda ? deep - VERANDA.deepM : deep; // the roof covers the veranda too
   const corners = [at(-long, 0, front), at(long, 0, front), at(long, 0, -deep), at(-long, 0, -deep)];
-  const isTimber = isHome && style.woodAbove !== undefined && (floors > 1 || some % 2 === 0);
+  // A chalet stands on its own; rows in the towns of the Alps are plastered.
+  const isTimber = isHome && !isInRow && style.woodAbove !== undefined && (floors > 1 || some % 2 === 0);
   const wood = isTimber ? style.woodAbove![some % style.woodAbove!.length]! : wall;
   const upper = isTimber ? WALLS.wood : made;
   if (isTimber && floors > 1) {
-    wallsAround(faces, corners, -footM, FLOOR_M, look, wall, made, false);
-    wallsAround(faces, corners, FLOOR_M, wallM, look, wood, upper);
-  } else wallsAround(faces, corners, -footM, wallM, look, wood, isHome ? upper : upper + NO_WINDOWS);
+    wallsAround(faces, corners, -footM, FLOOR_M, look, wall, made, false, joined);
+    wallsAround(faces, corners, FLOOR_M, wallM, look, wood, upper, true, joined);
+  } else wallsAround(faces, corners, -footM, wallM, look, wood, isHome ? upper : upper + NO_WINDOWS, true, joined);
+  if (isHome && style.bands && made === WALLS.brick) bands(faces, corners, floors, style.bands, joined);
   if (hasVeranda) veranda(faces, at, { long, deep, wallM, footM, floors }, made === WALLS.wood ? WHITE : TIMBER);
 
   const topM = wallM + roofM;
   const over = isShed || isChurch ? 0.45 : style.overM;
   const onRoof = (side: number) => topM + THICK_M - (Math.abs(side) / deep) * roofM;
   const slopes: Slopes = { long, deep, wallM, roofM, over };
-  if (isHome && style.shape === "hip") hipRoof(faces, at, slopes, look);
+  if (isHome && style.shape === "hip" && !isInRow) hipRoof(faces, at, slopes, look);
   else {
     faces.face([at(long, wallM, deep), at(long, wallM, -deep), at(long, topM, 0)], wood, upper + NO_WINDOWS);
     faces.face([at(-long, wallM, -deep), at(-long, wallM, deep), at(-long, topM, 0)], wood, upper + NO_WINDOWS);
-    const hasTopWalls = isHome && (style.gable === "curved" || (style.gable === "stepped" && some % 5 < 2));
-    gableRoof(faces, at, slopes, look, isShed, hasTopWalls ? 0 : isHome && over > 0.7 ? 1 : 0.35);
-    if (hasTopWalls) for (const side of [1, -1]) topWall(faces, at, slopes, side, style.gable === "curved" ? CURVES : STEPS, wall, made);
+    const hasTopWalls = isHome && (style.gable === "curved" || (style.gable === "stepped" && some % 7 === 0));
+    const pastM = hasTopWalls ? 0 : isHome && over > 0.7 ? 1 : 0.35;
+    gableRoof(faces, at, slopes, look, isShed, [joined[3] ? 0 : pastM, joined[1] ? 0 : pastM]);
+    if (hasTopWalls) for (const side of [1, -1]) if (!joined[side > 0 ? 1 : 3]) topWall(faces, at, slopes, side, style.gable === "curved" ? CURVES : STEPS, wall, made);
   }
   if (!isHome) return;
 
@@ -160,7 +199,7 @@ function house(faces: Faces, box: Box, { heightM, isChurch }: Building, footM: n
       else if (style.windowsInRoof !== "dormers") skylight(faces, at, along * side, side * deep * 0.5, side, onRoof);
     }
   }
-  if (!style.balcony || floors < 2) return;
+  if (!style.balcony || floors < 2 || (isInRow && style.woodAbove)) return;
   const { color, hasFlowers } = style.balcony;
   const flowers = hasFlowers ? FLOWERS[some % FLOWERS.length] : undefined;
   if (style.woodAbove) for (let floor = 1; floor < Math.min(floors, 4); floor++) balcony(faces, at, [0, floor * FLOOR_M, deep], 2 * long - 0.6, color, flowers);
@@ -171,24 +210,27 @@ const THICK_M = 0.18; // of a roof
 /** `long` and `deep` are half of the house. */
 interface Slopes { long: number; deep: number; wallM: number; roofM: number; over: number }
 
-/** Two slopes, which reach `pastM` further than the walls at the ends. */
-function gableRoof(faces: Faces, at: At, { long, deep, wallM, roofM, over }: Slopes, { style, roof }: Look, isShed: boolean, pastM: number): void {
-  const [end, topM, thick, { board }] = [long + pastM, wallM + roofM, THICK_M, style];
+/** Two slopes, which reach `pastM` further than the walls at the left and the right end. */
+function gableRoof(faces: Faces, at: At, { long, deep, wallM, roofM, over }: Slopes, { style, roof }: Look, isShed: boolean, [pastLeft, pastRight]: readonly [number, number]): void {
+  const [topM, thick, { board }] = [wallM + roofM, THICK_M, style];
+  const [wide, middle] = [2 * long + pastLeft + pastRight, (pastRight - pastLeft) / 2];
   const eaveM = wallM - (over / deep) * roofM;
   for (const side of [1, -1]) {
+    // To the right as seen from this side.
+    const [start, end] = side > 0 ? [-long - pastLeft, long + pastRight] : [-long - pastRight, long + pastLeft];
     const eave = (x: number, up: number) => at(x * side, eaveM + up, (deep + over) * side);
     const ridge = (x: number, up: number) => at(x * side, topM + up, 0);
-    faces.face([eave(-end, thick), eave(end, thick), ridge(end, thick), ridge(-end, thick)], roof, style.roofMade);
-    faces.face([eave(end, 0), eave(-end, 0), ridge(-end, 0), ridge(end, 0)], board);
-    faces.face([eave(-end, 0), eave(end, 0), eave(end, thick), eave(-end, thick)], board);
+    faces.face([eave(start, thick), eave(end, thick), ridge(end, thick), ridge(start, thick)], roof, style.roofMade);
+    faces.face([eave(end, 0), eave(start, 0), ridge(start, 0), ridge(end, 0)], board);
+    faces.face([eave(start, 0), eave(end, 0), eave(end, thick), eave(start, thick)], board);
     faces.face([eave(end, 0), ridge(end, 0), ridge(end, thick), eave(end, thick)], board);
-    faces.face([ridge(-end, 0), eave(-end, 0), eave(-end, thick), ridge(-end, thick)], board);
+    faces.face([ridge(start, 0), eave(start, 0), eave(start, thick), ridge(start, thick)], board);
     if (isShed) continue;
-    boxIn(faces, at, [0, eaveM + 0.04, side * (deep + over + 0.06)], 2 * end, 0.12, 0.13, ZINC); // the gutter
+    boxIn(faces, at, [middle, eaveM + 0.04, side * (deep + over + 0.06)], wide, 0.12, 0.13, ZINC); // the gutter
     if (over < 0.6) boxIn(faces, at, [side * (long - 0.25), -0.3, side * (deep + 0.06)], 0.09, eaveM + 0.35, 0.09, ZINC);
   }
   // The ridge has tiles of its own.
-  boxIn(faces, at, [0, topM + thick - 0.08, 0], 2 * end, 0.17, 0.3, roof.clone().multiplyScalar(0.82));
+  boxIn(faces, at, [middle, topM + thick - 0.08, 0], wide, 0.17, 0.3, roof.clone().multiplyScalar(0.82));
 }
 
 /** Slopes to all four sides. Its corners can bend up. */
@@ -301,10 +343,10 @@ function balcony(faces: Faces, at: At, [along, up, side]: readonly [number, numb
 }
 
 /** A building with its real outline and a flat roof. `isHouse` for a small one, in a place where houses have flat roofs. */
-function block(faces: Faces, box: Box, { corners, heightM }: Building, footM: number, look: Look, isHouse: boolean): void {
+function block(faces: Faces, box: Box, { corners, floors: realFloors }: Building, footM: number, look: Look, isHouse: boolean): void {
   const { style, wall, made, some } = look;
   const outline = corners.map(({ east, north }) => new Vector3(east - box.east, 0, box.north - north));
-  const floors = Math.max(1, Math.min(isHouse ? style.mostFloors : 99, Math.round(heightM / FLOOR_M)));
+  const floors = Math.min(isHouse ? style.mostFloors : 99, realFloors);
   const wallM = floors * FLOOR_M + 0.4;
   const attic = look.front === "paris" && floors > 3 ? style.city.attic : undefined;
   if (attic) {

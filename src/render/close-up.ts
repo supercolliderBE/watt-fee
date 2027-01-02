@@ -4,7 +4,7 @@ import {
   BufferGeometry, type IUniform, type Material, type Mesh,
 } from "three";
 import type { Post } from "../world/roadside.ts";
-import type { Region } from "../world/region.ts";
+import type { Houses } from "../world/houses.ts";
 import { loadHousePhotos, type HousePhotos } from "./house-photos.ts";
 import { lampLit } from "./lamps.ts";
 import { extend } from "./shading.ts";
@@ -40,8 +40,8 @@ const PIECES = 5; // of a wall, that change to a simpler shape together
 
 export const PHOTO_SHARPNESS = 8; // when seen from low above the ground
 
-/** Gets all files, with the houses of `region`. This takes a moment, so it is done before the ride. */
-export async function loadCloseUp(anisotropy: number, region: Region): Promise<CloseUp> {
+/** Gets all files, with the photographs for this `kind` of houses. This takes a moment, so it is done before the ride. */
+export async function loadCloseUp(anisotropy: number, kind: Houses): Promise<CloseUp> {
   const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
   const loader = new TextureLoader();
   const [pictures, { scene }, houses] = await Promise.all([
@@ -53,7 +53,7 @@ export async function loadCloseUp(anisotropy: number, region: Region): Promise<C
       return [name, picture] as const;
     })),
     new GLTFLoader().loadAsync(STONES),
-    loadHousePhotos(region, anisotropy),
+    loadHousePhotos(kind, anisotropy),
   ]);
   const stones = new Map<string, BufferGeometry>();
   scene.traverse((part) => {

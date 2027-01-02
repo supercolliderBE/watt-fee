@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Color } from "three";
+import type { Houses } from "../world/houses.ts";
 import type { Region } from "../world/region.ts";
 import type { HousePhoto } from "./house-photos.ts";
 import { CITY_FRONTS, METAL, SHAGGY, TILES } from "./made-of.ts";
@@ -34,6 +35,8 @@ export interface HouseStyle {
   veranda: boolean;
   /** Wood above a ground floor of plaster. */
   woodAbove: readonly Color[] | undefined;
+  /** Bands of pale stone in walls of brick, above and below the windows. */
+  bands: Color | undefined;
   /** Ends of beams that stick out of the wall. */
   hasBeams: boolean;
   mostFloors: number;
@@ -58,7 +61,7 @@ const [WHITE, TIMBER, STONE_GREY] = [one(0xf0ece2), one(0x7a5233), one(0xb9b1a2)
 
 const USUAL: HouseStyle = {
   walls: [["plaster", PASTEL]], roofs: [...RED, ...BROWN, ...GREY], roofMade: TILES, shape: "gable", flat: 0, steep: 0.36, highestRoofM: 4.5, overM: 0.45, board: WHITE, gable: "plain", liftM: 0,
-  chimneys: "two", windowsInRoof: "both", shutters: "some", isBright: false, balcony: undefined, veranda: false, woodAbove: undefined, hasBeams: false, mostFloors: 99, photos: { roof: "pantile", wood: "board", stone: "thinStone" },
+  chimneys: "two", windowsInRoof: "both", shutters: "some", isBright: false, balcony: undefined, veranda: false, woodAbove: undefined, bands: undefined, hasBeams: false, mostFloors: 99, photos: { roof: "pantile", wood: "board", stone: "thinStone" },
   city: { front: "usual", walls: undefined, isFlat: false },
   church: { wall: ["plaster", WHITE], tower: "spire", towerColor: STONE_GREY, towerMade: "stone" },
 };
@@ -112,7 +115,36 @@ const OWN: Record<Region, Partial<HouseStyle>> = {
   adobe: { photos: { roof: "barrel", wood: "beam", stone: "thinStone" }, walls: [["plaster", colors(0xc9986e, 0xbb8a63, 0xd6ad84, 0xb57f5a)]], roofs: RED, flat: 0.85, steep: 0.18, windowsInRoof: "none", shutters: "none", chimneys: "none", hasBeams: true, mostFloors: 2, church: { ...bells(one(0xc9986e), "plaster"), wall: ["plaster", one(0xd6ad84)] } },
 };
 
-/** Tiles and plaster in soft colours, below red roofs. */
-const PORTUGAL: Partial<HouseStyle> = { roofs: RED, flat: 0.05, city: { front: "iron", walls: [["plaster", colors(0xf0d58c, 0xe9b7a0, 0xf3efe4, 0xb9d0d8, 0xe6c9a0, 0xcbd9c2)], ["plaster", colors(0xf3efe4, 0x9fbccb, 0xefe2c0)]], isFlat: false } };
+const DARK_BRICK = colors(0x7a4336, 0x8a4c3d, 0x6e3d33, 0x955a46);
+/** In towns too, houses have the walls of the region. */
+const OWN_WALLS: HouseStyle["city"] = { front: "usual", walls: undefined, isFlat: false };
+const [PALE_STONE, GRANITE] = [one(0xc9c1ae), colors(0xa39d92, 0x938e85, 0xb0a99c)];
+/** What is different in a part of a region, or in one country of it. */
+const LOCAL: Record<Exclude<Houses, Region>, [Region, Partial<HouseStyle>]> = {
+  // Red brick with bands of pale stone, below dark slates, and here and there a house of stone.
+  meuse: ["ardennes", {
+    walls: [["brick", DARK_BRICK], ["brick", DARK_BRICK], ["brick", BRICK], ["stone", GREY_STONE], ["plaster", WHITES]], bands: PALE_STONE, windowsInRoof: "both", chimneys: "two",
+    city: { front: "usual", walls: [["brick", DARK_BRICK], ["brick", BRICK], ["plaster", WHITES]], isFlat: false },
+  }],
+  // Granite and white walls, with a chimney on each end.
+  brittany: ["france", { city: OWN_WALLS, photos: { roof: "slate", wood: "board", stone: "greyStone" }, walls: [["stone", GRANITE], ["plaster", WHITES], ["stone", GRANITE]], roofs: GREY, steep: 0.5, highestRoofM: 5.5, overM: 0.15, chimneys: "ends", windowsInRoof: "dormers", church: { wall: ["stone", GRANITE[0]!], tower: "spire", towerColor: GRANITE[1]!, towerMade: "stone" } }],
+  normandy: ["france", { city: OWN_WALLS, photos: { roof: "slate", wood: "beam", stone: "goldStone" }, walls: [["framed", WHITES], ["brick", BRICK], ["stone", STONE], ["framed", colors(0xeee6d2)]], roofs: [...GREY, one(0x6f5240)], steep: 0.55, highestRoofM: 6.5, windowsInRoof: "dormers" }],
+  alsace: ["germany", { photos: { roof: "flatTile", wood: "beam", stone: "goldStone" }, walls: [["framed", colors(0xe9c27a, 0xd98f6c, 0xf0ead9, 0x9db7c0)], ["framed", colors(0xf0ead9, 0xe3a86f, 0xb9c49a)], ["plaster", PASTEL]], roofs: [...BROWN, one(0xa4543a)], steep: 0.62, highestRoofM: 7, shutters: "some", church: { ...USUAL.church, towerColor: one(0xc58f74) } }],
+  southWestFrance: ["france", { city: OWN_WALLS, photos: { roof: "barrel", wood: "board", stone: "goldStone" }, walls: [["stone", colors(0xd2bd92, 0xc8b184, 0xbfae8a)], ["plaster", colors(0xe9d8b6, 0xe2cba2, 0xeee3cc)], ["stone", STONE]], roofs: colors(0xb97a55, 0xa96a48, 0xc08860), steep: 0.2, highestRoofM: 3, windowsInRoof: "none", chimneys: "one", church: bells(one(0xc8b184)) }],
+  basque: ["northSpain", { photos: { roof: "barrel", wood: "beam", stone: "greyStone" }, walls: [["framed", WHITES], ["plaster", WHITES], ["framed", WHITES]], roofs: RED, steep: 0.26, overM: 0.9 }],
+  pyrenees: ["france", { city: OWN_WALLS, photos: { roof: "slate", wood: "board", stone: "greyStone" }, walls: [["stone", GREY_STONE], ["plaster", WHITES], ["plaster", PASTEL]], roofs: GREY, steep: 0.5, highestRoofM: 6, windowsInRoof: "dormers" }],
+  northGermany: ["germany", { photos: { roof: "pantile", wood: "beam", stone: "greyStone" }, walls: [["brick", DARK_BRICK], ["brick", BRICK], ["plaster", WHITES], ["brick", DARK_BRICK]], roofs: [...RED, ...GREY], church: { wall: ["brick", DARK_BRICK[1]!], tower: "spire", towerColor: DARK_BRICK[1]!, towerMade: "brick" } }],
+  netherlands: ["flanders", { walls: [["brick", DARK_BRICK], ["brick", BRICK], ["brick", DARK_BRICK]], roofs: [...RED, ...BROWN, ...GREY], steep: 0.58, highestRoofM: 6.5, gable: "plain" }],
+  // White cottages, and rows of houses in bright colours.
+  ireland: ["scotland", { walls: [["plaster", WHITES], ["plaster", colors(0xe8c35a, 0x6fa3b5, 0xc9605a, 0x8fb07a, 0xe39a63, 0xb9a3c9)], ["plaster", WHITES], ["stone", GREY_STONE]], isBright: true }],
+  denmark: ["nordic", { photos: { roof: "pantile", wood: "board", stone: "greyStone" }, walls: [["brick", colors(0xc7a468, 0xb98f58)], ["brick", BRICK], ["plaster", colors(0xf4f1ea, 0xe5b75f)]], roofs: RED, roofMade: TILES, steep: 0.5 }],
+  iceland: ["nordic", { photos: { roof: "iron", wood: "iron", stone: "greyStone" }, walls: [["wood", colors(0xf0eee6, 0xd8dadb, 0x8fa9b5)], ["plaster", WHITES], ["wood", colors(0xe9dfc2, 0x9a3a2c)]], roofs: colors(0x9a3a2c, 0x4f6f8a, 0x5d6b62, 0x6d7478), roofMade: METAL }],
+  andalusia: ["spain", { walls: [["plaster", colors(0xf8f7f3, 0xf4f1ea)], ["plaster", colors(0xf8f7f3, 0xf6efdf)]], flat: 0.35 }],
+  // Tiles and plaster in soft colours, below red roofs.
+  portugal: ["spain", { roofs: RED, flat: 0.05, city: { front: "iron", walls: [["plaster", colors(0xf0d58c, 0xe9b7a0, 0xf3efe4, 0xb9d0d8, 0xe6c9a0, 0xcbd9c2)], ["plaster", colors(0xf3efe4, 0x9fbccb, 0xefe2c0)]], isFlat: false } }],
+};
 
-export const styleOf = (region: Region, country?: string): HouseStyle => ({ ...USUAL, ...OWN[region], ...(country === "Portugal" && PORTUGAL) });
+export function styleOf(houses: Houses): HouseStyle {
+  const [region, local] = houses in LOCAL ? LOCAL[houses as keyof typeof LOCAL] : [houses as Region, {}];
+  return { ...USUAL, ...OWN[region], ...local };
+}

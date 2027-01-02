@@ -5,7 +5,7 @@ import { crc32, deflateSync, inflateSync } from "node:zlib";
 const SIZE = 256; // each way in a picture
 const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const [RGB, PALETTE, RGBA] = [2, 3, 6];
-const STREET_LAYERS = ["building", "poi", "transportation", "waterway", "place", "mountain_peak", "landcover"];
+const STREET_LAYERS = ["building", "poi", "transportation", "waterway", "place", "mountain_peak", "landcover", "landuse"];
 
 const nearest = (left: number, up: number, corner: number) => {
   const [a, b, c] = [Math.abs(up - corner), Math.abs(left - corner), Math.abs(left + up - 2 * corner)];

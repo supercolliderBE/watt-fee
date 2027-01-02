@@ -191,7 +191,7 @@ export class Landscape {
   constructor(world: World, grain: Texture, routeName: string, detail: Detail, closeUp?: CloseUp) {
     this.world = world;
     this.rockForms = closeUp ? ROCK_FORMS : 3;
-    this.roadside = new RoadsideModels(ROAD_WIDTH_M, routeName, world.region, world.country, closeUp);
+    this.roadside = new RoadsideModels(ROAD_WIDTH_M, routeName, world.region, world.houses, world.country, closeUp);
     this.roadStyle = world.street.isOld ? { ...roadStyleOf(world.country), middle: undefined, edge: undefined } : roadStyleOf(world.country); // no lines in a narrow street
     this.roadPosts = new RoadPosts(this.roadStyle);
     this.streetLamps = new StreetLamps(world.region);

@@ -20,6 +20,7 @@ import { bend, shiny } from "./shine.ts";
 import { DARK, signModel, signStyleOf, TEAL, YELLOW, type SignStyle } from "./signs.ts";
 import { weathered } from "./weathered.ts";
 import { treatModel } from "./treats.ts";
+import type { Houses } from "../world/houses.ts";
 import { styleOf, type HouseStyle } from "./house-style.ts";
 import { villageShape } from "./village.ts";
 
@@ -37,9 +38,9 @@ export class RoadsideModels {
   private stoneWalls: StoneWalls | undefined;
   private fence: ReturnType<typeof fenceStyleOf>;
 
-  constructor(roadWidthM: number, routeName: string, region: Region, country: string | undefined, closeUp?: CloseUp) {
+  constructor(roadWidthM: number, routeName: string, region: Region, houses: Houses, country: string | undefined, closeUp?: CloseUp) {
     this.walls = builtMaterial(FrontSide, closeUp?.houses);
-    this.style = styleOf(region, country);
+    this.style = styleOf(houses);
     this.signs = signStyleOf(country);
     this.fence = fenceStyleOf(region);
     if (closeUp && this.fence.kind === "wall" && !this.fence.isWhite) this.stoneWalls = new StoneWalls(closeUp, new Color(this.fence.color));

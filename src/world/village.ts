@@ -17,6 +17,7 @@ const BESIDE_M = 12; // from the middle of the road: what is further away is not
 const WALL_CLEAR_M = 0.6; // from the edge of the road, of the house as it is drawn
 const MOST_CUT_M = 6; // off a house that would reach the road. One that needs more is left out
 const SEEN_M = 600; // from the road; buildings further away are left out
+const [CELL_M, JOINED_M] = [12, 0.6]; // walls this close to another building are joined to it
 const LARGEST_M = 60; // from the middle to the farthest corner, of nearly all buildings
 
 /** `road` is the nearest place on the road, which its front looks at. */
@@ -29,6 +30,7 @@ export class Village {
   private finder: RoadFinder;
   private churches: PlacedBuilding[];
   private landmarks: readonly Landmark[];
+  private cells: Map<string, PlacedBuilding[]> | undefined;
 
   constructor(buildings: readonly Building[], road: Road, stretchSamples: number, arches: readonly Flat[] = [], ways?: Ways, landmarks: readonly Landmark[] = [], street?: Street) {
     /** At a sample of the road: from its middle to its edge. */
@@ -120,6 +122,31 @@ export class Village {
 
   buildings(stretch: number): readonly PlacedBuilding[] {
     return this.byStretch.get(stretch) ?? [];
+  }
+
+  /** The middles of the walls that a building shares with others, as in a row of houses. */
+  joinsOf(building: PlacedBuilding): Flat[] {
+    if (!this.cells) {
+      this.cells = new Map();
+      for (const one of this.all) {
+        const [easts, norths] = [one.corners.map(({ east }) => east), one.corners.map(({ north }) => north)];
+        for (let x = Math.floor(Math.min(...easts) / CELL_M); x <= Math.floor(Math.max(...easts) / CELL_M); x++) {
+          for (let y = Math.floor(Math.min(...norths) / CELL_M); y <= Math.floor(Math.max(...norths) / CELL_M); y++) {
+            const cell = this.cells.get(`${x} ${y}`);
+            if (cell) cell.push(one);
+            else this.cells.set(`${x} ${y}`, [one]);
+          }
+        }
+      }
+    }
+    return building.corners.flatMap((a, i) => {
+      const b = building.corners[(i + 1) % building.corners.length]!;
+      const length = Math.hypot(b.east - a.east, b.north - a.north);
+      if (length < 2.5) return [];
+      const middle = { east: (a.east + b.east) / 2, north: (a.north + b.north) / 2 };
+      const [east, north] = [middle.east + (JOINED_M * (b.north - a.north)) / length, middle.north - (JOINED_M * (b.east - a.east)) / length];
+      return this.cells!.get(`${Math.floor(east / CELL_M)} ${Math.floor(north / CELL_M)}`)?.some((other) => other !== building && isInside(other.corners, east, north)) ? [middle] : [];
+    });
   }
 
   /** Places all along the walls of the buildings beside the road. */
