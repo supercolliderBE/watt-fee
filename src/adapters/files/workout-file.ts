@@ -6,13 +6,15 @@ import { readZwo } from "./zwo.ts";
 
 export const LARGEST_WORKOUT_BYTES = 2_000_000;
 
+const MOST_CUES = 5000;
+
 export type ReadWorkout = Omit<Workout, "id" | "name"> & { name: string | undefined };
 
 /** Reads a training program in any format that the app knows. It looks at what is in the file, not at the file's name. */
 export function readWorkoutFile(bytes: Uint8Array): ReadWorkout {
   const made = read(bytes);
   if (made.steps.length === 0) throw new WorkoutProblem("There are no steps in this training program.");
-  if (!isWorkout({ ...made, id: "", name: "" })) throw new WorkoutProblem("This training program is too long, or has impossible values in it.");
+  if (made.cues.length > MOST_CUES || !isWorkout({ ...made, id: "", name: "" })) throw new WorkoutProblem("This training program is too long, or has impossible values in it.");
   return made;
 }
 

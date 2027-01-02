@@ -5,11 +5,12 @@ import type { Green } from "../../core/route/green.ts";
 import type { NamedPlace } from "../../core/route/named-place.ts";
 import type { Way } from "../../core/route/way.ts";
 import { inParallel, loadSaved, tilesAround, type Level } from "./map-pictures.ts";
+import { SERVICES } from "./services.ts";
 import { readShapes, type Shape } from "./vector-tile.ts";
 
 // Buildings, roads and rivers of OpenStreetMap, from OpenFreeMap: free and without a key, but without a promise that it always works.
 // See https://openfreemap.org. The credits it asks for are in src/ui/credits.ts.
-export const STREETS = "https://tiles.openfreemap.org/planet";
+export const STREETS = `${SERVICES.streets}/planet`;
 const LEVEL: Level = { zoom: 14, aroundM: 600 };
 const SMALLEST_M2 = 9;
 const USUAL_HEIGHT_M = 8;
@@ -123,7 +124,7 @@ function insideOf(line: Shape["parts"][number]): Shape["parts"] {
 export function streetFiles(mustKeep = false, signal?: AbortSignal): (zoom: number, x: number, y: number) => { url: string; load: () => Promise<Response | undefined> } {
   let address: Promise<string> | undefined;
   const findAddress = async () => {
-    const answer = await fetch(STREETS, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.any([AbortSignal.timeout(20_000), ...(signal ? [signal] : [])]) });
+    const answer = await fetch(STREETS, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.any([AbortSignal.timeout(20_000), ...(signal ? [signal] : [])]) });
     if (!answer.ok) throw new Error(`The map of buildings answered ${answer.status}`);
     const { tiles } = (await answer.json()) as { tiles: string[] };
     if (!tiles[0]?.startsWith(`${STREETS}/`)) throw new Error("The map of buildings has an unknown address");

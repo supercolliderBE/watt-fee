@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Cover, CoverMap, RouteLocation } from "../../core/route/location.ts";
 import { inParallel, keyOf, levelsAt, loadPicture, onMap, PIXELS, tilesAround, wrapped, type Level } from "./map-pictures.ts";
+import { SERVICES } from "./services.ts";
 
 // ESA WorldCover: what covers the land, seen by satellites in 2021, for every 10 m. The map is ESA's. Microsoft's
 // Planetary Computer cuts it into pictures, free and without a key, but does not promise that it always works.
 // See https://esa-worldcover.org. The credits it asks for are in src/ui/credits.ts.
-const SOURCE = "https://planetarycomputer.microsoft.com/api/data/v1/item/tiles/WebMercatorQuad";
+const SOURCE = `${SERVICES.cover}/api/data/v1/item/tiles/WebMercatorQuad`;
 const SHEET_DEGREES = 3; // the map comes in sheets of this size, named after their south-west corner
 
 /** Fine around the road, and coarse further away. */

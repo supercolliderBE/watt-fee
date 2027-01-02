@@ -2,6 +2,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { defineConfig, type Plugin } from "vite";
+import { SERVICES } from "./src/adapters/terrain/services.ts";
 
 /** Puts sw.js in the game, with the names of all its files. It lets a browser open the game without internet. */
 const worksOffline: Plugin = {
@@ -20,9 +21,22 @@ const worksOffline: Plugin = {
   },
 };
 
+/** What the browser lets a page of the game do. Should somebody else's code ever get into it, then it cannot run, and cannot send anything anywhere else. */
+const ALLOWED = [
+  "default-src 'self'", "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'", // sizes and places in the page are written in the page
+  "img-src 'self' data: blob:", `connect-src 'self' ${Object.values(SERVICES).join(" ")}`,
+  "object-src 'none'", "base-uri 'none'", "form-action 'none'",
+].join("; ");
+const refusesOthers: Plugin = {
+  name: "refuses-others",
+  apply: "build", // while building the game, vite puts its own code in the page
+  transformIndexHtml: () => [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content: ALLOWED }, injectTo: "head-prepend" }],
+};
+
 export default defineConfig({
   // Relative addresses, because GitHub Pages serves the game from a folder: /watt-fee/
   base: "./",
-  plugins: [worksOffline],
+  plugins: [worksOffline, refusesOthers],
   build: { target: "esnext", rollupOptions: { input: ["index.html", "ride.html", "trainer.html"] } },
 });

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { HeightMap, RouteLocation } from "../../core/route/location.ts";
 import { inParallel, keyOf, levelsAt, loadPicture, onMap, PIXELS, tilesAround, wrapped, type Level } from "./map-pictures.ts";
+import { SERVICES } from "./services.ts";
 
 // Terrain Tiles: the heights of the whole earth as small square pictures, free and without a key.
 // See https://registry.opendata.aws/terrain-tiles. The credits it asks for are in src/ui/credits.ts.
-const SOURCE = "https://elevation-tiles-prod.s3.amazonaws.com/terrarium";
+const SOURCE = `${SERVICES.heights}/terrarium`;
 
 /** Fine heights around the road (about 25 m in Europe), and coarse ones for mountains far away. */
 const LEVELS: readonly Level[] = [{ zoom: 12, aroundM: 3500 }, { zoom: 10, aroundM: 42_000 }];

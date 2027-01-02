@@ -40,6 +40,7 @@ export function readFitWorkout(bytes: Uint8Array): ReadWorkout {
     const [duration, amount = 0] = [number(1), number(2)];
     if (duration === REPEAT) {
       const again = made.slice(startOf[amount] ?? made.length);
+      if (again.length === 0) continue; // points at nothing, and could ask for that billions of times
       const times = (number(4) ?? 1) - 1; // they are there once already
       if (made.length + again.length * times > MOST_STEPS) throw new WorkoutProblem("This training program has too many steps.");
       for (let i = 0; i < times; i++) made.push(...again);
@@ -97,7 +98,7 @@ function readMessages(bytes: Uint8Array): { kind: number; fields: Fields }[] {
       const kind = data.getUint16(at + 2, isLittle);
       const count = data.getUint8(at + 4);
       at += 5;
-      const fields = Array.from({ length: count }, (_, i) => ({ id: data.getUint8(at + i * 3), size: data.getUint8(at + i * 3 + 1), type: data.getUint8(at + i * 3 + 2) }));
+      const fields = Array.from({ length: count }, (_, i) => ({ id: data.getUint8(at + i * 3), size: data.getUint8(at + i * 3 + 1), type: data.getUint8(at + i * 3 + 2) })).filter(({ size }) => size > 0);
       at += count * 3;
       let otherBytes = 0; // fields that only the maker's app knows
       if (head & 0x20) {

@@ -96,8 +96,8 @@ export async function loadSaved(url: string, addressOf: () => Promise<string> = 
   });
   let answer = await saved?.match(url);
   if (!answer) {
-    // No cookies and no address of this page are sent along.
-    answer = await fetch(await addressOf(), { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.any([AbortSignal.timeout(LONGEST_WAIT_MS), ...(signal ? [signal] : [])]) });
+    // No cookies and no address of this page are sent along. The browser itself keeps no copy, because that would stay after the rider deletes the route.
+    answer = await fetch(await addressOf(), { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.any([AbortSignal.timeout(LONGEST_WAIT_MS), ...(signal ? [signal] : [])]) });
     // That there is no map is kept too, as an empty file. Otherwise a route along the sea would not work without internet.
     if (NOT_THERE.includes(answer.status)) answer = new Response("");
     if (!answer.ok) throw new Error(`The map service answered ${answer.status}`);

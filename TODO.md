@@ -122,10 +122,10 @@ The others are suggestions. Names of races are often protected, so collections g
 From a check of the whole project in January 2027. Nobody's data is known to have leaked. In order:
 
 - [ ] Give the game a web address that it does not share with other pages
-- [ ] Let the browser itself refuse contact with anything but GitHub and the map services (a Content Security Policy)
+- [x] Let the browser itself refuse contact with anything but GitHub and the map services (a Content Security Policy)
 - [ ] The desktop app: no spelling checker, stricter settings, and the newest version of Electron
-- [ ] Training files: refuse damaged or extremely long ones at once
-- [ ] Deleting a saved route should also remove its maps from the browser's own memory
+- [x] Training files: refuse damaged or extremely long ones at once
+- [x] Deleting a saved route should also remove its maps from the browser's own memory
 - [ ] GitHub: turn on its warnings and private reports, and fix the versions of the tools that build the game
 - [ ] Update the build tools that have known warnings
 - [ ] Explain on the start page what the map services can see: an internet address, and roughly where a route is

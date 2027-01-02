@@ -222,6 +222,8 @@ Every source is credited in the app, under Credits, in the words that it asks fo
 
 **Privacy:** a route keeps its real location, because the real world is built from it. The import screen says so, and says that the map services (Amazon, Microsoft and OpenFreeMap) can see roughly where the route is. Before publishing, tell the rider that the real location becomes public.
 
+**The browser refuses all others:** the finished game tells the browser to load code only from the game itself, and to ask only the game and the map services for anything (a Content Security Policy, in `vite.config.ts`). A new service must be added in `src/adapters/terrain/services.ts`, or its answers are refused. Maps are kept only where the game can delete them, not in the browser's own cache. Readers of training files go through a file once, so that a damaged one cannot freeze the game (`tests/hostile-files.test.ts`).
+
 **Acceptance checks for the basic version:**
 
 - [ ] A flat ride, a rolling ride and a mountain ride produce visibly different worlds
