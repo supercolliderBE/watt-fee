@@ -14,8 +14,9 @@ import { regionAt, type Region } from "./region.ts";
 import { bellOf, hasCicadas, hasCowbells, hasCrickets, SIGHT_SIZES } from "./sights.ts";
 import { Spans } from "./spans.ts";
 import { isLandmarkBridge, landmarksNear, type Landmark } from "./landmarks.ts";
+import { pitchesNear, type Pitch } from "./pitches.ts";
 import { Street, USUAL_WIDTH_M } from "./street.ts";
-import { type WidthList, widthsAlong } from "../core/route/width.ts";
+import { type WidthList, widthsAlong, widthsOver } from "../core/route/width.ts";
 import { Village } from "./village.ts";
 import { Volcano } from "./volcano.ts";
 import { Ways } from "./ways.ts";
@@ -126,11 +127,13 @@ export class World {
   /** How wide the road is, and its pavements. */
   readonly street: Street;
   readonly widths: WidthList;
+  /** Sports fields, by stretch. */
+  readonly pitches: ReadonlyMap<number, Pitch[]>;
   /** Famous buildings that can be seen from the road. */
   readonly landmarks: readonly Landmark[];
 
   /** With `ground`, the hills and mountains are the real ones. `country`, such as "Italy", decides which silly things stand beside the road. Without `surfaces`, the map decides where the road is gravel. With a `crater`, the road is on a volcano. With `streetM`, it is an old street of that width; otherwise the map tells what kind of road it is. */
-  constructor(road: Road, seed: number, ground?: Ground, country?: string, surfaces?: SurfaceList, crater?: [latitude: number, longitude: number], streetM?: number) {
+  constructor(road: Road, seed: number, ground?: Ground, country?: string, surfaces?: SurfaceList, crater?: [latitude: number, longitude: number], streetM?: number, knownWidths: WidthList = []) {
     this.road = road;
     this.country = country;
     const { middleLatitude, longitude } = ground?.location ?? { middleLatitude: 50, longitude: 0 };
@@ -147,8 +150,9 @@ export class World {
       const found = seen.nearest(east, north, reachM);
       return found && road.drawn[found.index];
     }, ({ east, north }, awayM) => (awayM < NEAR_LANDMARK_M ? this.land.heightAt(east, north) : this.land.farHeightAt(east, north))) : [];
+    this.pitches = pitchesNear(ground?.greens ?? [], seen, (sample) => Math.min(this.stretches.length - 1, Math.floor(sample / STRETCH_SAMPLES)));
     this.ways = this.spans && new Ways(ground!.ways!.filter(({ line, on }) => on !== "bridge" || !isLandmarkBridge(line, this.landmarks)), road, this.spans, STRETCH_SAMPLES);
-    this.widths = streetM !== undefined ? [[0, streetM]] : ground?.ways ? widthsAlong(road.drawn, road.lengthM, ground.ways) : [];
+    this.widths = streetM !== undefined ? [[0, streetM]] : ground?.ways ? widthsOver(knownWidths, widthsAlong(road.drawn, road.lengthM, ground.ways)) : knownWidths;
     this.street = new Street(road, this.widths, streetM !== undefined, (i) => this.spans?.at(i)?.kind === "tunnel");
     this.village = ground?.buildings && new Village(ground.buildings, road, STRETCH_SAMPLES, [...archesOf(road).map(({ distanceM }) => road.at(distanceM)), ...(road.turns ?? [])], this.ways, this.landmarks, this.street);
     this.street.pave(this.village?.walls() ?? [], ({ east, north }) => this.land.town.has(east, north), (place) => this.village!.hasMany(VILLAGE.houses, place, VILLAGE.nearM));
@@ -233,7 +237,8 @@ export class World {
     /** The part of places like this one that gets something. Without a map, `madeUp` decides. */
     const chance = (kind: keyof typeof GROWS, place: Place, madeUp: number) => {
       const cover = land.coverAt(place.east, place.north);
-      const mown = (kind === "grass" || kind === "flowers") && land.town.has(place.east, place.north) ? MOWN : 1;
+      const mown = (kind === "grass" || kind === "flowers") && land.isMown(place.east, place.north) ? MOWN : 1;
+      if (land.town.greenAt(place.east, place.north) === "pitch") return 0;
       if (kind === "trees" && climate === "dry" && isWarm(place) && (cover === "shrubs" || cover === "bare" || cover === "grass")) return CACTI_IN_THE_OPEN;
       if (kind === "trees" && hasFrailejones && high(place) > FRAILEJON_FROM && (cover === "shrubs" || cover === "moss" || cover === "grass")) return FRAILEJONES_IN_THE_OPEN;
       const usual = (cover ? (GROWS[kind][cover] ?? 0) : madeUp) * (kind === "rocks" ? 1 : GROWTH[climate][kind]) * mown;

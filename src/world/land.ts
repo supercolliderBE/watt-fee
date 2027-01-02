@@ -114,13 +114,23 @@ export class Land {
     return (this.ground?.heightAt(east, north) ?? 0) + this.usualDifferenceM;
   }
 
-  /** What covers the real land, if that is known. Beside the road it is always green, except in a town. */
+  /** Whether the grass at a place is mown: in a town, a park, a garden or on a sports field. */
+  isMown(east: number, north: number): boolean {
+    const green = this.town.greenAt(east, north);
+    return green === "lawn" || green === "pitch" || this.town.has(east, north);
+  }
+
+  /** What covers the real land, if that is known. Beside the road it is always green, except in a town or on a square. */
   coverAt(east: number, north: number): Cover | undefined {
     const cover = this.ground?.coverAt(east, north);
+    const green = cover === "water" || cover === "snow" ? undefined : this.town.greenAt(east, north);
+    if (green === "square") return "paved";
+    if (green === "pitch") return "grass";
+    if (green === "lawn") return cover === "trees" ? "trees" : "grass"; // a satellite sees where the trees of a park are
     if (this.town.has(east, north)) {
       // A satellite sees the trees in a street as a wood. Real parks are on the map of streets.
       const isPaved = cover === "water" ? !this.finder.isClear(east, north, DRY_M) : cover === "buildings" || this.town.isFull(east, north);
-      if (isPaved) return this.town.greenAt(east, north) ?? "paved";
+      if (isPaved) return green ?? "paved";
     }
     return (cover === "water" || cover === "buildings") && !this.finder.isClear(east, north, DRY_M) ? (this.ground?.climate === "antarctic" ? "snow" : "grass") : cover;
   }

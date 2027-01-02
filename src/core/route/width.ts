@@ -8,7 +8,7 @@ export type WidthList = [fromM: number, widthM: number][];
 const USUAL_M = 7;
 const UNKNOWN_M = 6; // on a real road that the map does not have
 const NARROWEST_M = 2.8; // two riders still have to fit beside each other
-const PATH_COUNTS_M = 4; // a ride is more often on the road than on the path beside it: a path has to be this much closer
+export const PATH_COUNTS_M = 4; // a ride is more often on the road than on the path beside it: a path has to be this much closer
 
 export function widthAt(widths: WidthList, distanceM: number): number {
   let found = widths[0]?.[1] ?? USUAL_M;
@@ -18,6 +18,16 @@ export function widthAt(widths: WidthList, distanceM: number): number {
   }
   return found;
 }
+
+/** The widths that are `known`, and where that is 0 those of a map. */
+export function widthsOver(known: WidthList, others: WidthList): WidthList {
+  const starts = [...new Set([0, ...known.map(([fromM]) => fromM), ...others.map(([fromM]) => fromM)])].sort((a, b) => a - b);
+  const all = starts.map((fromM): [number, number] => [fromM, (known.length > 0 && widthAt(known, fromM)) || widthAt(others, fromM)]);
+  return all.filter(([, widthM], i) => widthM !== all[i - 1]?.[1]);
+}
+
+export const isWidthList = (value: unknown): value is WidthList => Array.isArray(value) && value.every((part, i) => Array.isArray(part) && part.length === 2
+  && part.every(Number.isFinite) && part[0] >= 0 && (i === 0 || part[0] > value[i - 1][0]) && (part[1] === 0 || (part[1] >= 2.8 && part[1] <= 14)));
 
 /** Finds out how wide a road is, from the kinds of the ways of a map. */
 export function widthsAlong(drawn: Parameters<typeof valuesAlong>[0], lengthM: number, ways: readonly Way[]): WidthList {

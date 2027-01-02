@@ -159,12 +159,12 @@ export class Ways {
     return (this.byStretch.get(stretch) ?? []).map((way) => (way.isBridge && !this.hasRoom(way, land) ? { ...way, isBridge: false } : way));
   }
 
-  /** Whether there is room for something this wide. */
-  isFree(east: number, north: number, wideM: number): boolean {
+  /** Whether there is room for something this wide. With `besidesPaths`, small paths and tracks do not count. */
+  isFree(east: number, north: number, wideM: number, besidesPaths = false): boolean {
     const reach = STEP_M / 2 + 5 + wideM;
     return this.finder.every(east - reach, north - reach, east + reach, north + reach, (i) => {
       const piece = this.pieces[i]!;
-      return awayFrom(piece, { east, north }) > piece.halfM + wideM;
+      return (besidesPaths && piece.halfM < 1.5) || awayFrom(piece, { east, north }) > piece.halfM + wideM;
     });
   }
 

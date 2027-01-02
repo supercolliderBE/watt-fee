@@ -39,13 +39,13 @@ export function surfacesOf({ location, segments }: Route, ways: Way[]): SurfaceL
   return surfacesAlong(new Road(points, isLoop).drawn, ways.map(({ tags, geometry }) => ({ surface: surfaceOf(tags), line: geometry.map(({ lat, lon }) => toMetres(location!, lat, lon)) })));
 }
 
-/** Asks for roads. `which` chooses them, in the language of the map service. */
-export async function askRoads(which: string): Promise<Way[]> {
+/** Asks for roads. `which` chooses them, in the language of the map service, which is often away for some minutes. */
+export async function askRoads(which: string, tries = 4): Promise<Way[]> {
   const query = `[out:json][timeout:90];(${which});out tags geom;`;
   for (let attempt = 1; ; attempt++) {
-    const answer = await fetch(MAP, { method: "POST", body: new URLSearchParams({ data: query }), headers: { "User-Agent": "cycling-route-maker" } });
-    if (answer.ok) return ((await answer.json()) as { elements: Way[] }).elements;
-    if (attempt === 4) throw new Error(`The map answered ${answer.status}`);
+    const answer = await fetch(MAP, { method: "POST", body: new URLSearchParams({ data: query }), headers: { "User-Agent": "cycling-route-maker" }, signal: AbortSignal.timeout(120_000) }).catch(() => undefined);
+    if (answer?.ok) return ((await answer.json()) as { elements: Way[] }).elements;
+    if (attempt === tries) throw new Error(`The map answered ${answer?.status}`);
     await new Promise((resolve) => setTimeout(resolve, 30_000)); // it is free and shared, so wait
   }
 }

@@ -22,6 +22,7 @@ import { roadMeshes, roadsideMaterial } from "./road-mesh.ts";
 import { RoadPosts } from "./road-posts.ts";
 import { roadStyleOf, type RoadStyle } from "./road-style.ts";
 import { MOUTH_M, roundaboutMeshes } from "./roundabout.ts";
+import { pitchMaterial, pitchMeshes } from "./pitches.ts";
 import { RoadsideModels } from "./roadside.ts";
 import { cropsOf } from "../world/fields.ts";
 import { cropShape, LEAFY_CROPS } from "./crop-plants.ts";
@@ -169,6 +170,7 @@ export class Landscape {
   private landMaterial: MeshLambertMaterial;
   /** For what lies on the land. */
   private wayMaterial: MeshLambertMaterial;
+  private pitchMaterial: MeshLambertMaterial;
   private riverMaterial: MeshLambertMaterial;
   private tiles = new Map<string, { mesh: Mesh; colors: Color[] }>();
   private pieces = new Map<number, Piece>();
@@ -198,6 +200,7 @@ export class Landscape {
     this.verge = vergeMaterial(grain, isInSnow, closeUp, world.land.hasLimestone, soilOf(world.region));
     this.landMaterial = landMaterial(grain, this.time, world.land.hasLimestone, closeUp, soilOf(world.region));
     this.wayMaterial = onLand(wayMaterial(grain));
+    this.pitchMaterial = onLand(pitchMaterial());
     this.riverMaterial = onLand(landMaterial(grain, this.time, world.land.hasLimestone));
 
     // Shadows come from the simplest form of a tree. Leaves get no shadows themselves: that would be slow, and
@@ -351,7 +354,7 @@ export class Landscape {
     }, 0);
     this.streetLamps.addTo(samples, [place]);
     this.roadPosts.addTo(samples, [{ ...place, side: 1, isNear: true }]);
-    for (const material of [this.wayMaterial, this.riverMaterial, this.painted]) {
+    for (const material of [this.wayMaterial, this.pitchMaterial, this.riverMaterial, this.painted]) {
       const mesh = new Mesh(new BoxGeometry(), material);
       mesh.receiveShadow = true;
       samples.add(mesh);
@@ -438,6 +441,7 @@ export class Landscape {
     const origin = world.stretches[index]!;
     for (const mesh of yield* wayMeshes(world, index, origin, this.wayMaterial, this.riverMaterial)) group.add(mesh);
     yield;
+    for (const mesh of pitchMeshes(world, index, origin, this.pitchMaterial, this.painted)) group.add(mesh);
     for (const mesh of stoneworks(world, index, stretch.from, stretch.to, origin, this.painted)) group.add(mesh);
     world.road.turns?.forEach((turn, i) => {
       const { drawn, lengthM } = world.road;

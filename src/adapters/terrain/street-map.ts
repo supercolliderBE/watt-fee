@@ -20,6 +20,10 @@ const ROADS: Record<string, [kind: Way["kind"], widthM: number]> = {
 };
 /** Classes in the layer with what covers the land. Its parks are finer than what a satellite sees. */
 const GREENS: Record<string, Green["kind"]> = { grass: "grass", wood: "trees" };
+/** Of the grass, this is mown. */
+const MOWN = new Set(["park", "garden", "grass", "flowerbed", "village_green", "golf_course", "recreation_ground"]);
+/** Classes in the layer with what land is used for. What is later lies on top. */
+const GROUNDS: [string, Green["kind"]][] = [["school", "lawn"], ["kindergarten", "lawn"], ["college", "lawn"], ["university", "lawn"], ["hospital", "lawn"], ["cemetery", "lawn"], ["stadium", "lawn"], ["playground", "lawn"], ["pitch", "pitch"]];
 const WATERS: Record<string, number> = { river: 9, canal: 7, stream: 1.8 };
 /** Classes in the layers with names, and what they are here. */
 const NAMED: Record<string, NamedPlace["kind"]> = { city: "city", town: "town", village: "village", hamlet: "hamlet", quarter: "quarter", saddle: "pass", peak: "peak", volcano: "peak" };
@@ -37,7 +41,7 @@ export async function streetMapAround(
   await inParallel(squares, async ({ tile: { zoom, x, y }, found, ways, places, greens }) => {
     const file = await load(zoom, x, y);
     if (!file) return;
-    const shapes = readShapes(file, ["building", "poi", "transportation", "waterway", "place", "mountain_peak", "landcover"]);
+    const shapes = readShapes(file, ["building", "poi", "transportation", "waterway", "place", "mountain_peak", "landcover", "landuse"]);
     const place = (point: { x: number; y: number }) => {
       const longitude = ((x + point.x) / 2 ** zoom) * 360 - 180;
       const latitude = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + point.y)) / 2 ** zoom))) * 180) / Math.PI;
@@ -66,7 +70,10 @@ export async function streetMapAround(
     for (const { building } of here) found.push(building);
     for (const { tags, parts } of shapes.get("landcover") ?? []) {
       const kind = GREENS[String(tags.class)];
-      if (kind) for (const part of parts) greens.push({ kind, corners: part.map(place) });
+      if (kind) for (const part of parts) greens.push({ kind: MOWN.has(String(tags.subclass)) ? "lawn" : kind, corners: part.map(place) });
+    }
+    for (const [name, kind] of GROUNDS) {
+      for (const { tags, parts } of shapes.get("landuse") ?? []) if (tags.class === name) for (const part of parts) greens.push({ kind, corners: part.map(place) });
     }
     for (const { tags, parts } of [...(shapes.get("place") ?? []), ...(shapes.get("mountain_peak") ?? [])]) {
       const [kind, at] = [NAMED[String(tags.class)], parts[0]?.[0]];
@@ -76,9 +83,14 @@ export async function streetMapAround(
       places.push({ kind, name, ...(latin && !/\p{Script=Latin}/u.test(name) && { latin }), ...(irish && { irish }), ...place(at) });
     }
     for (const layer of ["transportation", "waterway"]) {
-      for (const { tags, parts } of shapes.get(layer) ?? []) {
+      for (const { isArea, tags, parts } of shapes.get(layer) ?? []) {
         const [kind, widthM] = layer === "waterway" ? (["water", WATERS[String(tags.class)]] as const) : (ROADS[String(tags.class)] ?? []);
         if (!kind || !widthM) continue;
+        if (isArea) {
+          // A square for who walks. Its outline is no road.
+          if (kind === "path" && !tags.brunnel) for (const part of parts) greens.push({ kind: "square", corners: part.map(place) });
+          continue;
+        }
         const on = tags.brunnel === "bridge" || tags.brunnel === "tunnel" ? tags.brunnel : "land";
         const isPaved = kind === "track" ? tags.surface === "paved" : tags.surface !== "unpaved";
         for (const part of parts) for (const line of insideOf(part)) ways.push({ kind, widthM, on, line: line.map(place), ...(kind !== "water" && { isPaved }) });

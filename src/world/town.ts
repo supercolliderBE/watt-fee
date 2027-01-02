@@ -75,14 +75,14 @@ export class Town {
     return this.near.get(keyOf(cellOf(east, CELL_M), cellOf(north, CELL_M))) ?? 0;
   }
 
-  /** The park, lawn or wood that the map has at a place. Only asked in a town. */
+  /** The park, wood, sports field or square that the map has at a place. */
   greenAt(east: number, north: number): Green["kind"] | undefined {
     return this.greens.get(keyOf(cellOf(east, GREEN_CELL_M), cellOf(north, GREEN_CELL_M)));
   }
 
   /** Marks the cells that have their middle in it. */
   private addGreen({ kind, corners }: Green): void {
-    if (Math.abs(areaOf(corners)) < SMALLEST_GREEN_M2) return;
+    if (kind !== "pitch" && Math.abs(areaOf(corners)) < SMALLEST_GREEN_M2) return;
     const norths = corners.map(({ north }) => north);
     for (let row = cellOf(Math.min(...norths), GREEN_CELL_M); row <= cellOf(Math.max(...norths), GREEN_CELL_M); row++) {
       const crossings = crossingsOf(corners, (row + 0.5) * GREEN_CELL_M);

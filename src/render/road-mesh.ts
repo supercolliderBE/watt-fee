@@ -256,7 +256,7 @@ export function roadMeshes({ road, land, spans, ways, finder, surfaces: kinds, s
       landOf.set(i, upM);
       return upM;
     };
-    // The rough edge ends at bridges, tunnels, walls and side roads.
+    // The rough edge ends at bridges, tunnels, walls and side roads, but not at a path.
     const hasVerge = (i: number) => {
       if (isOn("bridge")(i) || isOn("tunnel")(i) || i + 1 >= drawn.length && !road.isLoop) return false;
       if (turns && (drawn[i]!.distanceM <= firstM || drawn[i + 1]!.distanceM >= lastM)) return false;
@@ -265,7 +265,7 @@ export function roadMeshes({ road, land, spans, ways, finder, surfaces: kinds, s
       return Math.min(landAt(i), landAt(i + 1)) > -0.6 && [0, 0.5, 1].every((part) => {
         const [sin, cos] = [Math.sin(a.heading), Math.cos(a.heading)];
         const place = (awayM: number) => [a.east + (b.east - a.east) * part + sin * faces * awayM, a.north + (b.north - a.north) * part - cos * faces * awayM] as const;
-        return (ways?.isFree(...place(halfM + 0.8), 0.6) ?? true) && finder.isClear(...place(halfM + VERGE_WIDE_M), halfM + 0.5);
+        return (ways?.isFree(...place(halfM + 0.8), 0.6, true) ?? true) && finder.isClear(...place(halfM + VERGE_WIDE_M), halfM + 0.5);
       });
     };
     const hasPavement = (i: number) => {

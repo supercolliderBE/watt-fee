@@ -72,7 +72,11 @@ export function landKind({ volcano, hasLimestone }: Land, cover: Cover | undefin
 
 /** The colour of land at a place. On a volcano, what is bare is black from old lava, and so is the ground beside lava that still flows. */
 export function landColor(land: Land, cover: Cover | undefined, east: number, north: number, height: number, up: number, color = new Color()): Color {
-  if (cover === "grass" && land.town.has(east, north)) return color.copy(LAWN);
+  if (cover === "grass" && land.isMown(east, north)) {
+    // Outside towns, most lawns in dry countries get little water.
+    const dry = land.town.has(east, north) ? undefined : land.ground && CLIMATES[land.ground.climate];
+    return dry ? color.copy(LAWN).lerp(dry.color, 0.6 * (dry.on.grass ?? 0)) : color.copy(LAWN);
+  }
   usualColor(land, cover, east, north, height, up, color);
   const { volcano, ground } = land;
   // Between limestone the grass is thin, and paler than in a meadow.

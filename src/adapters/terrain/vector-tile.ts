@@ -4,6 +4,8 @@
 // See https://github.com/mapbox/vector-tile-spec. Only what this game needs of them.
 
 export interface Shape {
+  /** Whether it is an outline, and not points or lines. */
+  isArea: boolean;
   tags: Record<string, string | number | boolean>;
   /** Points, lines or outlines. In parts of the square, from its north-west corner: 0 to 1, or a little outside. */
   parts: { x: number; y: number }[][];
@@ -22,9 +24,10 @@ export function readShapes(file: Uint8Array, wanted: readonly string[]): Map<str
     const keys = of(3).map(({ bytes }) => text(bytes));
     const values = of(4).map(({ bytes }) => readValue(bytes));
     found.set(name, of(2).map(({ bytes }) => {
-      const shape: Shape = { tags: {}, parts: [] };
-      for (const { number, bytes: content } of fields(bytes)) {
-        if (number === 2) {
+      const shape: Shape = { isArea: false, tags: {}, parts: [] };
+      for (const { number, value, bytes: content } of fields(bytes)) {
+        if (number === 3) shape.isArea = value === 3;
+        else if (number === 2) {
           const pairs = numbers(content);
           for (let i = 0; i + 1 < pairs.length; i += 2) shape.tags[keys[pairs[i]!]!] = values[pairs[i + 1]!]!;
         } else if (number === 4) shape.parts = readParts(numbers(content), size);
