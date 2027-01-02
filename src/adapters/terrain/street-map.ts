@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { areaOf, type Building } from "../../core/route/building.ts";
 import { toMetres, type RouteLocation } from "../../core/route/location.ts";
+import type { Green } from "../../core/route/green.ts";
 import type { NamedPlace } from "../../core/route/named-place.ts";
 import type { Way } from "../../core/route/way.ts";
 import { inParallel, loadSaved, tilesAround, type Level } from "./map-pictures.ts";
@@ -17,6 +18,8 @@ const ROADS: Record<string, [kind: Way["kind"], widthM: number]> = {
   motorway: ["street", 10], trunk: ["street", 7], primary: ["street", 7], secondary: ["street", 6], tertiary: ["street", 5.5],
   minor: ["street", 4.5], service: ["street", 3], track: ["track", 2.6], path: ["path", 1.3],
 };
+/** Classes in the layer with what covers the land. Its parks are finer than what a satellite sees. */
+const GREENS: Record<string, Green["kind"]> = { grass: "grass", wood: "trees" };
 const WATERS: Record<string, number> = { river: 9, canal: 7, stream: 1.8 };
 /** Classes in the layers with names, and what they are here. */
 const NAMED: Record<string, NamedPlace["kind"]> = { city: "city", town: "town", village: "village", hamlet: "hamlet", quarter: "quarter", saddle: "pass", peak: "peak", volcano: "peak" };
@@ -25,16 +28,16 @@ const CHURCH_WITHIN_M = 25; // of the place that is marked as a church
 
 type LoadTile = (zoom: number, x: number, y: number) => Promise<Uint8Array | undefined>;
 
-/** All buildings, roads, rivers and names near a road. Fails if any part of the map cannot be loaded. */
+/** All buildings, roads, rivers, parks and names near a road. Fails if any part of the map cannot be loaded. */
 export async function streetMapAround(
   location: RouteLocation, road: readonly { east: number; north: number }[], onProgress: (part: number) => void = () => {}, load: LoadTile = tileLoader(),
-): Promise<{ buildings: Building[]; ways: Way[]; places: NamedPlace[] }> {
+): Promise<{ buildings: Building[]; ways: Way[]; places: NamedPlace[]; greens: Green[] }> {
   // The squares arrive in any order. They are put together in a fixed one, so that a route always gets the same world.
-  const squares = tilesAround(LEVEL, location, road).map((tile) => ({ tile, found: [] as Building[], ways: [] as Way[], places: [] as NamedPlace[] }));
-  await inParallel(squares, async ({ tile: { zoom, x, y }, found, ways, places }) => {
+  const squares = tilesAround(LEVEL, location, road).map((tile) => ({ tile, found: [] as Building[], ways: [] as Way[], places: [] as NamedPlace[], greens: [] as Green[] }));
+  await inParallel(squares, async ({ tile: { zoom, x, y }, found, ways, places, greens }) => {
     const file = await load(zoom, x, y);
     if (!file) return;
-    const shapes = readShapes(file, ["building", "poi", "transportation", "waterway", "place", "mountain_peak"]);
+    const shapes = readShapes(file, ["building", "poi", "transportation", "waterway", "place", "mountain_peak", "landcover"]);
     const place = (point: { x: number; y: number }) => {
       const longitude = ((x + point.x) / 2 ** zoom) * 360 - 180;
       const latitude = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + point.y)) / 2 ** zoom))) * 180) / Math.PI;
@@ -42,6 +45,7 @@ export async function streetMapAround(
     };
     const here: { middle: { east: number; north: number }; building: Building }[] = [];
     for (const { tags, parts } of shapes.get("building") ?? []) {
+      if (tags.hide_3d) continue; // its parts are on the map too, each with its own height
       for (const part of parts) {
         const middle = middleOf(part);
         // Squares overlap a little. A building belongs to the one that has its middle.
@@ -60,6 +64,10 @@ export async function streetMapAround(
       if (nearest && awayFrom(nearest) < CHURCH_WITHIN_M) nearest.building.isChurch = true;
     }
     for (const { building } of here) found.push(building);
+    for (const { tags, parts } of shapes.get("landcover") ?? []) {
+      const kind = GREENS[String(tags.class)];
+      if (kind) for (const part of parts) greens.push({ kind, corners: part.map(place) });
+    }
     for (const { tags, parts } of [...(shapes.get("place") ?? []), ...(shapes.get("mountain_peak") ?? [])]) {
       const [kind, at] = [NAMED[String(tags.class)], parts[0]?.[0]];
       const name = String(tags.name ?? "");
@@ -77,7 +85,7 @@ export async function streetMapAround(
       }
     }
   }, onProgress);
-  return { buildings: squares.flatMap(({ found }) => found), ways: squares.flatMap(({ ways }) => ways), places: squares.flatMap(({ places }) => places) };
+  return { buildings: squares.flatMap(({ found }) => found), ways: squares.flatMap(({ ways }) => ways), places: squares.flatMap(({ places }) => places), greens: squares.flatMap(({ greens }) => greens) };
 }
 
 const middleOf = (points: Shape["parts"][number]) => ({

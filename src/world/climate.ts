@@ -80,6 +80,13 @@ function pick(kinds: readonly (readonly [from: number, mix: Mix])[], high: numbe
   return (mix.find(([, part]) => (left -= part) < 0) ?? mix[0]!)[0];
 }
 
+/** What is planted along the streets of a town: the first of these that grows there. */
+const IN_STREETS: readonly TreeKind[] = ["broadleaf", "oak", "eucalyptus", "birch", "olive"];
+export function streetTreeOf(climate: Climate, country?: string): TreeKind | undefined {
+  const kinds = treesOf(climate, country);
+  return IN_STREETS.find((kind) => kinds.includes(kind));
+}
+
 /** How much grows there, compared to a temperate place. */
 export const GROWTH: Record<Climate, { trees: number; bushes: number; flowers: number; grass: number }> = {
   tropical: { trees: 1, bushes: 1.3, flowers: 0.6, grass: 1 },

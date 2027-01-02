@@ -30,8 +30,8 @@ export interface HeightMap {
   heightAt(latitude: number, longitude: number): number;
 }
 
-/** What covers a place, seen from above. */
-export type Cover = "trees" | "shrubs" | "grass" | "crops" | "buildings" | "bare" | "snow" | "water" | "wetland" | "moss";
+/** What covers a place, seen from above. `paved` is not on that map: it is the ground of a town (src/world/town.ts). */
+export type Cover = "trees" | "shrubs" | "grass" | "crops" | "buildings" | "bare" | "snow" | "water" | "wetland" | "moss" | "paved";
 
 /** Knows what covers the real land. */
 export interface CoverMap {

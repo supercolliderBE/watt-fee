@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { PAVING } from "./paving.ts";
 import {
   BoxGeometry, type BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, Group, Mesh,
   FrontSide, MeshLambertMaterial, Object3D, PlaneGeometry, TubeGeometry, Vector3, type IUniform, type Side,
@@ -299,7 +300,7 @@ export function builtMaterial(side: Side = FrontSide, photos?: HousePhotos): Mes
     common: "attribute vec3 surface;\nvarying vec3 vSurface;",
     begin_vertex: "vSurface = surface;",
   }, {
-    common: `${SPOTS}\nuniform float lit;\nvarying vec3 vSurface;\n${photos?.code ?? ""}\n${wallCode(photos !== undefined)}`,
+    common: `${SPOTS}\nuniform float lit;\nvarying vec3 vSurface;\n${PAVING}\n${photos?.code ?? ""}\n${wallCode(photos !== undefined)}`,
     // Lines fade where they would be thinner than a pixel, or they would shimmer.
     color_fragment: `
       vec2 on = vSurface.xy;
@@ -314,6 +315,10 @@ export function builtMaterial(side: Side = FrontSide, photos?: HousePhotos): Mes
         float seen = clamp(1.4 - 14.0 * max(fwidth(on.x) * 0.3, fwidth(on.y)), 0.0, 1.0);
         float gone = mix(clamp(worn, 0.0, 0.5) * 0.4, smoothstep(-0.08, 0.12, flakes + worn - 0.55), seen);
         diffuseColor.rgb = mix(diffuseColor.rgb * (0.93 + 0.07 * spots(on * vec2(0.4, 3.0))), vec3(0.085, 0.086, 0.09), 0.85 * gone);
+      } else if (made > 17.5) {
+        float slab;
+        diffuseColor.rgb = paving(diffuseColor.rgb, on, slab);
+        relief = 0.006 * slab;
       }${photos ? ` else if (made > 15.5 || (made > 0.5 && made < 1.5)) {
         vec4 seen = roofAt(on);
         // No roof stays as bright as it was when it was new.

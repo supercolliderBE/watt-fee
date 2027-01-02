@@ -8,6 +8,7 @@ import type { Ground } from "./ground.ts";
 import { noise } from "./random.ts";
 import type { Region } from "./region.ts";
 import { gullyM, type Spans } from "./spans.ts";
+import { Town } from "./town.ts";
 import type { Volcano } from "./volcano.ts";
 
 /** A square of land. Its heights go row by row from the south, with one extra row and column on each side. */
@@ -62,6 +63,8 @@ export class Land {
   private usualDifferenceM = 0;
   private averageM: number;
   private road: Road;
+  /** Where it is so full of buildings that the ground is paved. */
+  readonly town: Town;
   /** Whether bare limestone comes through the grass. */
   readonly hasLimestone: boolean;
   private spans: Spans | undefined;
@@ -81,6 +84,7 @@ export class Land {
     this.road = road;
     this.spans = spans;
     this.ground = ground;
+    this.town = new Town(ground?.buildings, ground?.greens);
     this.hasLimestone = ground !== undefined && isInBurren(ground.location);
     this.seed = seed;
     this.finder = new RoadFinder(road.drawn, 100);
@@ -110,9 +114,14 @@ export class Land {
     return (this.ground?.heightAt(east, north) ?? 0) + this.usualDifferenceM;
   }
 
-  /** What covers the real land, if that is known. Beside the road it is always green. */
+  /** What covers the real land, if that is known. Beside the road it is always green, except in a town. */
   coverAt(east: number, north: number): Cover | undefined {
     const cover = this.ground?.coverAt(east, north);
+    if (this.town.has(east, north)) {
+      // A satellite sees the trees in a street as a wood. Real parks are on the map of streets.
+      const isPaved = cover === "water" ? !this.finder.isClear(east, north, DRY_M) : cover === "buildings" || this.town.isFull(east, north);
+      if (isPaved) return this.town.greenAt(east, north) ?? "paved";
+    }
     return (cover === "water" || cover === "buildings") && !this.finder.isClear(east, north, DRY_M) ? (this.ground?.climate === "antarctic" ? "snow" : "grass") : cover;
   }
 

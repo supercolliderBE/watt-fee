@@ -353,7 +353,7 @@ export class RoadsideBuilder {
       const isBend = Math.abs(turnBetween(road.at(Math.max(0, at - 15)), road.at(Math.min(road.lengthM, at + 15)))) > 30 / ROAD_POST.bendM;
       if (at % ROAD_POST.everyM !== 0 && !isBend) continue;
       if (this.spanned.some(([from, to]) => at > from && at < to) || things.some((thing) => Math.abs(thing - at) < ROAD_POST.fromThingM)) continue;
-      if (village?.hasMany(ROAD_POST.houses, road.at(at), ROAD_POST.housesM)) continue;
+      if (this.land.town.has(road.at(at).east, road.at(at).north) || village?.hasMany(ROAD_POST.houses, road.at(at), ROAD_POST.housesM)) continue;
       for (const side of [1, -1] as const) {
         const place = this.beside(at, side * ROAD_POST.awayM);
         if (Math.abs(place.height - road.at(at).height) > 0.8 || !this.finder.isClear(place.east, place.north, ROAD_POST.awayM - 0.3)) continue;
@@ -381,7 +381,7 @@ export class RoadsideBuilder {
         if (at > this.road.lengthM) break;
         const place = this.beside(at, side * FENCE_AWAY_M);
         // Not where the land falls away beside the road.
-        const isFree = Math.abs(place.height - this.road.at(at).height) < 1.5 && noise(this.seed + 12 + side, at / 95, 0.5) > -0.05 && this.finder.isClear(place.east, place.north, FENCE_AWAY_M - 0.6)
+        const isFree = Math.abs(place.height - this.road.at(at).height) < 1.5 && noise(this.seed + 12 + side, at / 95, 0.5) > -0.05 && !this.land.town.has(place.east, place.north) && this.finder.isClear(place.east, place.north, FENCE_AWAY_M - 0.6)
           && (this.village?.isFree(place.east, place.north, 0.5) ?? true)
           && (this.ways?.isFree(place.east, place.north, 0.6) ?? true)
           && houses.every((h) => Math.hypot(h.east - place.east, h.north - place.north) > GARDEN_M)

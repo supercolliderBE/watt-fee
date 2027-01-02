@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Building } from "../core/route/building.ts";
+import type { Green } from "../core/route/green.ts";
 import type { NamedPlace } from "../core/route/named-place.ts";
 import type { Way } from "../core/route/way.ts";
 import { climateAt, type Climate } from "./climate.ts";
@@ -27,12 +28,15 @@ export class Ground {
   readonly ways: readonly Way[] | undefined;
   /** Villages, passes and mountains. */
   readonly places: readonly NamedPlace[];
+  /** Parks, lawns and woods. */
+  readonly greens: readonly Green[];
 
   /** Without `covers`, what grows where is made up. Without `streets`, there are a few made-up farms. */
-  constructor(map: HeightMap, location: RouteLocation, covers?: CoverMap, streets?: { buildings: readonly Building[]; ways: readonly Way[]; places?: readonly NamedPlace[] }) {
+  constructor(map: HeightMap, location: RouteLocation, covers?: CoverMap, streets?: { buildings: readonly Building[]; ways: readonly Way[]; places?: readonly NamedPlace[]; greens?: readonly Green[] }) {
     this.buildings = streets?.buildings;
     this.ways = streets?.ways;
     this.places = streets?.places ?? [];
+    this.greens = streets?.greens ?? [];
     this.covers = covers;
     this.map = map;
     this.location = location;

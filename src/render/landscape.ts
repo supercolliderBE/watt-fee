@@ -17,6 +17,7 @@ import { animalShape } from "./animals.ts";
 import { BASALT, landColor, landKind } from "./land-color.ts";
 import { agaveShape, bushShape, flowerShape, rockShape, treeShape, tuftShape, twigTexture } from "./plants.ts";
 import { boulderMaterial, clumpMaterial, clumpShape, limestoneLand, PHOTO, PHOTO_LAND, ROCK_FORMS, uniformsOf, type CloseUp } from "./close-up.ts";
+import { PAVING } from "./paving.ts";
 import { roadMeshes, roadsideMaterial } from "./road-mesh.ts";
 import { RoadPosts } from "./road-posts.ts";
 import { roadStyleOf, type RoadStyle } from "./road-style.ts";
@@ -560,7 +561,7 @@ function onLand(material: MeshLambertMaterial): MeshLambertMaterial {
 
 /** Draws one tile, without the holes. Also puts the colours of its corners in `colors`, row by row from the south. */
 function landMesh(land: Land, { east, north, heights }: LandTile, colors: Color[], material: MeshLambertMaterial, holes: Hole[]): Mesh {
-  const [positions, normals, water, indices]: [number[], number[], number[], number[]] = [[], [], [], []];
+  const [positions, normals, water, paved, indices]: [number[], number[], number[], number[], number[]] = [[], [], [], [], []];
   const at = (column: number, row: number) => heights[(row + 1) * TILE_ROW + column + 1]!;
   const row1 = TILE_CELLS + 1;
   for (let row = 0; row <= TILE_CELLS; row++) {
@@ -574,6 +575,7 @@ function landMesh(land: Land, { east, north, heights }: LandTile, colors: Color[
       const cover = land.coverAt(x0, y0);
       const up = (2 * CELL_M) / size;
       water.push(landKind(land, cover, x0, y0, height, up));
+      paved.push(Number(cover === "paved"));
       colors.push(landColor(land, cover, x0, y0, height, up));
       if (row === TILE_CELLS || column === TILE_CELLS) continue;
       const corner = row * row1 + column;
@@ -581,12 +583,13 @@ function landMesh(land: Land, { east, north, heights }: LandTile, colors: Color[
       indices.push(corner, corner + 1, corner + row1, corner + 1, corner + row1 + 1, corner + row1);
     }
   }
-  for (const hole of holes) cutOut(hole, { east, north }, positions, normals, water, colors, indices);
+  for (const hole of holes) cutOut(hole, { east, north }, positions, normals, water, paved, colors, indices);
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
   geometry.setAttribute("normal", new Float32BufferAttribute(normals, 3));
   geometry.setAttribute("color", new Float32BufferAttribute(colors.flatMap((color) => color.toArray()), 3));
   geometry.setAttribute("water", new Float32BufferAttribute(water, 1));
+  geometry.setAttribute("paved", new Float32BufferAttribute(paved, 1));
   geometry.setIndex(indices);
   const mesh = new Mesh(geometry, material);
   mesh.position.set(east, 0, -north);
@@ -595,7 +598,7 @@ function landMesh(land: Land, { east, north, heights }: LandTile, colors: Color[
 }
 
 /** Takes a hole out of the triangles of a tile, and adds the places along its edge. */
-function cutOut({ corners: hole, topM }: Hole, corner: Flat, positions: number[], normals: number[], water: number[], colors: Color[], indices: number[]): void {
+function cutOut({ corners: hole, topM }: Hole, corner: Flat, positions: number[], normals: number[], water: number[], paved: number[], colors: Color[], indices: number[]): void {
   const flat = (i: number): Flat => ({ east: corner.east + positions[i * 3]!, north: corner.north - positions[i * 3 + 2]! });
   const [west, east] = [Math.min(...hole.map((p) => p.east)), Math.max(...hole.map((p) => p.east))];
   const [south, north] = [Math.min(...hole.map((p) => p.north)), Math.max(...hole.map((p) => p.north))];
@@ -623,6 +626,7 @@ function cutOut({ corners: hole, topM }: Hole, corner: Flat, positions: number[]
         const color = new Color(0, 0, 0);
         share.forEach((part, k) => color.add(colors[triangle[k]!]!.clone().multiplyScalar(part)));
         water.push(mixed(water, 1, 0, share));
+        paved.push(mixed(paved, 1, 0, share));
         positions.push(...position);
         normals.push(...normal);
         colors.push(color);
@@ -634,14 +638,14 @@ function cutOut({ corners: hole, topM }: Hole, corner: Flat, positions: number[]
 
 /**
  * Also used for land further away, where its small patches cannot be seen: they would flicker. Where `water` is 1 it
- * is water, with small waves, which mirrors the sky.
+ * is water, with small waves, which mirrors the sky. Where `paved` is 1 it is the ground of a town.
  */
 export function landMaterial(grain: Texture, time: IUniform<number>, hasLimestone = false, closeUp?: CloseUp, soil = "vec3(1.0)"): MeshLambertMaterial {
   return shiny(lampLit(weathered(extend(new MeshLambertMaterial({ vertexColors: true }), { grain: { value: grain }, time, ...(closeUp && uniformsOf(closeUp, "ground", "limestone", "loose")) }, {
-    common: "attribute float water;\nvarying float vWater;\nvarying vec3 vAway;\nvarying vec2 vPlace;",
-    begin_vertex: "vPlace = vec2(position.x + modelMatrix[3].x, -position.z - modelMatrix[3].z);\nvWater = water;\nvAway = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition;",
+    common: "attribute float water;\nattribute float paved;\nvarying float vPaved;\nvarying float vWater;\nvarying vec3 vAway;\nvarying vec2 vPlace;",
+    begin_vertex: "vPlace = vec2(position.x + modelMatrix[3].x, -position.z - modelMatrix[3].z);\nvWater = water;\nvPaved = paved;\nvAway = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition;",
   }, {
-    common: `uniform sampler2D grain;\nuniform float time;\nvarying float vWater;\nvarying vec3 vAway;\n${MEADOW}${LAVA}${closeUp ? `uniform sampler2D groundPhoto, limestonePhoto, loosePhoto;\n${PHOTO}` : ""}`,
+    common: `uniform sampler2D grain;\nuniform float time;\nvarying float vWater;\nvarying float vPaved;\nvarying vec3 vAway;\n${MEADOW}${LAVA}${PAVING}${closeUp ? `uniform sampler2D groundPhoto, limestonePhoto, loosePhoto;\n${PHOTO}` : ""}`,
     color_fragment: `
       diffuseColor.rgb *= 1.0 + 0.1 * spots(vPlace / 170.0) + 0.1 * spots(vPlace / 610.0 + 20.0);
       vec3 plain = diffuseColor.rgb;
@@ -671,12 +675,18 @@ export function landMaterial(grain: Texture, time: IUniform<number>, hasLimeston
         diffuseColor.rgb *= 1.0 + 0.32 * smoothstep(0.2, 0.42, steep) * layers * (1.0 - smoothstep(700.0, 2500.0, awayM));
       }
       vec3 lava = vec3(0.0);
+      float pavedHere = smoothstep(0.35, 0.65, vPaved + 0.06 * spots(vPlace / 3.0));
       ${hasLimestone ? `${limestoneLand(closeUp !== undefined)}\nfloat heat = 0.0;` : `${closeUp ? PHOTO_LAND : ""}\nfloat heat = -vWater;`}
       if (heat > 0.01) {
         float crust;
         lava = lavaAt(vPlace, heat, time, length(vAway), crust);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.022, 0.02, 0.021), smoothstep(0.03, 0.4, heat + 0.1 * spots(vPlace / 5.0)));
         landRelief += 0.16 * crust;
+      }
+      if (pavedHere > 0.0) {
+        float joint;
+        diffuseColor.rgb = mix(diffuseColor.rgb, paving(plain, vPlace, joint), pavedHere);
+        landRelief = mix(landRelief, 0.006 * joint, pavedHere);
       }
       float wet = smoothstep(0.42, 0.58, vWater);
       if (wet > 0.0) {

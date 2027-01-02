@@ -79,7 +79,7 @@ The others are suggestions. Names of races are often protected, so collections g
 - [ ] **Realistic clouds**: the owner's look, by day, at sunset and at night
 - [x] **Trial of a realistic look in the Burren:** liked, and now in all countries and online. Photographs are only kept in a browser when they were used, or with Save for offline
 - [ ] **Feeling that you are there** (SPEC.md, under Milestone 3): [x] 1, real names on signs, [x] 2, lines and posts of the road, and riding on the left (waits for the owner's look), [x] 3, land that belongs to the place (waits for the owner's look), [x] 4, things and sounds that are only there (waits for the owner's look and ear)
-- [ ] Before the next version of the apps: delete the street maps in `maps/` (they were saved without names) and run `node tools/get-maps.ts`
+- [ ] Before the next version of the apps: delete the street maps in `maps/` (they were saved without names and parks) and run `node tools/get-maps.ts`
 - [x] **Road surfaces:** gravel and cobbles that you see, hear and feel (SPEC.md, under Milestone 4)
 - [ ] Check the road feel on the real Tacx Neo 2T: Koppenberg, starting with "Road feel" low. Does it shake on the cobbles, stop on tarmac, and stop with Release, Pause and a training program?
 - [x] **Climates:** trees and colours that fit the place (SPEC.md, under Milestone 3)
@@ -88,6 +88,9 @@ The others are suggestions. Names of races are often protected, so collections g
 - [x] **Countdown to a new stage of a training program** (SPEC.md, under Milestone 4)
 - [ ] Owner: ride a program and hear the pops and the slide whistle
 - [ ] Climates, later: eucalyptus trees in Australia, rain and seasons that fit the place
+
+- [ ] **Towns and cities** (SPEC.md 1.6): built, look at Barcelona (French Grand Tour, stages 1 and 2), Rotterdam (Along the Rhine, stage 20) and some small towns
+- [ ] Bingen (Along the Rhine, stage 13, km 0.9): a small piece of land shows through the road in a very sharp turn
 
 ## 5. Better rides
 
@@ -108,6 +111,19 @@ The others are suggestions. Names of races are often protected, so collections g
 - [ ] Import FIT and TCX rides as routes, not only GPX
 - [ ] Get planned training from Intervals.icu
 - [ ] Flags on Windows, which shows letters instead
+
+## Safe and private
+
+From a check of the whole project in January 2027. Nobody's data is known to have leaked. In order:
+
+- [ ] Give the game a web address that it does not share with other pages
+- [ ] Let the browser itself refuse contact with anything but GitHub and the map services (a Content Security Policy)
+- [ ] The desktop app: no spelling checker, stricter settings, and the newest version of Electron
+- [ ] Training files: refuse damaged or extremely long ones at once
+- [ ] Deleting a saved route should also remove its maps from the browser's own memory
+- [ ] GitHub: turn on its warnings and private reports, and fix the versions of the tools that build the game
+- [ ] Update the build tools that have known warnings
+- [ ] Explain on the start page what the map services can see: an internet address, and roughly where a route is
 
 ## 6. Later, and only with a server
 

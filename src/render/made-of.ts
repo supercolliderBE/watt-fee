@@ -2,6 +2,8 @@
 
 // What a surface is made of. The material in roadside.ts draws it.
 export const [PLAIN, TILES, PLANKS, PLASTER, STONES] = [0, 1, 2, 3, 4];
+/** A pavement: metres along it, and beside the middle of the road. */
+export const SLABS = 18;
 /** Lines on a road: metres along it, and beside its middle. */
 export const PAINTED = 20;
 /** Walls of real buildings: these with windows, and 5 more without. */

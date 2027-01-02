@@ -14,6 +14,8 @@ import { weathered } from "./weathered.ts";
 
 const COLORS = { street: new Color(0x5b5c5f), track: new Color(0xa3906b), path: new Color(0xb9a987), water: new Color(0x4f7f95) };
 const [STONE, CAP] = [new Color(0xaaa397), new Color(0xc2bcb0)];
+/** A path in a town is a paved street without cars. */
+const PAVED_PATH = new Color(0xa09b92);
 const ABOVE_LAND_M = 0.03;
 const RAIL_M = 0.9;
 const PILLARS_FROM_M = 30; // shorter bridges have none
@@ -30,7 +32,8 @@ export function* wayMeshes(world: World, stretch: number, origin: Flat, dry: Mat
     const order = ["path", "track", "street", "water"];
     for (const way of lines.toSorted((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))) {
       if ((way.kind === "water") !== isWater || way.isBridge) continue;
-      const color = COLORS[way.kind];
+      const middle = way.line[way.line.length >> 1]!;
+      const color = way.kind === "path" && land.town.has(middle.east, middle.north) ? PAVED_PATH : COLORS[way.kind];
       const half = way.widthM / 2;
       const edges = edgesOf(way).map(({ left, right }, i) => {
         const shown = way.line[i]!.isEnd ? 0 : 1;

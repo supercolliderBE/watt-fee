@@ -3,11 +3,13 @@ import type { Building } from "../core/route/building.ts";
 import { RoadFinder } from "../core/route/road-finder.ts";
 import type { Road } from "../core/route/route.ts";
 import type { Flat } from "./shapes.ts";
+import type { Town } from "./town.ts";
 import type { Ways } from "./ways.ts";
 
 const FROM_ROAD_M = 6.3; // from the middle of the road, so that signs have room
 const MOST_MOVED_M = 5; // our road is wider than many real streets. A building that has to move more is left out
-const KEPT = 0.55; // of the real buildings
+const KEPT = 0.55; // of the real buildings, outside cities
+const ALL_WITHIN_M = 180; // from the road in a city: all buildings. Further away they stand behind these
 const ARCH_CLEAR_M = 12; // from the middle of the road below an arch
 const WALL_STEP_M = 3;
 const SEEN_M = 600; // from the road; buildings further away are left out
@@ -23,7 +25,7 @@ export class Village {
   private finder: RoadFinder;
   private churches: PlacedBuilding[];
 
-  constructor(buildings: readonly Building[], road: Road, stretchSamples: number, arches: readonly Flat[] = [], ways?: Ways) {
+  constructor(buildings: readonly Building[], road: Road, stretchSamples: number, arches: readonly Flat[] = [], ways?: Ways, town?: Town) {
     const roadFinder = new RoadFinder(road.drawn, 100);
     const nearest = (place: Flat, reachM: number, isNew: boolean) => {
       const found = roadFinder.nearest(place.east, place.north, reachM, (i) => !(isNew && road.drawn[i]!.isRepeat));
@@ -39,6 +41,7 @@ export class Village {
       return worst;
     };
     const placed: PlacedBuilding[] = [];
+    const inCity: PlacedBuilding[] = [];
     for (const building of buildings) {
       let { corners } = building;
       let middle = middleOf(corners);
@@ -57,9 +60,9 @@ export class Village {
       const radiusM = Math.max(...corners.map((corner) => Math.hypot(corner.east - middle.east, corner.north - middle.north)));
       if (arches.some((arch) => Math.hypot(arch.east - middle.east, arch.north - middle.north) < 60 && !isApart(corners, arch, ARCH_CLEAR_M))) continue;
       if (ways && ![middle, ...wallsOf(corners)].every(({ east, north }) => ways.isFree(east, north, -0.3))) continue; // on a side road or in a river
-      placed.push({ ...building, corners, ...middle, radiusM, road: at.sample });
+      (at.awayM < ALL_WITHIN_M && town?.isCity(middle.east, middle.north) ? inCity : placed).push({ ...building, corners, ...middle, radiusM, road: at.sample });
     }
-    for (const building of thinned(placed)) {
+    for (const building of [...inCity, ...thinned(placed)]) {
       const at = nearest(building, SEEN_M * 1.1, true);
       if (!at) continue;
       const stretch = Math.floor(at.index / stretchSamples);
@@ -103,7 +106,7 @@ export class Village {
 }
 
 /**
- * Real villages are so full that they leave no air beside our wide road, so only a part of the buildings stays: those
+ * Only outside cities. Real villages are so full that they leave no air beside our wide road, so only a part of the buildings stays: those
  * with some room around them. Lonely farms and churches stay. The same buildings always give the same choice.
  */
 function thinned(all: PlacedBuilding[]): PlacedBuilding[] {

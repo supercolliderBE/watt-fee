@@ -14,11 +14,11 @@ const FIELDS = Object.fromEntries(Object.entries(FIELD_COLORS).map(([crop, color
 /** The other covers. Water gets its look from the material. */
 const COVERS: Partial<Record<Cover, Color>> = {
   trees: new Color(0x4c6b34), shrubs: new Color(0x8b8f50), buildings: new Color(0x8f9470), bare: new Color(0xbfb8a8),
-  snow: SNOW, water: new Color(0x4f7f95), wetland: new Color(0x6f8248), moss: new Color(0x8c9160),
+  snow: SNOW, water: new Color(0x4f7f95), wetland: new Color(0x6f8248), moss: new Color(0x8c9160), paved: new Color(0xaaa59b),
 };
 /** Cold lava, and which part of each cover it colours. */
 export const BASALT = new Color(0x2b2829);
-const BLACK_PART: Record<Cover, number> = { bare: 0.92, moss: 0.6, shrubs: 0.4, grass: 0.35, trees: 0.12, snow: 0.1, wetland: 0, water: 0, buildings: 0, crops: 0 };
+const BLACK_PART: Record<Cover, number> = { bare: 0.92, moss: 0.6, shrubs: 0.4, grass: 0.35, trees: 0.12, snow: 0.1, wetland: 0, water: 0, buildings: 0, crops: 0, paved: 0 };
 /** The colour of the land in a climate, and how much of it comes on each cover. Without a map of covers, it counts as grass. */
 const CLIMATES: Record<Climate, { color: Color; on: Partial<Record<Cover, number>> } | undefined> = {
   temperate: undefined,
@@ -32,6 +32,8 @@ const CLIMATES: Record<Climate, { color: Color; on: Partial<Record<Cover, number
 /** How much of each cover moor takes over. */
 const MOOR_PART: Partial<Record<Cover, number>> = { grass: 0.72, shrubs: 0.75, moss: 0.6, wetland: 0.45, trees: 0.25 };
 const [MIXED, SECOND] = [new Color(), new Color()];
+/** In a town, grass is mown and gets water. */
+const LAWN = new Color(0x7d9a4c);
 const THIN_GRASS = new Color(0x7f8648);
 /** Water is level. Where the map has it on a slope, a satellite saw a dark shadow. */
 export const isWater = (cover: Cover | undefined, up: number): boolean => cover === "water" && up > 0.97;
@@ -70,6 +72,7 @@ export function landKind({ volcano, hasLimestone }: Land, cover: Cover | undefin
 
 /** The colour of land at a place. On a volcano, what is bare is black from old lava, and so is the ground beside lava that still flows. */
 export function landColor(land: Land, cover: Cover | undefined, east: number, north: number, height: number, up: number, color = new Color()): Color {
+  if (cover === "grass" && land.town.has(east, north)) return color.copy(LAWN);
   usualColor(land, cover, east, north, height, up, color);
   const { volcano, ground } = land;
   // Between limestone the grass is thin, and paler than in a meadow.

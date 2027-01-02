@@ -5,7 +5,7 @@ import type { Cover } from "../core/route/location.ts";
 import { RoadFinder } from "../core/route/road-finder.ts";
 import type { Road } from "../core/route/route.ts";
 import { surfacesAlong, type SurfaceList } from "../core/route/surface.ts";
-import { CACTI_IN_THE_OPEN, FRAILEJON_FROM, FRAILEJONES_IN_THE_OPEN, growsFrailejones, GROWTH, ownTreeAt, treeAt, type TreeKind } from "./climate.ts";
+import { CACTI_IN_THE_OPEN, FRAILEJON_FROM, FRAILEJONES_IN_THE_OPEN, growsFrailejones, GROWTH, ownTreeAt, streetTreeOf, treeAt, type TreeKind } from "./climate.ts";
 import type { Ground } from "./ground.ts";
 import { atOnce, Land } from "./land.ts";
 import { plantsIn, type CropKind } from "./fields.ts";
@@ -80,7 +80,11 @@ const GROWS: Record<"trees" | "bushes" | "rocks" | "flowers" | "grass", Partial<
 /** Where the wind from the sea keeps trees low. */
 const SMALL = [2.8, 3] as const;
 const TREE_CLEAR_M = 9; // from the middle of the road
+/** What is left of high grass and wild flowers in the parks of a town. */
+const MOWN = 0.05;
 const TUNNEL_CLEAR_M = 7.5;
+/** In a town, in rows along some of the streets. */
+const STREET_TREES = { awayM: 5.5, everyM: 13, crownM: 1.9, sizeM: [6, 2] } as const;
 const HOUSE_CLEAR_M = 13; // from the middle of a house
 const TREAT_CLEAR_M = 5;
 const HOT_CLEAR_M = 25; // from the middle of a stream of lava to a house or a side road
@@ -128,7 +132,7 @@ export class World {
     this.finder = new RoadFinder(road.drawn, 25);
     this.stretches = Array.from({ length: Math.ceil(road.drawn.length / STRETCH_SAMPLES) }, (_, i) =>
       road.drawn[Math.min(road.drawn.length - 1, Math.floor((i + 0.5) * STRETCH_SAMPLES))]!);
-    this.village = ground?.buildings && new Village(ground.buildings, road, STRETCH_SAMPLES, [...archesOf(road).map(({ distanceM }) => road.at(distanceM)), ...(road.turns ?? [])], this.ways);
+    this.village = ground?.buildings && new Village(ground.buildings, road, STRETCH_SAMPLES, [...archesOf(road).map(({ distanceM }) => road.at(distanceM)), ...(road.turns ?? [])], this.ways, this.land.town);
     if (ground && crater) this.land.volcano = new Volcano(ground.placeOf(...crater), road, this.land, (east, north) => (this.village?.isFree(east, north, HOT_CLEAR_M) ?? true) && (this.ways?.isFree(east, north, HOT_CLEAR_M) ?? true));
     this.roadsides = new RoadsideBuilder(road, seed, this.land, this.finder, (index) => this.range(index), this.region, country, this.village, this.ways, this.spans);
   }
@@ -209,9 +213,10 @@ export class World {
     /** The part of places like this one that gets something. Without a map, `madeUp` decides. */
     const chance = (kind: keyof typeof GROWS, place: Place, madeUp: number) => {
       const cover = land.coverAt(place.east, place.north);
+      const mown = (kind === "grass" || kind === "flowers") && land.town.has(place.east, place.north) ? MOWN : 1;
       if (kind === "trees" && climate === "dry" && isWarm(place) && (cover === "shrubs" || cover === "bare" || cover === "grass")) return CACTI_IN_THE_OPEN;
       if (kind === "trees" && hasFrailejones && high(place) > FRAILEJON_FROM && (cover === "shrubs" || cover === "moss" || cover === "grass")) return FRAILEJONES_IN_THE_OPEN;
-      const usual = (cover ? (GROWS[kind][cover] ?? 0) : madeUp) * (kind === "rocks" ? 1 : GROWTH[climate][kind]);
+      const usual = (cover ? (GROWS[kind][cover] ?? 0) : madeUp) * (kind === "rocks" ? 1 : GROWTH[climate][kind]) * mown;
       if (!land.hasLimestone) return usual;
       // Hazel and hawthorn, hardly any trees, and loose stones everywhere.
       const bare = limestoneAt(place.east, place.north, place.height, cover);
@@ -238,6 +243,21 @@ export class World {
       const [min, more] = land.hasLimestone ? SMALL : SIZES[kind];
       const tree = { ...place, kind, sizeM: min + more * random() };
       if (isFree(tree, this.village ? 3 : 0.5)) made.trees.push(tree);
+    }
+    const planted = land.ground && streetTreeOf(climate, this.country);
+    if (planted) {
+      const [fromM, toM] = [drawn[from]!.distanceM, drawn[from]!.distanceM + lengthOfStretch];
+      for (let slot = Math.ceil(Math.max(0, fromM) / STREET_TREES.everyM); slot * STREET_TREES.everyM < toM; slot++) {
+        const at = this.road.at(slot * STREET_TREES.everyM);
+        for (const side of [-1, 1]) {
+          const [east, north] = [at.east + Math.sin(at.heading) * side * STREET_TREES.awayM, at.north - Math.cos(at.heading) * side * STREET_TREES.awayM];
+          if (land.coverAt(east, north) !== "paved" || noise(seed + 31 + side, slot * STREET_TREES.everyM / 210, 0.5) < 0) continue;
+          const tree = { east, north, height: land.heightAt(east, north), turn: random() * 2 * Math.PI, kind: planted, sizeM: STREET_TREES.sizeM[0] + STREET_TREES.sizeM[1] * random() };
+          const isRoom = this.finder.isClear(east, north, STREET_TREES.awayM - 0.4) && !this.spans?.at(from + Math.floor(((slot * STREET_TREES.everyM - fromM) / lengthOfStretch) * (to - from)));
+          if (isRoom && isFree(tree, STREET_TREES.crownM)) made.trees.push(tree);
+        }
+      }
+      yield;
     }
     for (let i = tries(BUSHES_PER_M); i > 0; i--) {
       if (i % PART === 0) yield;
