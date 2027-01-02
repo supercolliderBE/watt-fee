@@ -23,6 +23,7 @@ import { RiderModel } from "./rider-model.ts";
 import { shineStreetLamps } from "./lamps.ts";
 import { LIT } from "./roadside.ts";
 import { grainTexture } from "./shading.ts";
+import { slopeView } from "./slope-view.ts";
 import { Sky } from "./sky.ts";
 import { SpeedBlur } from "./speed-blur.ts";
 import { mirrorSky } from "./shine.ts";
@@ -35,8 +36,8 @@ import { soilOf } from "./region-land.ts";
 
 const VIEW_M = FAR_M;
 // The camera is right behind the rider, and close.
-const BEHIND_M = 3.2;
-const ABOVE_M = 2.15;
+const SLOPE_S = 1.6; // for the camera to follow a new slope
+const CAMERA_CLEAR_M = 0.7; // above the land
 const WIDE = 66; // degrees, from top to bottom
 const WIDER = 9; // more at full speed
 const [CALM_MPS, FAST_MPS] = [6, 18]; // between these speeds, the view gets wider and its sides blur
@@ -89,6 +90,8 @@ export class RideView {
   /** Headings are smoothed, for roads that turn back sharply. */
   private riders: { rider: Rider; model: RiderModel; heading: number }[];
   private cameraHeading: number;
+  /** The slope that the camera is set for. It follows slowly, so that short bumps do not move it. */
+  private cameraPercent: number | undefined;
   private party = new Party();
   private blur = new SpeedBlur();
   private lens: Lens | undefined;
@@ -281,12 +284,20 @@ export class RideView {
     const [lookEast, lookNorth] = [Math.cos(this.cameraHeading), Math.sin(this.cameraHeading)];
     const rush = Math.min(1, Math.max(0, (followed.speedMps - CALM_MPS) / (FAST_MPS - CALM_MPS)));
     this.rush += (rush - this.rush) * (1 - Math.exp(-elapsedS * 1.2));
-    this.camera.fov = WIDE + WIDER * this.rush;
-    this.camera.updateProjectionMatrix();
     const { east, north } = beside({ ...here, heading: this.cameraHeading }, this.offsetOf(followed));
-    // The camera hardly tilts with the road, so that a climb rises in front of the rider.
-    this.camera.position.set(east - BEHIND_M * lookEast, here.height + ABOVE_M, -(north - BEHIND_M * lookNorth));
-    this.camera.lookAt(east + 8 * lookEast, here.height + 0.75 + (ahead.height - here.height) * 0.3, -(north + 8 * lookNorth));
+    this.cameraPercent ??= here.gradientPercent;
+    this.cameraPercent += (here.gradientPercent - this.cameraPercent) * (1 - Math.exp(-elapsedS / SLOPE_S));
+    const { behindM, aboveM, aside, follows, wide } = slopeView(this.cameraPercent);
+    this.camera.fov = wide + WIDER * this.rush;
+    this.camera.updateProjectionMatrix();
+    // To the side where the rest of the road is.
+    const from = this.cameraHeading - aside * ride.road.side;
+    const [cameraEast, cameraNorth] = [east - behindM * Math.cos(from), north - behindM * Math.sin(from)];
+    // Never in the ground beside a bend. In a tunnel the land is above the road, and the camera stays inside.
+    const inTunnel = [2, 0, -behindM, -behindM - 4].some((m) => this.world.isInTunnel(ride.shownDistanceM(followed) + m));
+    const landM = inTunnel ? -Infinity : this.world.land.heightAt(cameraEast, cameraNorth) + CAMERA_CLEAR_M;
+    this.camera.position.set(cameraEast, Math.max(here.height + aboveM, landM), -cameraNorth);
+    this.camera.lookAt(east + 8 * lookEast, here.height + 0.75 + (ahead.height - here.height) * follows, -(north + 8 * lookNorth));
     this.camera.updateMatrixWorld();
     this.landscape.update(this.camera, elapsedS);
     const sun = (this.shownSun = this.sunNow);

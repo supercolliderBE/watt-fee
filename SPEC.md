@@ -863,7 +863,7 @@ The route menu groups routes by the country they start in, found with borders th
 
 **The pretend rider** (Try without any sensors) works harder on hills by itself, until somebody uses the arrow keys. From then on, power and cadence are exactly what was chosen, on every hill, and the screen says what that is. A training program decides the power, and the screen says that too.
 
-**View:** the camera is close behind the rider, and the sides of the picture blur gently at speed, but not the sky. The profile is a see-through band over the full width.
+**View:** the camera is close behind the rider, and follows the slope, on the owner's request in January 2027 (`src/render/slope-view.ts`): on a climb it goes further back, a little to the side, and zooms in, as on television, so that the road stands up in front of the rider; on a descent it goes up and looks down the road. It changes slowly. The sides of the picture blur gently at speed, but not the sky. The profile is a see-through band over the full width.
 
 **Sharing routes online** is what the owner wants next, with the maker's username on each route. It needs a server, so it is the first part of Milestone 6. The owner decided in December 2026: sharing is a choice, asked for each route when a rider adds a GPX file, and never automatic; the server is a small one in the EU, in the owner's name; the owner moderates, with a report button for riders; at first only the owner and a few friends use it. **No server is made or paid for until the game itself is ready.** Until then friends test the game through GitHub, and the app does not ask about sharing, because it cannot do it yet. Usernames work as in 1.1 and 1.11: a key on the rider's computer, no account.
 
