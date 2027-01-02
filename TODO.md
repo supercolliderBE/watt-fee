@@ -121,7 +121,7 @@ The others are suggestions. Names of races are often protected, so collections g
 
 From a check of the whole project in January 2027. Nobody's data is known to have leaked. In order:
 
-- [ ] Give the game a web address that it does not share with other pages
+- [x] Give the game a web address that it does not share with other pages: the other page is offline. Never put another page online under the same GitHub name
 - [x] Let the browser itself refuse contact with anything but GitHub and the map services (a Content Security Policy)
 - [ ] The desktop app: no spelling checker, stricter settings, and the newest version of Electron
 - [x] Training files: refuse damaged or extremely long ones at once
