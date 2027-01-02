@@ -2,6 +2,7 @@
 import type { Building } from "../core/route/building.ts";
 import { RoadFinder } from "../core/route/road-finder.ts";
 import type { Road } from "../core/route/route.ts";
+import type { Landmark } from "./landmarks.ts";
 import type { Flat } from "./shapes.ts";
 import type { Town } from "./town.ts";
 import type { Ways } from "./ways.ts";
@@ -24,8 +25,10 @@ export class Village {
   private all: PlacedBuilding[] = [];
   private finder: RoadFinder;
   private churches: PlacedBuilding[];
+  private landmarks: readonly Landmark[];
 
-  constructor(buildings: readonly Building[], road: Road, stretchSamples: number, arches: readonly Flat[] = [], ways?: Ways, town?: Town) {
+  constructor(buildings: readonly Building[], road: Road, stretchSamples: number, arches: readonly Flat[] = [], ways?: Ways, town?: Town, landmarks: readonly Landmark[] = []) {
+    this.landmarks = landmarks;
     const roadFinder = new RoadFinder(road.drawn, 100);
     const nearest = (place: Flat, reachM: number, isNew: boolean) => {
       const found = roadFinder.nearest(place.east, place.north, reachM, (i) => !(isNew && road.drawn[i]!.isRepeat));
@@ -44,6 +47,7 @@ export class Village {
     const inCity: PlacedBuilding[] = [];
     for (const building of buildings) {
       let { corners } = building;
+      if (corners.some((corner) => this.isOnLandmark(corner, 0))) continue;
       let middle = middleOf(corners);
       const at = nearest(middle, SEEN_M, true);
       if (!at) continue;
@@ -94,8 +98,13 @@ export class Village {
     return Math.min(...this.churches.map((church) => Math.hypot(church.east - east, church.north - north)));
   }
 
+  private isOnLandmark({ east, north }: Flat, wideM: number): boolean {
+    return this.landmarks.some((landmark) => landmark.clearM > 0 && Math.hypot(landmark.east - east, landmark.north - north) < landmark.clearM + wideM);
+  }
+
   /** Whether there is room for something this wide. */
   isFree(east: number, north: number, wideM: number): boolean {
+    if (this.isOnLandmark({ east, north }, wideM)) return false;
     const reach = LARGEST_M + wideM;
     return this.finder.every(east - reach, north - reach, east + reach, north + reach, (i) => {
       const building = this.all[i]!;

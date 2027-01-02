@@ -15,5 +15,7 @@ export const METAL = 16;
 export const SHAGGY = 17;
 /** Added to the number of a house, which the material gives its windows by: 20 columns each. */
 export const [NO_SHUTTERS, BRIGHT_FRAMES] = [50, 100];
+/** The same for streets in a city, which all have shops: with the windows of elsewhere, tall ones with an iron rail, those of Paris, wide Dutch ones, and towers of glass. */
+export const CITY_FRONTS = { usual: 150, iron: 200, paris: 250, dutch: 300, glass: 350 };
 export const COLUMN_M = 3; // about, between two windows
 export const FLOOR_M = 2.8;

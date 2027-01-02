@@ -96,3 +96,12 @@ test("street lamps stand only between houses, with their arm over the road", () 
   }
   expect(new Set(lamps.map(({ north }) => Math.sign(north))).size).toBe(2);
 });
+
+test("no building stands in a landmark, and nothing else has room there", () => {
+  const landmark = { kind: "obelisk" as const, east: 200, north: 25, height: 0, turn: 0, clearM: 20 };
+  const near = new Village([box(200, 20, 10), box(400, 20, 10)], road, 40, [], undefined, undefined, [landmark]);
+  expect(near.isFree(400, 24, 1)).toBe(false);
+  expect(near.isFree(200, 30, 1)).toBe(false);
+  expect(near.isFree(200, 60, 1)).toBe(true);
+  expect([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].flatMap((stretch) => near.buildings(stretch)).every(({ east }) => east > 300)).toBe(true);
+});

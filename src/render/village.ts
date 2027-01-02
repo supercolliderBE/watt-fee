@@ -3,7 +3,7 @@ import { Color, ShapeUtils, Vector2, Vector3, type BufferGeometry } from "three"
 import { areaOf } from "../core/route/building.ts";
 import type { Roadside } from "../world/roadside.ts";
 import type { HouseStyle } from "./house-style.ts";
-import { BRIGHT_FRAMES, COLUMN_M, FLOOR_M, GRAVEL, NO_SHUTTERS, NO_WINDOWS, PLANKS, STONES, TILES, WALLS } from "./made-of.ts";
+import { BRIGHT_FRAMES, CITY_FRONTS, COLUMN_M, FLOOR_M, GRAVEL, NO_SHUTTERS, NO_WINDOWS, PLANKS, STONES, TILES, WALLS } from "./made-of.ts";
 import { Faces } from "./faces.ts";
 
 type Building = Roadside["buildings"][number];
@@ -14,9 +14,11 @@ const HIGHEST_WITH_ROOF_M = 17;
 const MOSTLY_FILLED = 0.7; // of the rectangle around it: then it gets a pitched roof
 const PARTLY_FILLED = 0.45; // a small house with a corner like an L gets a smaller rectangle
 const SHED_M2 = 40;
+const [FLAT_FROM_M, TOWER_FROM_M] = [9, 45]; // in a city
 
 const [ZINC, GLASS, TIMBER, POT, COPPER] = [0x6d7478, 0x26333f, 0x7a5233, 0x9a5b44, 0x5c8a78].map((color) => new Color(color)) as [Color, Color, Color, Color, Color];
 const FLOWERS = [0xc8283c, 0xe0567f, 0xe8e2ee].map((color) => new Color(color));
+const FRAMED_TO_M = 14; // beams of wood do not go higher
 const LARGE_M2 = 500; // these are never of natural stone, or with beams
 const [SHADE_M, SHADE] = [0.8, 0.66]; // below a roof
 const [ROW_M, ONE_OF_A_ROW_M] = [26, 13]; // a longer wall looks like more houses in a row
@@ -32,6 +34,8 @@ interface Look {
   roof: Color;
   /** A number that is always the same for the same building. */
   some: number;
+  /** In a city: its kind of windows, and whether it has shops. */
+  front: keyof typeof CITY_FRONTS | undefined;
 }
 
 /** All buildings of one stretch of the road together. */
@@ -41,18 +45,22 @@ export function villageShape(buildings: readonly Building[], style: HouseStyle):
     // The same building always looks the same.
     const some = Math.abs(Math.round(building.east * 7 + building.north * 13));
     const area = areaOf(building.corners);
-    const { church } = style;
-    let [kind, colors] = style.walls[(some >> 2) % style.walls.length]!;
+    const { church, city } = style;
+    const isInCity = building.isCity && !building.isChurch;
+    const isTower = isInCity && building.heightM > TOWER_FROM_M;
+    const walls = (isInCity && city.walls) || style.walls;
+    let [kind, colors] = walls[(some >> 2) % walls.length]!;
     if (area > LARGE_M2 && (kind === "stone" || kind === "framed")) kind = "plaster";
+    if (kind === "framed" && building.heightM > FRAMED_TO_M) kind = "plaster";
     if (building.isChurch) [kind, colors] = [church.wall[0], [church.wall[1]]];
-    const look: Look = { style, wall: colors[some % colors.length]!, made: WALLS[kind], roof: style.roofs[(some >> 3) % style.roofs.length]!, some };
+    const look: Look = { style, wall: colors[some % colors.length]!, made: WALLS[kind], roof: style.roofs[(some >> 3) % style.roofs.length]!, some, front: isTower ? "glass" : isInCity ? city.front : undefined };
     const box = boxAround(building.corners);
     // Verandas and balconies are on the side of the road.
     if (-box.z * (building.road.east - box.east) - box.x * (building.road.north - box.north) < 0) [box.x, box.z] = [-box.x, -box.z];
     const filled = area / (box.long * box.deep);
     const isPlain = filled > MOSTLY_FILLED;
     if (!isPlain && filled > PARTLY_FILLED && area < LARGE_M2) for (const side of ["long", "deep"] as const) box[side] *= Math.sqrt(filled);
-    const isHouse = area < LARGEST_WITH_ROOF_M2 && building.heightM < HIGHEST_WITH_ROOF_M && (isPlain || (filled > PARTLY_FILLED && area < LARGE_M2));
+    const isHouse = !(isInCity && city.isFlat && building.heightM > FLAT_FROM_M) && area < LARGEST_WITH_ROOF_M2 && building.heightM < HIGHEST_WITH_ROOF_M && (isPlain || (filled > PARTLY_FILLED && area < LARGE_M2));
     const isFlat = !building.isChurch && area > SHED_M2 && ((some >> 4) % 20) / 20 < style.flat;
     faces.origin.set(box.east, building.height, -box.north);
     const footM = building.height - building.lowestM + 0.5;
@@ -107,9 +115,9 @@ function boxIn(faces: Faces, at: At, [along, up, side]: readonly [number, number
 }
 
 /** Walls from `fromM` up to `topM`, with the shadow of the roof at their top. */
-function wallsAround(faces: Faces, corners: Vector3[], fromM: number, topM: number, { style, some }: Look, color: Color, made: number, isShaded = true): void {
-  const row = style.walls.find(([kind]) => kind === "plaster")?.[1] ?? [color];
-  const windows = 20 * (style.isBright ? BRIGHT_FRAMES : style.shutters === "none" ? NO_SHUTTERS : 0);
+function wallsAround(faces: Faces, corners: Vector3[], fromM: number, topM: number, { style, some, front }: Look, color: Color, made: number, isShaded = true): void {
+  const row = ((front && style.city.walls) || style.walls).find(([kind]) => kind === "plaster")?.[1] ?? [color];
+  const windows = 20 * (front ? CITY_FRONTS[front] : style.isBright ? BRIGHT_FRAMES : style.shutters === "none" ? NO_SHUTTERS : 0);
   corners.forEach((from, i) => {
     const to = corners[(i + 1) % corners.length]!;
     const length = from.distanceTo(to);
@@ -139,7 +147,7 @@ function house(faces: Faces, box: Box, { heightM, isChurch }: Building, footM: n
   const isHome = !isShed && !isChurch;
   const roofM = isChurch ? Math.min(8, box.deep * 0.6) : Math.min(style.highestRoofM, box.deep * style.steep);
   const floors = isShed ? 1 : Math.max(1, Math.min(isChurch ? 99 : style.mostFloors, Math.round((heightM - roofM) / FLOOR_M)));
-  const wallM = isShed ? 2.5 : floors * FLOOR_M + 0.25;
+  const wallM = isShed ? 2.5 : floors * FLOOR_M + (look.front ? 0 : 0.25);
   const [long, deep] = [box.long / 2, box.deep / 2];
   const hasVeranda = isHome && style.veranda && box.deep > VERANDA.fromDeepM && box.long > VERANDA.fromDeepM;
   const front = hasVeranda ? deep - VERANDA.deepM : deep; // the roof covers the veranda too
@@ -330,7 +338,11 @@ function block(faces: Faces, box: Box, { corners, heightM }: Building, footM: nu
   const outline = corners.map(({ east, north }) => new Vector3(east - box.east, 0, box.north - north));
   const floors = Math.max(1, Math.min(isHouse ? style.mostFloors : 99, Math.round(heightM / FLOOR_M)));
   const wallM = floors * FLOOR_M + 0.4;
-  wallsAround(faces, outline, -footM, wallM, look, wall, made, !isHouse);
+  const attic = look.front === "paris" && floors > 3 ? style.city.attic : undefined;
+  if (attic) {
+    wallsAround(faces, outline, -footM, wallM - FLOOR_M, look, wall, made, false);
+    wallsAround(faces, outline, wallM - FLOOR_M, wallM, { ...look, front: "usual" }, attic, made, false);
+  } else wallsAround(faces, outline, -footM, wallM, look, wall, made, !isHouse);
   const flat = outline.map(({ x, z }) => new Vector2(x, -z));
   for (const triangle of ShapeUtils.triangulateShape(flat, [])) {
     const places = triangle.map((i) => outline[i]!.clone().setY(wallM)) as [Vector3, Vector3, Vector3];
@@ -348,8 +360,11 @@ function block(faces: Faces, box: Box, { corners, heightM }: Building, footM: nu
       // The wall goes on above the roof.
       boxIn(faces, at, [0, wallM - 0.02, -0.13], width, 0.62, 0.3, wall, WALLS.plaster + NO_WINDOWS);
       if (style.hasBeams) for (let k = 1, count = Math.round(width / 1.1); k < count; k++) boxIn(faces, at, [(k / count - 0.5) * width, wallM - 0.42, 0.1], 0.19, 0.19, 0.55, TIMBER);
-    } else boxIn(faces, at, [0, wallM - 0.12, -0.05], width + 0.2, 0.5, 0.4, STONE); // the edge of the roof
-    if (isHouse ? width > 5 && i % 2 === 0 && some % 3 > 0 && style.balcony : width > 9 && some % 3 > 0 && made !== WALLS.brick) {
+    } else {
+      boxIn(faces, at, [0, wallM - 0.12, -0.05], width + 0.2, 0.5, 0.4, attic ?? STONE); // the edge of the roof
+      if (look.front && look.front !== "glass") boxIn(faces, at, [0, (attic ? wallM - FLOOR_M : wallM - 0.5) - 0.1, 0.08], width + 0.3, 0.28, 0.55, wall.clone().multiplyScalar(1.06));
+    }
+    if (isHouse ? width > 5 && i % 2 === 0 && some % 3 > 0 && style.balcony : !look.front && width > 9 && some % 3 > 0 && made !== WALLS.brick) {
       const color = isHouse ? style.balcony!.color : some % 3 === 1 ? WHITE : TIMBER;
       for (let floor = 1; floor < Math.min(floors, 6); floor++) balcony(faces, at, [0, floor * FLOOR_M, 0], isHouse ? Math.min(3.2, width - 2) : width - 3, color);
     }

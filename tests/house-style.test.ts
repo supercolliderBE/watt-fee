@@ -32,9 +32,9 @@ test.each(REGIONS)("the photographs of houses in %s are there", (region) => {
   }
 });
 
-const building = (east: number, long: number, deep: number, heightM: number, isChurch = false): PlacedBuilding & { height: number; lowestM: number } => ({
+const building = (east: number, long: number, deep: number, heightM: number, isChurch = false): PlacedBuilding & { height: number; lowestM: number; isCity: boolean } => ({
   corners: [{ east, north: 10 }, { east: east + long, north: 10 }, { east: east + long, north: 10 + deep }, { east, north: 10 + deep }],
-  east: east + long / 2, north: 10 + deep / 2, radiusM: long, road: { east, north: 0 }, heightM, isChurch, height: 0, lowestM: -1,
+  east: east + long / 2, north: 10 + deep / 2, radiusM: long, road: { east, north: 0 }, heightM, isChurch, height: 0, lowestM: -1, isCity: false,
 });
 
 test.each(REGIONS)("every building in %s stays on its own land, and above it", (region) => {

@@ -15,7 +15,7 @@ type Ten = [Color, Color, Color, Color, Color, Color, Color, Color, Color, Color
 const ROUGH_WALL = WALLS.stone + NO_WINDOWS;
 
 /** Collects the parts of one thing. */
-class Parts extends Faces {
+export class Parts extends Faces {
   /** A round or many-sided form round an upright line, given as pairs of radius and height from the bottom up. */
   round(x: number, z: number, corners: readonly (readonly [radius: number, height: number])[], color: Color, made = PLAIN, sides = 14): void {
     for (let i = 1; i < corners.length; i++) {
@@ -63,7 +63,7 @@ function crossOn(parts: Parts, bottomY: number, heightM: number, wideM: number, 
 }
 
 /** Sails on an axle that looks along z: four arms with a frame of cloth beside each. */
-function sails(parts: Parts, y: number, z: number, long: number, cloth: Color, frame: Color): void {
+export function sails(parts: Parts, y: number, z: number, long: number, cloth: Color, frame: Color): void {
   for (let i = 0; i < 4; i++) {
     const turn = 0.35 + (i * Math.PI) / 2;
     const [along, side] = [at(Math.sin(turn), Math.cos(turn), 0), at(Math.cos(turn), -Math.sin(turn), 0)];

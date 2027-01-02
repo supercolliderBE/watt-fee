@@ -25,7 +25,7 @@ export interface Roadside {
   fences: Post[][];
   houses: House[];
   /** Real ones. `lowestM` is the lowest land below it, and `height` that of its floor. */
-  buildings: (PlacedBuilding & { height: number; lowestM: number })[];
+  buildings: (PlacedBuilding & { height: number; lowestM: number; isCity: boolean })[];
   /** Silly giants. Their turn is the way the rider goes, a little away from the road, so that they look at the rider. */
   treats: Treat[];
   /** Ordinary things of the country. Turned like houses. */
@@ -187,7 +187,7 @@ export class RoadsideBuilder {
         const heights = building.corners.map(({ east, north }) => this.land.heightAt(east, north));
         // On a slope the floor is as high as the land on the high side, so that doors are not under it.
         const lowestM = Math.min(...heights);
-        return { ...building, height: Math.min(Math.max(...heights), lowestM + HIGHEST_FOOT_M), lowestM };
+        return { ...building, height: Math.min(Math.max(...heights), lowestM + HIGHEST_FOOT_M), lowestM, isCity: this.land.town.isCity(building.east, building.north) };
       }),
       treats: isOldRoad ? [] : this.treats(index),
       sights: isOldRoad ? [] : this.sights(index),

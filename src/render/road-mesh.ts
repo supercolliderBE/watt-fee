@@ -27,6 +27,7 @@ export const TUBE = [[-4.3, -0.9], [-4.3, 3.2], [-3.3, 4.9], [-1.4, 5.8], [1.4, 
 type Up = number | ((place: RoadPoint, width: number) => number);
 /** A bend is drawn in straight pieces that turn no more than this, in radians: too little to see. */
 const PIECE_TURN = 0.05;
+const ROUND_M = 2; // from the sharpest place of a turn on the spot, to the middle of the round piece that fills it
 const TIGHT_TURN = 0.6; // from one sample to the next, in radians. In wider bends, the road has room for all of its width
 
 /** How much of its width a road can have between two samples, on the left and on the right. On the inside of a very tight hairpin it would fold over itself. */
@@ -171,16 +172,45 @@ export function roadMeshes({ road, land, spans, ways, finder, surfaces: kinds }:
     const share = (kind: string) => Number(surfaceOf[sample - from] === kind) * (1 - part) + Number(surfaceOf[sample - from + 1] === kind) * part;
     surface.surfaces.splice((i / 2) * 3, 3, share("gravel"), share("cobbles"), surface.places[i + 1]! - nearM);
   }
+  /** Whether a place beside the road is on, or within this far of the edge of, another part of the road that is as high. */
+  const isOnOther = (i: number, side: number, beyondM: number) => {
+    const { east, north, heading, height } = drawn[i % drawn.length]!;
+    return finder.nearest(east + Math.sin(heading) * side, north - Math.cos(heading) * side, HALF_M + beyondM,
+      (k) => Math.abs(k - (i % drawn.length)) > 4 && Math.abs(k - (i % drawn.length)) < drawn.length - 4 && !drawn[k]!.isRepeat && !drawn[k]!.isTurn && Math.abs(drawn[k]!.height - height) < 0.8) !== undefined;
+  };
+  const isSideFree = (side: number, beyondM: number) => (i: number) => !isOnOther(i, side, beyondM) && !isOnOther(i + 1, side, beyondM);
+  /** Where a road turns back on the spot, its inside is open: a round piece of road fills it. */
+  const isSpot = (i: number) => Math.min(...roomAfter(i)) < 0.5;
+  for (let i = from; i < to; i++) {
+    if (!isSpot(i)) continue;
+    const [a, b] = [drawn[i % drawn.length]!, drawn[(i + 1) % drawn.length]!];
+    const middle = between(a, b, 0.5);
+    const [x, y] = [Math.cos(b.heading) - Math.cos(a.heading), Math.sin(b.heading) - Math.sin(a.heading)];
+    const size = Math.hypot(x, y);
+    const [east, north] = [middle.east + (x / size) * ROUND_M, middle.north + (y / size) * ROUND_M];
+    const first = surface.positions.length / 3;
+    for (let k = 0; k <= 16; k++) {
+      const [out, up] = k === 0 ? [0, 0] : [HALF_M * Math.cos((k / 16) * 2 * Math.PI), HALF_M * Math.sin((k / 16) * 2 * Math.PI)];
+      surface.positions.push(east + out - origin.east, middle.height - 0.015 - origin.height, -(north + up - origin.north));
+      surface.normals.push(0, 1, 0);
+      surface.places.push(out, a.distanceM + up);
+      surface.surfaces.push(Number(surfaceOf[i - from] === "gravel"), Number(surfaceOf[i - from] === "cobbles"), a.distanceM + up - nearM);
+      if (k > 0) surface.indices.push(first, first + k, first + (k % 16) + 1);
+    }
+  }
   const { turns, lengthM } = road;
   const [firstM, lastM] = turns ? [MOUTH_M - turns[0].linkM, lengthM + turns[1].linkM - MOUTH_M] : [-Infinity, Infinity];
-  const isPainted = (i: number) => drawn[i % drawn.length]!.distanceM > firstM && (!turns || drawn[i + 1]!.distanceM < lastM) && surfaceOf[i - from] === "tarmac" && surfaceOf[i - from + 1] === "tarmac";
+  const isPainted = (i: number) => ![-2, -1, 0, 1, 2].some((k) => isSpot(i + k)) && drawn[i % drawn.length]!.distanceM > firstM && (!turns || drawn[i + 1]!.distanceM < lastM) && surfaceOf[i - from] === "tarmac" && surfaceOf[i - from + 1] === "tarmac";
   const isInTown = (i: number) => { const { east, north } = drawn[i % drawn.length]!; return land.town.has(east, north); };
   const isOn = (kind: Span["kind"]) => (i: number) => spans?.between(i, kind) ?? false;
   const has = (kind: Span["kind"]) => Array.from({ length: to - from }, (_, i) => from + i).some(isOn(kind));
   if (has("bridge")) bridge((...part) => strip(rest, ...part), isOn("bridge"));
   if (has("tunnel")) tunnel((...part) => strip(rest, ...part), isOn("tunnel"));
-  strip(rest, -HALF_M - VERGE_M, -VERGE_M, -HALF_M, 0, VERGE); // the sides, down into the land
-  strip(rest, HALF_M, 0, HALF_M + VERGE_M, -VERGE_M, VERGE);
+  for (const [color, isHere] of [[VERGE, (i: number) => !isInTown(i)], [PAVEMENT.color, isInTown]] as const) { // the sides, down into the land
+    const isShown = (side: number) => (i: number) => isHere(i) && isSideFree(side, 0)(i);
+    strip(rest, -HALF_M - VERGE_M, -VERGE_M, -HALF_M, 0, color, isShown(-HALF_M - VERGE_M));
+    strip(rest, HALF_M, 0, HALF_M + VERGE_M, -VERGE_M, color, isShown(HALF_M + VERGE_M));
+  }
   for (const faces of [-1, 1]) {
     const side = faces * (HALF_M + VERGE_M);
     /** How far the land beside the road is below it. */
@@ -200,7 +230,7 @@ export function roadMeshes({ road, land, spans, ways, finder, surfaces: kinds }:
     };
     const shown = Array.from({ length: to - from }, (_, i) => hasVerge(from + i) && !isInTown(from + i));
     const hasPavement = (i: number) => {
-      if (i < 0 || (i >= drawn.length && !road.isLoop) || !isInTown(i) || !hasVerge(i)) return false;
+      if (i < 0 || (i >= drawn.length && !road.isLoop) || !isInTown(i) || !hasVerge(i) || isOnOther(i, faces * PAVEMENT.outerM, 0.5) || isOnOther(i, faces * (HALF_M + 1), 0.5)) return false;
       const { east, north, heading } = drawn[i % drawn.length]!;
       const awayM = faces * PAVEMENT.outerM;
       return ways?.isFree(east + Math.sin(heading) * awayM, north - Math.cos(heading) * awayM, 0.3) ?? true;
@@ -244,8 +274,8 @@ export function roadMeshes({ road, land, spans, ways, finder, surfaces: kinds }:
     strip(rest, side, first, side, second, WALL, (i) => !isOn("bridge")(i) && Math.min(landAt(i), landAt(i + 1)) < -VERGE_M, faces);
   }
   const { middle, edge, isDouble } = style;
-  if (middle) for (const side of isDouble ? [-0.12, 0.12] : [0]) paint(rest, side, isDouble ? 0.12 : 0.15, middle, isPainted);
-  if (edge) for (const side of [-1, 1]) paint(rest, side * (HALF_M - 0.275), 0.15, edge, (i) => isPainted(i) && !isInTown(i));
+  if (middle) for (const side of isDouble ? [-0.12, 0.12] : [0]) paint(rest, side, isDouble ? 0.12 : 0.15, middle, (i) => isPainted(i) && isSideFree(0, 0)(i));
+  if (edge) for (const side of [-1, 1]) paint(rest, side * (HALF_M - 0.275), 0.15, edge, (i) => isPainted(i) && !isInTown(i) && isSideFree(side * HALF_M, 0)(i));
   return [[surface, tarmac], [rest, painted], [verge, vergeMaterial]].flatMap(([made, material]) => {
     const { positions, normals, colors, places, surfaces, indices } = made as ReturnType<typeof shape>;
     if (indices.length === 0) return [];
@@ -261,7 +291,7 @@ export function roadMeshes({ road, land, spans, ways, finder, surfaces: kinds }:
       geometry.setAttribute("road", new Float32BufferAttribute(places, 2));
       const isRoofed = isOn("tunnel");
       geometry.setAttribute("roofed", new Float32BufferAttribute(Array.from({ length: places.length / 2 }, (_, k) => {
-        const { i, part } = rows[k >> 1]!;
+        const { i, part } = rows[k >> 1] ?? rows[0]!;
         return Number(isRoofed(i) || (part === 0 && isRoofed(i - 1)));
       }), 1));
     }

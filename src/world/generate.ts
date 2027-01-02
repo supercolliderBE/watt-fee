@@ -13,6 +13,7 @@ import { noise, randomNumbers } from "./random.ts";
 import { regionAt, type Region } from "./region.ts";
 import { bellOf, hasCicadas, hasCowbells, hasCrickets, SIGHT_SIZES } from "./sights.ts";
 import { Spans } from "./spans.ts";
+import { isLandmarkBridge, landmarksNear, type Landmark } from "./landmarks.ts";
 import { Village } from "./village.ts";
 import { Volcano } from "./volcano.ts";
 import { Ways } from "./ways.ts";
@@ -82,6 +83,7 @@ const SMALL = [2.8, 3] as const;
 const TREE_CLEAR_M = 9; // from the middle of the road
 /** What is left of high grass and wild flowers in the parks of a town. */
 const MOWN = 0.05;
+const NEAR_LANDMARK_M = 900; // from the road: further away only the land of the map is drawn
 const TUNNEL_CLEAR_M = 7.5;
 /** In a town, in rows along some of the streets. */
 const STREET_TREES = { awayM: 5.5, everyM: 13, crownM: 1.9, sizeM: [6, 2] } as const;
@@ -117,6 +119,8 @@ export class World {
   readonly spans: Spans | undefined;
   readonly ways: Ways | undefined;
   readonly surfaces: SurfaceList;
+  /** Famous buildings that can be seen from the road. */
+  readonly landmarks: readonly Landmark[];
 
   /** With `ground`, the hills and mountains are the real ones. `country`, such as "Italy", decides which silly things stand beside the road. Without `surfaces`, the map decides where the road is gravel. With a `crater`, the road is on a volcano. */
   constructor(road: Road, seed: number, ground?: Ground, country?: string, surfaces?: SurfaceList, crater?: [latitude: number, longitude: number]) {
@@ -126,13 +130,18 @@ export class World {
     this.region = regionAt(country, middleLatitude, longitude, ground?.climate ?? "temperate");
     this.seed = seed;
     this.spans = ground?.ways && new Spans(ground.ways, road);
-    this.ways = this.spans && new Ways(ground!.ways!, road, this.spans, STRETCH_SAMPLES);
     this.surfaces = surfaces ?? (ground?.ways ? surfacesAlong(road.drawn, ground.ways.flatMap(({ kind, line, isPaved }) => (kind === "water" ? [] : [{ line, surface: isPaved === false ? "gravel" as const : "tarmac" as const }]))) : []);
     this.land = new Land(road, seed, ground, this.spans, this.region, country);
     this.finder = new RoadFinder(road.drawn, 25);
     this.stretches = Array.from({ length: Math.ceil(road.drawn.length / STRETCH_SAMPLES) }, (_, i) =>
       road.drawn[Math.min(road.drawn.length - 1, Math.floor((i + 0.5) * STRETCH_SAMPLES))]!);
-    this.village = ground?.buildings && new Village(ground.buildings, road, STRETCH_SAMPLES, [...archesOf(road).map(({ distanceM }) => road.at(distanceM)), ...(road.turns ?? [])], this.ways, this.land.town);
+    const seen = new RoadFinder(road.drawn, 500);
+    this.landmarks = ground ? landmarksNear((latitude, longitude) => ground.placeOf(latitude, longitude), ({ east, north }, reachM) => {
+      const found = seen.nearest(east, north, reachM);
+      return found && road.drawn[found.index];
+    }, ({ east, north }, awayM) => (awayM < NEAR_LANDMARK_M ? this.land.heightAt(east, north) : this.land.farHeightAt(east, north))) : [];
+    this.ways = this.spans && new Ways(ground!.ways!.filter(({ line, on }) => on !== "bridge" || !isLandmarkBridge(line, this.landmarks)), road, this.spans, STRETCH_SAMPLES);
+    this.village = ground?.buildings && new Village(ground.buildings, road, STRETCH_SAMPLES, [...archesOf(road).map(({ distanceM }) => road.at(distanceM)), ...(road.turns ?? [])], this.ways, this.land.town, this.landmarks);
     if (ground && crater) this.land.volcano = new Volcano(ground.placeOf(...crater), road, this.land, (east, north) => (this.village?.isFree(east, north, HOT_CLEAR_M) ?? true) && (this.ways?.isFree(east, north, HOT_CLEAR_M) ?? true));
     this.roadsides = new RoadsideBuilder(road, seed, this.land, this.finder, (index) => this.range(index), this.region, country, this.village, this.ways, this.spans);
   }

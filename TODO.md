@@ -90,7 +90,9 @@ The others are suggestions. Names of races are often protected, so collections g
 - [ ] Climates, later: eucalyptus trees in Australia, rain and seasons that fit the place
 
 - [ ] **Towns and cities** (SPEC.md 1.6): built, look at Barcelona (French Grand Tour, stages 1 and 2), Rotterdam (Along the Rhine, stage 20) and some small towns
-- [ ] Bingen (Along the Rhine, stage 13, km 0.9): a small piece of land shows through the road in a very sharp turn
+- [x] Bingen (Along the Rhine, stage 13, km 0.9): land showed through the road in a very sharp turn
+- [ ] Paris (French Grand Tour, stage 21, km 12.75): a small piece of paving lies on the road in a sharp turn that is ridden more than once
+- [ ] **House fronts and landmarks** (SPEC.md 1.6): built, look at Barcelona (French Grand Tour, stage 1), Paris (stage 21), the castles along the Rhine (stage 13), Cologne (stage 15), Kinderdijk (stage 20) and Lisbon (Along the Atlantic, stage 28)
 
 ## 5. Better rides
 

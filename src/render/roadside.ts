@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { CITY_FROM, CITY_GLSL } from "./city-fronts.ts";
 import { PAVING } from "./paving.ts";
 import {
   BoxGeometry, type BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, Group, Mesh,
@@ -38,7 +39,7 @@ export class RoadsideModels {
 
   constructor(roadWidthM: number, routeName: string, region: Region, country: string | undefined, closeUp?: CloseUp) {
     this.walls = builtMaterial(FrontSide, closeUp?.houses);
-    this.style = styleOf(region);
+    this.style = styleOf(region, country);
     this.signs = signStyleOf(country);
     this.fence = fenceStyleOf(region);
     if (closeUp && this.fence.kind === "wall" && !this.fence.isWhite) this.stoneWalls = new StoneWalls(closeUp, new Color(this.fence.color));
@@ -184,6 +185,7 @@ vec3 wall(vec3 color, vec2 q, float kind, inout float relief) {
 }
 
 float glass = 0.0; // how much of it is here
+${CITY_GLSL}
 // A window in each column on each floor, and here and there a door. \`on\` counts columns across, and metres up.
 // \`lean\` is how far one looks across and up for each metre into the wall: windows lie deep in it. \`plain\` is the colour
 // of a wall of this \`kind\` without its pattern.
@@ -192,13 +194,15 @@ vec3 openings(vec3 color, vec3 plain, float kind, vec2 on, vec2 lean, inout floa
   vec2 cell = vec2(floor(on.x), floorAt);
   vec2 p = vec2((fract(on.x) - 0.5) * ${COLUMN_M_GLSL}, on.y - floorAt * ${FLOOR_M.toFixed(1)});
   float some = chance(cell);
-  bool isDoor = floorAt < 0.5 && some < 0.16;
-  if (!isDoor && some < 0.24) return color;
   float house = floor(on.x / 20.0);
+  bool isInCity = house > ${CITY_FROM}.0 - 0.5;
+  bool isDoor = floorAt < 0.5 && some < 0.16;
+  if (isInCity && !isDoor && cityFront(floor((house - ${CITY_FROM}.0) / 50.0), house, cell, p, plain, color, relief, lamp)) return color;
+  if (!isDoor && (some < 0.24 || (isInCity && (floorAt < 0.5 || house > ${CITY_FROM}.0 + 49.5)))) return color;
   float choice = chance(vec2(house, 7.0));
   vec3 paint = choice < 0.25 ? vec3(0.05, 0.17, 0.12) : choice < 0.5 ? vec3(0.24, 0.07, 0.04) : choice < 0.75 ? vec3(0.1, 0.17, 0.26) : vec3(0.23, 0.14, 0.07);
   bool hasShutters = house < ${NO_SHUTTERS}.0 && chance(vec2(house, 21.0)) > 0.35;
-  bool isBright = house > ${BRIGHT_FRAMES}.0 - 0.5;
+  bool isBright = house > ${BRIGHT_FRAMES}.0 - 0.5 && !isInCity;
   if (isBright) paint = choice < 0.25 ? vec3(0.55, 0.05, 0.03) : choice < 0.5 ? vec3(0.02, 0.16, 0.42) : choice < 0.75 ? vec3(0.03, 0.3, 0.13) : vec3(0.75, 0.33, 0.02);
   float near = clamp(1.4 - 9.0 * max(fwidth(p.x), fwidth(p.y)), 0.0, 1.0);
   float side = abs(p.x);

@@ -26,6 +26,7 @@ import { grainTexture } from "./shading.ts";
 import { Sky } from "./sky.ts";
 import { SpeedBlur } from "./speed-blur.ts";
 import { mirrorSky } from "./shine.ts";
+import { landmarkModels } from "./landmarks.ts";
 import { VolcanoSmoke } from "./volcano-smoke.ts";
 import { OUTSIDE } from "./weathered.ts";
 import { soilOf } from "./region-land.ts";
@@ -120,6 +121,11 @@ export class RideView {
     if (land.ground) {
       const fog = (this.fog = new FogExp2(0, CLEAR_AIR));
       this.farLand = new FarLand(land, landMaterial(grain, { value: 0 }, land.hasLimestone, undefined, soilOf(land.region)), this.sun, this.around, fog);
+      if (world.landmarks.length > 0) {
+        const { near, far } = landmarkModels(world.landmarks, closeUp?.houses);
+        this.scene.add(near);
+        this.farLand.scene.add(far);
+      }
       if (land.volcano) {
         this.smoke = new VolcanoSmoke(land.volcano, VIEW_M);
         this.scene.add(this.smoke.near);
