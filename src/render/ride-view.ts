@@ -52,6 +52,7 @@ const RAIN_HAZE = 4.5; // times more than on a clear day
 const ANCHOR_M = 200;
 const UP = new Vector3(0, 1, 0);
 
+const READY_S = 0.7; // before a bend, riders get ready for it
 const FROM_EDGE_M = 0.9; // riders stay this far from the edge of the road
 
 /** Draws a ride. It only reads the ride and the world, and decides nothing. */
@@ -259,11 +260,13 @@ export class RideView {
       model.group.position.set(east, here.height + shakeM * (Math.sin(distanceM * 23) + Math.sin(distanceM * 41 + 1)), -north);
       model.group.rotation.y = shown.heading;
       model.group.rotation.z = Math.atan(here.gradientPercent / 100);
-      const [before, after] = [ride.shownAt(rider, -BEND_M), ride.shownAt(rider, BEND_M)];
-      const turn = after.heading - before.heading;
+      const bendAt = (aheadM: number) => {
+        const turn = ride.shownAt(rider, aheadM + BEND_M).heading - ride.shownAt(rider, aheadM - BEND_M).heading;
+        return Math.atan2(Math.sin(turn), Math.cos(turn)) / (2 * BEND_M);
+      };
       model.move({
         turnedM: distanceM, speedMps: rider.speedMps, powerW: rider.powerW ?? 0, cadenceRpm: rider.cadenceRpm ?? 0,
-        gradientPercent: here.gradientPercent, bend: Math.atan2(Math.sin(turn), Math.cos(turn)) / (2 * BEND_M),
+        gradientPercent: here.gradientPercent, bend: bendAt(0), bendSoon: bendAt(rider.speedMps * READY_S),
       }, elapsedS);
     }
     const { model, heading } = this.riders[0]!;

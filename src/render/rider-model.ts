@@ -165,16 +165,21 @@ const FAST_MPS = 11; // from here the rider bends low
 const SADDLE_UP_M = 0.022;
 /** The bike leans the most just after the pedal is in front. */
 const SWAY_LATER = 0.35;
+/** In a fast bend: how much further the bike leans than the rider, and how much the shoulders go into the bend. Both for each radian of lean. */
+const [BIKE_LEANS_MORE, SHOULDERS_IN] = [0.2, 0.22];
+/** From this lean on it is a sharp bend: about 2 m/s2 to the side. When riding slowly, less counts. */
+const [SHARP_LEAN, SLOW_SHARP_LEAN, SLOW_MPS] = [0.28, 0.2, 7.5];
 
 /** Where the hips and the back are, compared with sitting. Angles in radians. */
-interface Pose { forwardM: number; upM: number; /** The back, more than 0 is upright. */ back: number; /** How far the bike goes from side to side. */ sway: number; standing: number; drops: number }
+interface Pose { forwardM: number; upM: number; /** The back, more than 0 is upright. */ back: number; /** How far the bike goes from side to side. */ sway: number; standing: number; drops: number; /** How much the rider is ready for a fast bend: just off the saddle, with the outer foot low. */ corner: number }
 const POSES: Record<Posture | "fast", Pose> = {
-  seated: { forwardM: 0, upM: SADDLE_UP_M, back: 0, sway: 0, standing: 0, drops: 0 },
-  fast: { forwardM: 0.01, upM: SADDLE_UP_M, back: -0.2, sway: 0, standing: 0, drops: 1 },
-  climbing: { forwardM: 0.14, upM: 0.05, back: 0.06, sway: 0.085, standing: 1, drops: 0 },
-  sprinting: { forwardM: 0.13, upM: 0.055, back: -0.38, sway: 0.13, standing: 1, drops: 1 },
-  tucked: { forwardM: -0.03, upM: SADDLE_UP_M - 0.004, back: -0.36, sway: 0, standing: 0, drops: 1 },
-  stopped: { forwardM: 0.17, upM: -0.09, back: 0.42, sway: 0, standing: 0, drops: 0 },
+  seated: { forwardM: 0, upM: SADDLE_UP_M, back: 0, sway: 0, standing: 0, drops: 0, corner: 0 },
+  fast: { forwardM: 0.01, upM: SADDLE_UP_M, back: -0.2, sway: 0, standing: 0, drops: 1, corner: 0 },
+  climbing: { forwardM: 0.14, upM: 0.05, back: 0.06, sway: 0.085, standing: 1, drops: 0, corner: 0 },
+  sprinting: { forwardM: 0.13, upM: 0.055, back: -0.38, sway: 0.13, standing: 1, drops: 1, corner: 0 },
+  tucked: { forwardM: -0.03, upM: SADDLE_UP_M - 0.004, back: -0.36, sway: 0, standing: 0, drops: 1, corner: 0 },
+  stopped: { forwardM: 0.17, upM: -0.09, back: 0.42, sway: 0, standing: 0, drops: 0, corner: 0 },
+  cornering: { forwardM: -0.015, upM: SADDLE_UP_M + 0.04, back: -0.42, sway: 0, standing: 0, drops: 1, corner: 1 },
 };
 /** Now and then a seated rider looks at what is beside the road: how often, for how long, and how far. */
 const [LOOK_EVERY_S, LOOK_S, LOOK_TURN] = [19, 2.6, 0.62];
@@ -209,6 +214,8 @@ export interface RiderMoves {
   gradientPercent: number;
   /** How sharply the road turns: 1 / radius in metres, and more than 0 to the left. */
   bend: number;
+  /** The same a moment later, for which the rider gets ready. */
+  bendSoon?: number;
 }
 
 /** A cyclist on a road bike, made from simple smooth shapes. */
@@ -372,11 +379,11 @@ export class RiderModel {
     this.redGlow.visible = on > 0;
   }
 
-  move({ turnedM, speedMps, powerW, cadenceRpm, gradientPercent, bend }: RiderMoves, elapsedS: number): void {
+  move({ turnedM, speedMps, powerW, cadenceRpm, gradientPercent, bend, bendSoon = bend }: RiderMoves, elapsedS: number): void {
     const follow = (now: number, goal: number, speed: number) => now + (goal - now) * (1 - Math.exp(-elapsedS * speed));
     for (const wheel of this.wheels) wheel.rotation.z = -(turnedM / WHEEL_M) % (2 * Math.PI);
-    const force = (LEAN_MORE * speedMps ** 2 * bend) / GRAVITY;
-    this.lean = follow(this.lean, MOST_LEAN * Math.tanh(force / MOST_LEAN), 4);
+    const leanIn = (bend: number) => MOST_LEAN * Math.tanh((LEAN_MORE * speedMps ** 2 * bend) / GRAVITY / MOST_LEAN);
+    this.lean = follow(this.lean, leanIn(bend), 4);
     this.steer = follow(this.steer, Math.max(-MOST_STEERING, Math.min(MOST_STEERING, Math.atan(WHEELBASE_M * bend))), 5);
     const pedals = cadenceRpm > 0;
     this.effort = follow(this.effort, pedals ? Math.min(1.3, 0.35 + powerW / 300) : 0, 2);
@@ -384,7 +391,9 @@ export class RiderModel {
     WIND.wind.value = Math.min(1, speedMps / 14);
     WIND.flutter.value = (WIND.flutter.value + elapsedS * (0.3 + 0.45 * speedMps)) % 500;
     this.speedMps = speedMps;
-    const posture = this.posture.next({ speedMps, powerW, cadenceRpm, gradientPercent, isLeaning: Math.abs(this.lean) > 0.2 }, elapsedS);
+    const leanSoon = leanIn(bendSoon);
+    const isLeaning = Math.max(Math.abs(this.lean), Math.abs(leanSoon)) > (speedMps > SLOW_MPS ? SHARP_LEAN : SLOW_SHARP_LEAN);
+    const posture = this.posture.next({ speedMps, powerW, cadenceRpm, gradientPercent, isLeaning }, elapsedS);
     const goal = POSES[posture === "seated" && speedMps > FAST_MPS ? "fast" : posture];
     for (const part of Object.keys(goal) as (keyof Pose)[]) {
       const speed = posture === "sprinting" ? 9 : 6;
@@ -394,12 +403,15 @@ export class RiderModel {
     this.stopped = follow(this.stopped, posture === "stopped" ? 1 : 0, 5);
 
     this.cadenceRpm = pedals ? follow(this.cadenceRpm || cadenceRpm, cadenceRpm, 4) : 0;
-    if (pedals) this.crankTurn = (this.crankTurn + (this.cadenceRpm / 60) * elapsedS * 2 * Math.PI) % (2 * Math.PI);
+    // Through a fast bend nobody pedals: the inner pedal could touch the road.
+    const isCornering = posture === "cornering";
+    if (pedals && !isCornering) this.crankTurn = (this.crankTurn + (this.cadenceRpm / 60) * elapsedS * 2 * Math.PI) % (2 * Math.PI);
     else if (speedMps > 1) {
       // Rolling: level pedals, and in a bend the outer one low, so that the inner one cannot touch the road.
-      const goal = this.lean > 0.12 ? -Math.PI / 2 : this.lean < -0.12 ? Math.PI / 2 : 0;
+      const into = isCornering && Math.abs(leanSoon) > Math.abs(this.lean) ? leanSoon : this.lean;
+      const goal = into > 0.12 ? -Math.PI / 2 : into < -0.12 ? Math.PI / 2 : 0;
       const turn = Math.atan2(Math.sin(goal - this.crankTurn), Math.cos(goal - this.crankTurn));
-      this.crankTurn += turn * (1 - Math.exp(-elapsedS * 4));
+      this.crankTurn += turn * (1 - Math.exp(-elapsedS * (isCornering ? 7 : 4)));
     }
     this.pose();
   }
@@ -407,9 +419,10 @@ export class RiderModel {
   /** Puts every part where it belongs at this point of the pedal stroke. */
   private pose(): void {
     const { effort, lean, crankTurn, stopped, aliveS, sizes } = this;
-    const { standing, drops, back } = this.now;
+    const { standing, drops, back, corner } = this.now;
+    const offSaddle = Math.max(standing, corner);
     // The left leg pushes while the first is above 0, and is at its lowest while the second is 1.
-    const [push, down] = [Math.cos(crankTurn - SWAY_LATER), Math.sin(crankTurn)];
+    const [push, down] = [Math.cos(crankTurn - SWAY_LATER) * (1 - corner), Math.sin(crankTurn)];
     this.group.rotation.x = -lean - STOPPED_LEAN * stopped;
     // Nobody sits perfectly still.
     const [drift, breath] = [Math.sin(aliveS * 0.7) + 0.6 * Math.sin(aliveS * 1.13 + 2), Math.sin(aliveS * (1.6 + 2.2 * effort))];
@@ -419,23 +432,23 @@ export class RiderModel {
     const looks = Math.sin(Math.PI * Math.min(1, (aliveS % LOOK_EVERY_S) / LOOK_S)) ** 2 * (look > 0 ? 1 : 0) * (look % 2 ? 1 : -1) * LOOK_TURN * (1 - standing) * (1 - drops) * Math.max(0, 1 - 0.7 * effort);
 
     // The bike goes from side to side below the rider, away from the leg that pushes.
-    const sway = push * (0.005 * effort + this.now.sway);
+    const sway = push * (0.005 * effort + this.now.sway) - BIKE_LEANS_MORE * lean * corner;
     this.bike.rotation.x = sway;
     this.cranks.rotation.z = -crankTurn;
     this.steering.quaternion.setFromAxisAngle(STEERING_AXIS, this.steer - 0.25 * sway * standing);
 
     // Seated, the hips stay on the saddle and go with the bike. Standing, they stay above the pedals, and the bike goes from side to side below them.
     const onSaddle = at(HIPS.x + this.now.forwardM, HIPS.y + this.now.upM).applyAxisAngle(X, sway);
-    const free = at(onSaddle.x, HIPS.y + this.now.upM + 0.012 * Math.cos(2 * crankTurn), -0.018 * push);
-    this.pelvis.position.copy(onSaddle).lerp(free, standing);
+    const free = at(onSaddle.x, HIPS.y + this.now.upM + 0.012 * Math.cos(2 * crankTurn) * (1 - corner), -0.018 * push);
+    this.pelvis.position.copy(onSaddle).lerp(free, offSaddle);
     // They only tip a little towards the lower foot.
     this.pelvis.rotation.set(
-      sway * (1 - standing) - down * (0.012 * effort * (1 - standing) + 0.045 * standing),
+      sway * (1 - offSaddle) - down * (0.012 * effort * (1 - standing) + 0.045 * standing),
       push * (0.012 * effort + 0.03 * standing), 0.06 * standing + 0.6 * back * (1 - 0.3 * standing),
     );
     this.torso.position.copy(this.pelvis.position);
     this.torso.rotation.set(
-      push * (0.035 * standing - 0.011 * effort) + 0.004 * drift + 0.8 * STOPPED_LEAN * stopped, // which keeps the shoulders above the wheels
+      push * (0.035 * standing - 0.011 * effort) + 0.004 * drift + 0.8 * STOPPED_LEAN * stopped - SHOULDERS_IN * lean * corner, // which keeps the shoulders above the wheels
       -push * (0.008 * effort + 0.02 * standing) + 0.25 * this.steer, back + 0.01 * standing * Math.cos(2 * crankTurn) + 0.006 * breath,
     );
     // Breathing makes the chest a little deeper.
@@ -451,7 +464,7 @@ export class RiderModel {
       const turn = crankTurn + phase;
       foot.position.set(PEDAL_AXLE.x + CRANK_M * Math.cos(turn), PEDAL_AXLE.y - CRANK_M * Math.sin(turn), side * 0.115).applyAxisAngle(X, sway);
       // The heel is low while pushing, and rises behind.
-      foot.rotation.set(sway, 0, -0.13 - 0.17 * Math.sin(turn) + 0.13 * Math.cos(turn) * Math.min(1, effort));
+      foot.rotation.set(sway, 0, -0.13 - 0.17 * Math.sin(turn) + 0.13 * Math.cos(turn) * Math.min(1, effort) - 0.1 * corner * Math.max(0, Math.sin(turn)));
       if (side < 0 && stopped > 0.001) {
         // On the ground, which stays level while the bike leans.
         const ground = at(0.02, 0.012, -0.24).applyAxisAngle(X, STOPPED_LEAN);
@@ -461,7 +474,7 @@ export class RiderModel {
       const ankle = ANKLE.clone().applyEuler(foot.rotation).add(foot.position);
       const hip = legRoot(side);
       // Knees go out a little at the top, and the inner one points into the bend.
-      const outward = side * (0.06 - 0.03 * Math.sin(turn) + 0.5 * Math.max(0, -lean * side));
+      const outward = side * (0.06 - 0.03 * Math.sin(turn) + (0.5 + 0.9 * corner) * Math.max(0, -lean * side));
       const knee = joint(hip, ankle, sizes.thigh, sizes.shin, at(1, 0.4, outward));
       point(thigh, hip, knee);
       point(shin, knee, ankle);

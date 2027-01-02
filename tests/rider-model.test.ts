@@ -29,3 +29,24 @@ test("in a sprint the bike goes from side to side, and the rider hardly does", (
   expect(overSaddle).toBeGreaterThan(15);
   expect(neck).toBeLessThan(4);
 });
+
+test("in a fast bend the rider is low and off the saddle, with the outer foot down and the bike leaning in most", () => {
+  for (const side of [1, -1]) { // to the left, and to the right
+    const rider = new RiderModel(400);
+    const ride = (bend: number, steps: number) => { for (let i = 0; i < steps; i++) rider.move({ turnedM: i / 10, speedMps: 11, powerW: 250, cadenceRpm: 90, gradientPercent: 0, bend }, 0.01); };
+    const place = (name: "pelvis" | "head") => rider[name].getWorldPosition(new Vector3());
+    ride(0, 400);
+    rider.group.updateMatrixWorld(true);
+    const [hipsM, headM] = [place("pelvis").y, place("head").y];
+    ride(side / 32, 400);
+    rider.group.updateMatrixWorld(true);
+    expect(rider.group.rotation.x * side).toBeLessThan(-0.3);
+    expect(rider["bike"].rotation.x * side).toBeLessThan(-0.05);
+    expect(place("head").y).toBeLessThan(headM - 0.05);
+    expect(rider["pelvis"].position.y).toBeGreaterThan(hipsM + 0.03); // seen from the bike, which leans
+    const [right, left] = [1, -1].map((one) => rider["legs"].find((leg) => leg.side === one)!.foot.position.y) as [number, number];
+    expect((left - right) * side).toBeGreaterThan(0.3);
+    // No part of a leg is longer than it can be.
+    for (const { thigh, shin } of rider["legs"]) expect(thigh.position.distanceTo(shin.position)).toBeLessThan(0.42);
+  }
+});

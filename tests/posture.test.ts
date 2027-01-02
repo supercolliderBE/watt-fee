@@ -34,8 +34,13 @@ test("on a steep climb the rider stands up now and then", () => {
   expect(after(choice, 7, { gradientPercent: 8 })).toBe("seated");
 });
 
-test("nobody stands up in a sharp bend", () => {
-  expect(after(new PostureChoice(300), 5, { powerW: 500, isLeaning: true })).toBe("seated");
+test("a slow bend is taken on the saddle, and a fast one just off it, until after the bend", () => {
+  expect(after(new PostureChoice(300), 5, { speedMps: 6, powerW: 500, isLeaning: true })).toBe("seated");
+  const choice = new PostureChoice(300);
+  expect(after(choice, 5, { speedMps: 12, powerW: 500, isLeaning: true })).toBe("cornering");
+  expect(after(choice, 0.3, { speedMps: 12 })).toBe("cornering");
+  expect(after(choice, 1, { speedMps: 12 })).toBe("seated");
+  expect(after(new PostureChoice(300), 1, { speedMps: 14, powerW: 0, cadenceRpm: 0, gradientPercent: -6, isLeaning: true })).toBe("cornering");
 });
 
 test("without pedalling the rider tucks on a fast descent, and puts a foot down when stopped", () => {
