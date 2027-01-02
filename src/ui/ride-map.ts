@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Road } from "../core/route/route.ts";
 import { distanceMarks } from "./distance-marks.ts";
+import { paintLand, type Frame, type MapLand } from "./map-land.ts";
 
 const MOST_CORNERS = 1000; // more could not be seen
 const SHAPE = 1.25; // the map is this much wider than high, as in ride.css
@@ -13,6 +14,8 @@ const LABEL_AWAY = 0.075; // from the middle of the road to that of a number, co
 const EDGE = 0.045; // numbers stay this far from the edge
 const [LABEL_ROOM, FLAG_ROOM] = [0.1, 0.12]; // between numbers, and between a number and a flag
 const FLAGS_ABOVE = 0.03; // more room above the route than below it, compared to the width
+const AROUND = 2.5; // from close by, the land is painted for a piece so much larger than the map, which then moves over it
+const NEW_LAND = 0.45; // and painted again when the rider is this far from its middle, compared to the width of the map
 const MOVES_M = 2; // the rider has to move this far before the map does
 
 interface Place { east: number; north: number }
@@ -46,6 +49,7 @@ export function labelBeside(place: Place & { heading: number }, road: readonly P
 
 const line = (places: readonly Place[]) => places.map(({ east, north }) => `${east.toFixed(1)},${(-north).toFixed(1)}`).join(" ");
 
+interface Painted { canvas: HTMLCanvasElement | undefined; frame: Frame; middle: Place }
 interface Mark { atM: number; place: Place; label: Place; text: string }
 
 /** A flag on a pole that stands on the road. That of the finish is chequered. */
@@ -54,8 +58,8 @@ const flag = (kind: "map-start" | "map-end", name: string) => `<svg class="map-f
   ${kind === "map-end" ? `<path class="checks" d="M3 2.5Q5 1.5 7 1.6V6.6Q5 6.5 3 7.5ZM11 2.5Q13 3.5 15 3.4V8.4Q13 8.5 11 7.5ZM7 6.6Q9 6.5 11 7.5V12.5Q9 11.5 7 11.6ZM15 8.4Q17 8.5 19 7.5V12.5Q17 13.5 15 13.4Z" />` : ""}
 </svg>`;
 
-/** Shows the road from above, with north up, and where the rider is. A click changes between the whole route and the road nearby. Returns a function that moves the rider. */
-export function showRideMap(parent: HTMLElement, road: Road): (distanceM: number, isBack: boolean) => void {
+/** Shows the road from above, with north up, and where the rider is. A click changes between the whole route and the road nearby. With `land`, the real land is below it. Returns a function that moves the rider. */
+export function showRideMap(parent: HTMLElement, road: Road, land?: MapLand): (distanceM: number, isBack: boolean) => void {
   const corners = Math.min(MOST_CORNERS, road.samples.length);
   const along = Array.from({ length: corners + 1 }, (_, i) => road.at((i / corners) * road.lengthM));
   const around = frameAround(along);
@@ -63,7 +67,8 @@ export function showRideMap(parent: HTMLElement, road: Road): (distanceM: number
   const map = document.createElement("button");
   map.className = "card map";
   map.innerHTML = `
-    <svg aria-hidden="true"><polyline class="edge" /><polyline class="ahead" /><polyline class="ridden" /></svg>
+    <span class="map-land"></span>
+    <svg class="map-road" aria-hidden="true"><polyline class="edge" /><polyline class="ahead" /><polyline class="ridden" /></svg>
     <span class="map-numbers"></span>
     ${road.isLoop ? "" : flag("map-start", "Start")}${flag("map-end", "Finish")}
     <span class="map-mark map-rider"><svg viewBox="-10 -10 20 20"><path d="M0 -8 6.5 7 0 3.6 -6.5 7Z" /></svg></span>`;
@@ -97,6 +102,37 @@ export function showRideMap(parent: HTMLElement, road: Road): (distanceM: number
       if (marks.close.every((other) => awayM(other.label, label) > LABEL_ROOM * CLOSE_M)) marks.close.push({ atM, place, label, text: String(atM / 1000) });
     }
   }
+  const ground = map.querySelector<HTMLElement>(".map-land")!;
+  /** The pictures of the land that are ready, and the piece that is being painted. */
+  const painted: { far?: Painted | undefined; close?: Painted | undefined } = {};
+  let painting: { which: "far" | "close"; middle: Place } | undefined;
+  const paint = async (which: "far" | "close", middle: Place, frame: Frame) => {
+    const job = (painting = { which, middle });
+    const canvas = land && await paintLand(land, frame, () => painting === job).catch((error: unknown) => void console.warn("The map has no land", error));
+    if (painting !== job) return;
+    painting = undefined;
+    painted[which] = { canvas, frame, middle };
+    map.classList.toggle("has-land", canvas !== undefined || map.classList.contains("has-land"));
+    if (shown) draw(shown.distanceM, shown.isBack);
+  };
+  /** Puts the land below the road, and has it painted if it is not there yet. */
+  const putLand = (here: Place, frame: { west: number; north: number; widthM: number }) => {
+    if (!land) return;
+    const which = isClose ? "close" : "far";
+    const now = painted[which];
+    const isFarFrom = (middle: Place) => isClose && awayM(middle, here) > NEW_LAND * CLOSE_M;
+    if ((!now || isFarFrom(now.middle)) && !(painting?.which === which && !isFarFrom(painting.middle))) {
+      const widthM = isClose ? AROUND * CLOSE_M : whole.widthM;
+      const heightM = widthM / SHAPE;
+      void paint(which, here, isClose ? { west: here.east - widthM / 2, north: here.north + heightM / 2, widthM, heightM } : { ...whole, heightM });
+    }
+    if (ground.firstChild !== (now?.canvas ?? null)) ground.replaceChildren(...(now?.canvas ? [now.canvas] : []));
+    if (!now?.canvas) return;
+    const { style } = now.canvas;
+    style.width = `${(now.frame.widthM / frame.widthM) * 100}%`;
+    style.left = `${((now.frame.west - frame.west) / frame.widthM) * 100}%`;
+    style.top = `${((frame.north - now.frame.north) / (frame.widthM / SHAPE)) * 100}%`;
+  };
   let isClose = false;
   let written = ""; // the numbers on the map now
   let shown: { distanceM: number; isBack: boolean } | undefined;
@@ -111,6 +147,7 @@ export function showRideMap(parent: HTMLElement, road: Road): (distanceM: number
       part.style.left = `${((east - frame.west) / frame.widthM) * 100}%`;
       part.style.top = `${((frame.north - north) / (frame.widthM / SHAPE)) * 100}%`;
     };
+    putLand(here, frame);
     drawing.setAttribute("viewBox", `${frame.west} ${-frame.north} ${frame.widthM} ${frame.widthM / SHAPE}`);
     let [before, after]: [Place[], Place[]] = [[], []];
     if (isClose) {

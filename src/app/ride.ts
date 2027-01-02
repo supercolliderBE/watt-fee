@@ -304,7 +304,9 @@ const [closeUp, body] = hasCloseUp ? await Promise.all([loadCloseUp(PHOTO_SHARPN
 }) : [];
 const view = new RideView(scene, ride, world, route.name, sprintPower(profile.riderKg, store.loadFtp()), look, timeOfDay, weather, Math.floor(Math.random() * 1000), graphics.drawn, closeUp, body);
 const updateScreen = showRideScreen(scene, ride, place, profile.name);
-const updateMap = showRideMap(controls.panel, ride.road);
+const updateMap = showRideMap(controls.panel, ride.road, ground && {
+  coverAt: (east, north) => world.land.coverAt(east, north), heightAt: (east, north) => ground.heightAt(east, north), ways: ground.ways ?? [],
+});
 document.body.classList.remove("in-lobby");
 riding = { ride, view };
 graphics.view = view;
